@@ -1,0 +1,54 @@
+{
+ "total": 3,
+ "items": [
+  {
+   "type": "app",
+   "name": "Lantern Harbour Original Soundtrack",
+   "id": 9000012,
+   "price": {
+    "currency": "USD",
+    "initial": 1999,
+    "final": 1999
+   },
+   "tiny_image": "https://images.example/a.jpg",
+   "metascore": "",
+   "platforms": {
+    "windows": true,
+    "mac": true,
+    "linux": false
+   },
+   "streamingvideo": false
+  },
+  {
+   "type": "app",
+   "name": "Lantern Harbour",
+   "id": 9000010,
+   "price": {
+    "currency": "USD",
+    "initial": 1999,
+    "final": 1999
+   },
+   "tiny_image": "https://images.example/a.jpg",
+   "metascore": "",
+   "platforms": {
+    "windows": true,
+    "mac": true,
+    "linux": false
+   },
+   "streamingvideo": false
+  },
+  {
+   "type": "sub",
+   "name": "Lantern Harbour Bundle",
+   "id": 9000011,
+   "tiny_image": "https://images.example/b.jpg",
+   "metascore": "",
+   "platforms": {
+    "windows": true,
+    "mac": false,
+    "linux": false
+   },
+   "streamingvideo": false
+  }
+ ]
+}

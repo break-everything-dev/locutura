@@ -1,0 +1,104 @@
+use locutura_core::{AgeGroup, Basis, Character, Profile, VoiceCard, VoiceChoice};
+
+use super::{
+    fit::{Ensemble, Heard, adjusted, crowding},
+    weight,
+    wish::{Register, Wish},
+};
+use crate::{
+    names::{is_mask, listen_to},
+    store::{LONGEST_NAME, MOST_CHARACTERS},
+    text::tidy,
+};
+
+/// The name of whoever hides behind signs, however many there are.
+const MASKED: &str = "???";
+
+/// Gives a voice on this engine to the narrator and to everybody who has none, and says whether anything has
+/// changed. `cards` are the voices of the engine that speak the language of the game.
+///
+/// The narrator chooses first, then the cast by weight. Whoever has a voice keeps it, unless the engine no
+/// longer has it; what the player has chosen stays in any case, as do the voices on other engines. The
+/// same profile and cards give the same voices on every computer.
+pub fn cast(profile: &mut Profile, engine: &str, cards: &[VoiceCard]) -> bool {
+    let ensemble = Ensemble::of(cards);
+    let keeps =
+        |choice: &VoiceChoice| choice.chosen_by_player || cards.iter().any(|card| card.id == choice.voice);
+    let mut heard: Vec<Heard> = Vec::new();
+    let everybody = profile.cast.iter().map(|somebody| (&somebody.voices, somebody.weight));
+    for (voices, weight) in everybody.chain([(&profile.narrator, weight::NARRATOR)]) {
+        heard.extend(voices.on(engine).and_then(|choice| hear(&ensemble, choice, weight)));
+    }
+
+    let mut waiting: Vec<usize> = (0..profile.cast.len())
+        .filter(|&place| !profile.cast[place].voices.on(engine).is_some_and(keeps))
+        .collect();
+    waiting.sort_by_key(|&place| {
+        (std::cmp::Reverse(profile.cast[place].weight), profile.cast[place].id.clone())
+    });
+
+    let mut changed = false;
+    if !profile.narrator.on(engine).is_some_and(keeps)
+        && let Some(choice) = choose(&ensemble, &Wish::narrator(), weight::NARRATOR, &heard, engine)
+    {
+        heard.extend(hear(&ensemble, &choice, weight::NARRATOR));
+        profile.narrator.give(choice);
+        changed = true;
+    }
+    for place in waiting {
+        let somebody = &mut profile.cast[place];
+        if let Some(choice) = choose(&ensemble, &Wish::of(somebody), somebody.weight, &heard, engine) {
+            heard.extend(hear(&ensemble, &choice, somebody.weight));
+            somebody.voices.give(choice);
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// Takes somebody into the cast who speaks for the first time and whom no source knows, with a voice at once.
+/// Says `false`, and changes nothing, if they are in it already or if the cast is full, which hardly a game
+/// can bring about, but a name plate that is misread again and again can.
+///
+/// Usually only the name is known. Whom it belongs to is guessed as far as that is safe.
+pub fn welcome(profile: &mut Profile, newcomer: Character, engine: &str, cards: &[VoiceCard]) -> bool {
+    let is_known = profile.cast.iter().any(|known| known.id == newcomer.id);
+    if is_known || profile.cast.len() >= MOST_CHARACTERS {
+        return false;
+    }
+    let mut newcomer = newcomer;
+    newcomer.name =
+        if is_mask(&newcomer.name) { MASKED.to_owned() } else { tidy(&newcomer.name, LONGEST_NAME) };
+    newcomer.weight = newcomer.weight.max(weight::NEWCOMER);
+    let says = listen_to(&newcomer.name);
+    if newcomer.gender.basis == Basis::Default {
+        newcomer.gender = says.gender;
+    }
+    if newcomer.age.basis == Basis::Default {
+        newcomer.age = says.age;
+    }
+    profile.cast.push(newcomer);
+    cast(profile, engine, cards);
+    true
+}
+
+/// The voice that misses the wish least and is mistaken least for others. Nothing if there are no voices.
+fn choose(
+    ensemble: &Ensemble,
+    wish: &Wish,
+    weight: u32,
+    heard: &[Heard],
+    engine: &str,
+) -> Option<VoiceChoice> {
+    // If nothing is known but the name, to be told apart is all that a voice can do.
+    let distance = if wish.register == Register::Any && wish.age != AgeGroup::Child { 2.0 } else { 1.0 };
+    let penalty = |voice| ensemble.misfit(wish, voice, weight) + distance * crowding(voice, weight, heard);
+    let judged = ensemble.voices.iter().map(|voice| (penalty(voice), voice));
+    let (_, voice) = judged.min_by(|a, b| a.0.total_cmp(&b.0))?;
+    Some(adjusted(ensemble, wish, voice, heard, engine))
+}
+
+fn hear<'a>(ensemble: &Ensemble<'a>, choice: &VoiceChoice, weight: u32) -> Option<Heard<'a>> {
+    let voice = *ensemble.voices.iter().find(|voice| voice.card.id == choice.voice)?;
+    Some(Heard { voice, shift: choice.shift, weight })
+}

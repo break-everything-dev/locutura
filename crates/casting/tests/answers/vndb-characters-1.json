@@ -1,0 +1,219 @@
+{
+ "more": true,
+ "results": [
+  {
+   "id": "c900001",
+   "name": "Shirase Minori",
+   "original": "白瀬 みのり",
+   "aliases": [
+    "Minorin",
+    "The Drowned Queen",
+    "Yukimura Minori",
+    "みのりん"
+   ],
+   "age": 17,
+   "sex": [
+    "f",
+    "f"
+   ],
+   "gender": [
+    "f",
+    "f"
+   ],
+   "vns": [
+    {
+     "id": "v900001",
+     "role": "primary",
+     "spoiler": 0
+    }
+   ],
+   "traits": [
+    {
+     "group_name": "Body",
+     "id": "i900",
+     "lie": false,
+     "name": "Teen",
+     "sexual": false,
+     "spoiler": 0
+    },
+    {
+     "group_name": "Personality",
+     "id": "i900",
+     "lie": false,
+     "name": "Kind",
+     "sexual": false,
+     "spoiler": 0
+    },
+    {
+     "group_name": "Personality",
+     "id": "i900",
+     "lie": false,
+     "name": "Shy",
+     "sexual": false,
+     "spoiler": 0
+    },
+    {
+     "group_name": "Personality",
+     "id": "i900",
+     "lie": false,
+     "name": "Quiet",
+     "sexual": false,
+     "spoiler": 0
+    },
+    {
+     "group_name": "Personality",
+     "id": "i900",
+     "lie": false,
+     "name": "Cruel",
+     "sexual": false,
+     "spoiler": 2
+    },
+    {
+     "group_name": "Personality",
+     "id": "i900",
+     "lie": true,
+     "name": "Stoic",
+     "sexual": false,
+     "spoiler": 0
+    },
+    {
+     "group_name": "Personality",
+     "id": "i900",
+     "lie": false,
+     "name": "Loud",
+     "sexual": true,
+     "spoiler": 0
+    },
+    {
+     "group_name": "Items",
+     "id": "i900",
+     "lie": false,
+     "name": "Glasses",
+     "sexual": false,
+     "spoiler": 0
+    },
+    {
+     "group_name": "Role",
+     "id": "i900",
+     "lie": false,
+     "name": "High School Student",
+     "sexual": false,
+     "spoiler": 0
+    }
+   ]
+  },
+  {
+   "id": "c900002",
+   "name": "Kuroe Tadashi",
+   "original": "黒江 正",
+   "aliases": [],
+   "age": 19,
+   "sex": [
+    "m",
+    "f"
+   ],
+   "gender": [
+    "m",
+    "f"
+   ],
+   "vns": [
+    {
+     "id": "v900001",
+     "role": "main",
+     "spoiler": 0
+    }
+   ],
+   "traits": [
+    {
+     "group_name": "Personality",
+     "id": "i900",
+     "lie": false,
+     "name": "Serious",
+     "sexual": false,
+     "spoiler": 0
+    },
+    {
+     "group_name": "Personality",
+     "id": "i900",
+     "lie": false,
+     "name": "Taciturn",
+     "sexual": false,
+     "spoiler": 0
+    }
+   ]
+  },
+  {
+   "id": "c900003",
+   "name": "Ebisawa Rin",
+   "original": "海老沢 凛",
+   "aliases": [
+    "Rin"
+   ],
+   "age": 16,
+   "sex": [
+    "f",
+    "f"
+   ],
+   "gender": null,
+   "vns": [
+    {
+     "id": "v900001",
+     "role": "primary",
+     "spoiler": 1
+    }
+   ],
+   "traits": [
+    {
+     "group_name": "Personality",
+     "id": "i900",
+     "lie": false,
+     "name": "Energetic",
+     "sexual": false,
+     "spoiler": 0
+    }
+   ]
+  },
+  {
+   "id": "c900004",
+   "name": "Aldous",
+   "original": "オルダス",
+   "aliases": [],
+   "age": 312,
+   "sex": [
+    "m",
+    "m"
+   ],
+   "gender": null,
+   "vns": [
+    {
+     "id": "v900001",
+     "role": "side",
+     "spoiler": 0
+    },
+    {
+     "id": "v900002",
+     "role": "main",
+     "spoiler": 0
+    }
+   ],
+   "traits": [
+    {
+     "group_name": "Body",
+     "id": "i900",
+     "lie": false,
+     "name": "Young-adult",
+     "sexual": false,
+     "spoiler": 0
+    },
+    {
+     "group_name": "Personality",
+     "id": "i900",
+     "lie": false,
+     "name": "Refined",
+     "sexual": false,
+     "spoiler": 0
+    }
+   ]
+  }
+ ]
+}
