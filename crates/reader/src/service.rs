@@ -197,11 +197,15 @@ fn hang_up(stream: &Stream) {
     let _ = socket.inner().shutdown(std::net::Shutdown::Both);
 }
 
-/// Waits until the client has taken everything. Windows closes the line when the other thread lets go of it,
-/// which it does with the next letter or when the client goes.
+/// Waits until the client has taken everything, and closes the line for both sides. Without that the other
+/// thread would go on listening, and the client would wait for ever.
 #[cfg(windows)]
 fn hang_up(stream: &Stream) {
-    let _ = (&mut &*stream).flush();
+    use std::os::windows::io::AsHandle as _;
+    let Stream::NamedPipe(pipe) = stream;
+    // If either fails, the client has gone already.
+    let _ = pipe.inner().flush();
+    let _ = locutura_platform::hang_up(pipe.as_handle());
 }
 
 #[cfg(test)]
@@ -306,11 +310,7 @@ mod tests {
         question.done();
         let listener = thread::spawn(move || std::iter::from_fn(|| caller.hear()).count());
         guests.say_goodbye();
-        #[cfg(windows)]
-        drop(messages);
-        if cfg!(unix) {
-            assert_eq!(listener.join().unwrap(), 3);
-        }
+        assert_eq!(listener.join().unwrap(), 3, "hello, goodbye and the answer; then the line is closed");
     }
 
     #[test]
