@@ -34,4 +34,4 @@ pub use settings::{
 };
 pub use time::Moment;
 pub use utterance::{Happening, Kind, PassageId, Speaker, Utterance};
-pub use voice::{Accent, VoiceCard, VoiceChoice};
+pub use voice::{Accent, VoiceCard, VoiceChoice, Voices};
