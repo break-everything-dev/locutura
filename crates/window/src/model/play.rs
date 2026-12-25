@@ -1,0 +1,162 @@
+//! Choosing the game, and what stands in the way of reading it.
+
+use locutura_protocol::Target;
+use serde::Serialize;
+
+use super::engines::lacks_essentials;
+use super::known::Known;
+
+/// What the page shows besides the line that is being spoken.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct View {
+    /// The windows that could be read.
+    pub targets: Vec<Row>,
+    /// What stands in the way, the most important first.
+    pub obstacles: Vec<Obstacle>,
+    /// How long it takes from the letters to the voice. Empty as long as nobody knows.
+    pub delay: String,
+}
+
+/// A window in the list.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Row {
+    /// The window's number, as text: numbers in QML have fewer digits than windows can have.
+    pub key: String,
+    /// What its title bar says.
+    pub title: String,
+    /// The program.
+    pub program: String,
+    /// Whether it is being read.
+    pub watched: bool,
+}
+
+/// Something that stands in the way.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Obstacle {
+    /// Its name, so that a list can tell them apart.
+    pub key: &'static str,
+    /// What is wrong.
+    pub words: String,
+    /// What the button says that helps. Empty if there is none.
+    pub button: &'static str,
+}
+
+/// What the page shows now.
+pub fn view(known: &Known) -> View {
+    View { targets: targets(known), obstacles: obstacles(known), delay: delay(known) }
+}
+
+fn targets(known: &Known) -> Vec<Row> {
+    let watched = known.status.target.as_ref();
+    let row = |target: &Target| Row {
+        key: target.id.to_string(),
+        title: if target.title.is_empty() { "A window without a title".into() } else { target.title.clone() },
+        program: target.program.clone(),
+        watched: watched.is_some_and(|watched| watched.id == target.id),
+    };
+    // The one that is being read may be missing in the list, which is only made when somebody asks.
+    let missing = watched.filter(|watched| known.targets.iter().all(|target| target.id != watched.id));
+    missing.into_iter().chain(&known.targets).map(row).collect()
+}
+
+fn obstacles(known: &Known) -> Vec<Obstacle> {
+    let status = &known.status;
+    let mut found = Vec::new();
+    if lacks_essentials(known) {
+        found.push(Obstacle {
+            key: "files",
+            words: "Locutura cannot read letters yet. What it needs for that has to be fetched once.".into(),
+            button: "See what is missing",
+        });
+    }
+    if !known.engines.is_empty() && !known.can_speak() {
+        found.push(Obstacle {
+            key: "voices",
+            words: "There is no voice on this computer yet, so nothing can be read aloud.".into(),
+            button: "Choose voices",
+        });
+    }
+    if status.target.is_some() && !status.has_text_box {
+        found.push(Obstacle {
+            key: "box",
+            words:
+                "Locutura does not know yet where this game writes its text. Let the game show a line, then \
+                    mark the text box."
+                    .into(),
+            button: "Mark the text box…",
+        });
+    }
+    if !status.trouble.is_empty() {
+        let button = if status.target.is_some() { "Try again" } else { "" };
+        found.push(Obstacle { key: "trouble", words: status.trouble.clone(), button });
+    }
+    found
+}
+
+fn delay(known: &Known) -> String {
+    match known.status.delay_ms {
+        None => String::new(),
+        Some(delay) => {
+            format!("The voice follows the letters after {:.1} seconds.", f64::from(delay) / 1000.0)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use locutura_protocol::{Download, EngineEntry};
+
+    use super::*;
+
+    fn target(id: u64) -> Target {
+        Target { id, title: format!("Game {id}"), program: "game.exe".into(), process: 1 }
+    }
+
+    #[test]
+    fn a_game_that_is_being_read_is_listed_even_if_the_list_is_old() {
+        let mut known = Known { targets: vec![target(1), target(2)], ..Known::default() };
+        known.status.target = Some(target(3));
+        let rows = view(&known).targets;
+        assert_eq!(rows.iter().map(|row| row.key.as_str()).collect::<Vec<_>>(), ["3", "1", "2"]);
+        assert!(rows[0].watched && !rows[1].watched);
+    }
+
+    #[test]
+    fn everything_that_stands_in_the_way_comes_with_a_way_out() {
+        let mut known = Known::default();
+        assert!(view(&known).obstacles.is_empty(), "nobody is told off before they have done anything");
+        let engine = EngineEntry {
+            id: "e".into(),
+            name: "E".into(),
+            summary: String::new(),
+            ready: false,
+            needs: Some("voices".into()),
+        };
+        known.engines.push(engine);
+        known.downloads.push(Download {
+            id: "eyes".into(),
+            name: "Reading".into(),
+            purpose: String::new(),
+            from: "example.org".into(),
+            bytes: 1,
+            licence: "MIT".into(),
+            here: false,
+            essential: true,
+        });
+        known.status.target = Some(target(1));
+        known.status.trouble = "The game is minimised.".into();
+        let found = view(&known).obstacles;
+        assert_eq!(
+            found.iter().map(|one| one.key).collect::<Vec<_>>(),
+            ["files", "voices", "box", "trouble"]
+        );
+        assert!(found.iter().all(|one| !one.button.is_empty()));
+    }
+
+    #[test]
+    fn the_delay_is_said_in_seconds() {
+        let mut known = Known::default();
+        known.status.delay_ms = Some(640);
+        assert_eq!(view(&known).delay, "The voice follows the letters after 0.6 seconds.");
+    }
+}

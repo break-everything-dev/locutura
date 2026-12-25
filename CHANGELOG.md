@@ -23,3 +23,7 @@ The first version.
 - Files that are needed are fetched when you ask for it, from where and under which licence is said before, and a
   connection that breaks costs nothing.
 - `locutura uninstall` leaves nothing behind.
+- A small panel over the game, on Shift+F1: who speaks, what was understood, pace, volume and voice, without
+  taking the keyboard away from the game.
+- A window for everything else: marking the text box on a picture of the game, the cast and how we know about
+  them, voices, settings. In light and dark, with letters of up to twice the size, by keyboard and for screen readers.
