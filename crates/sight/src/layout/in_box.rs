@@ -4,9 +4,9 @@ use crate::networks::Region;
 /// What stands where in the text box.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct InBox {
-    /// Where lines begin, and where the middle of them is.
+    /// Where lines begin, and where their middle is if they are centred.
     left: f32,
-    middle: f32,
+    middle: Option<f32>,
     /// Small texts that are not part of the story, such as "Save" and "Skip".
     furniture: Vec<Row>,
     /// The line above the text with the name of whoever speaks.
@@ -62,7 +62,10 @@ impl InBox {
         }
         let is_small = |row: &&Row| row.height() < 0.72 * height && !text.rows.contains(row);
         let furniture = rows.iter().filter(is_small).filter(|row| Some(**row) != name).copied().collect();
-        let middle = text.rows.iter().map(Row::middle).sum::<f32>() / text.rows.len() as f32;
+        // One line alone may be the first of several centred ones.
+        let may_be_centred = text.rows.len() == 1 || text.is_centred();
+        let middle =
+            may_be_centred.then(|| text.rows.iter().map(Row::middle).sum::<f32>() / text.rows.len() as f32);
         Self { left: text.left(), middle, furniture, name, perhaps }
     }
 
@@ -98,8 +101,9 @@ impl InBox {
         };
         // One letter alone is the beginning of a line, or else a marker for "next".
         let near = |one: f32, other: f32| (one - other).abs() < 1.5 * em;
-        let in_place =
-            line.width() >= 0.9 * em || near(line.left, self.left) || near(line.middle(), self.middle);
+        let in_place = line.width() >= 0.9 * em
+            || near(line.left, self.left)
+            || self.middle.is_some_and(|middle| near(line.middle(), middle));
         if self.name.as_ref().is_some_and(is_name) {
             Kind::Name
         } else if in_place && !self.furniture.iter().any(covers) {
