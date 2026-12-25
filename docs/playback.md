@@ -14,6 +14,12 @@ the pitch as it is (the method is known as WSOLA). At a pace of 1 every sample c
 `reader` uses the first for what is constant, such as a character who speaks slowly, and the second for
 everything that changes: the player's pace, and catching up.
 
+## Higher and lower
+
+Somebody who is cast with a voice that is a little too low or too high can have it moved by a few semitones
+(`Feed::begin`). The sound is played faster or slower, which moves the pitch and makes the speaker sound
+smaller or larger, and then `Stretch` gives it its length back.
+
 ## What counts at once
 
 Everything in `Controls` counts from the next piece that the sound card asks for, about a hundredth of a
