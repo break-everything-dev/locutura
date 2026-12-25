@@ -9,8 +9,20 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+flate2 = "1"
 locutura-core.workspace = true
+locutura-onnx.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = [
+    "Foundation_Collections",
+    "Media_Core",
+    "Media_SpeechSynthesis",
+    "Storage_Streams",
+] }
 
 [lints]
 workspace = true
