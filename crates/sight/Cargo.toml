@@ -8,5 +8,11 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[dependencies]
+locutura-core.workspace = true
+locutura-onnx.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
 [lints]
 workspace = true

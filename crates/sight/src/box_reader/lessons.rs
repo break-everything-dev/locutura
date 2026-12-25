@@ -1,0 +1,255 @@
+//! What is learnt about a game while it is read: how its letters look, and what else is in the box.
+//!
+//! The detector sees text whatever it looks like, but it is slow. So it looks when nothing is known
+//! yet, and from then on only at pages that are complete, to make sure that nothing was missed: words in
+//! another colour, for instance.
+
+use std::time::Duration;
+
+use locutura_core::{Moment, Picture, PixelArea};
+use tracing::debug;
+
+use crate::SightError;
+use crate::ink::{Finder, Ink, Style, Typing, USUAL_BLANK};
+use crate::layout::{InBox, Kind, Row};
+use crate::networks::{Networks, Region};
+use crate::page::is_blankless;
+use crate::style::{Blanks, learn_ink, learn_size};
+
+/// The box is shrunk until its longer side has so many pixels. Letters stay large enough for the
+/// detector even if the box is the whole screen.
+const LONGEST: usize = 960;
+/// Colours that letters can have at the same time. No game needs more, and each one costs time.
+const MOST_INKS: usize = 4;
+
+/// Learns, and remembers when it did.
+#[derive(Debug, Default)]
+pub(super) struct Lessons {
+    blanks: Blanks,
+    /// How long to wait after the next lesson that teaches nothing.
+    patience: Duration,
+    next: Moment,
+    /// Pages that were checked in a row without finding anything new.
+    quiet: u32,
+    pages: u32,
+}
+
+/// What a check has shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Checked {
+    /// All text of the box is known.
+    Fine,
+    /// More can be seen than before. The same picture is worth another look.
+    Learnt,
+    /// The letters look so different that everything has to be learnt again.
+    Strange,
+}
+
+const SOON: Duration = Duration::from_millis(300);
+const LATE: Duration = Duration::from_secs(5);
+
+impl Lessons {
+    /// Tries to learn how the letters look. If there is no text, it waits a little longer every time.
+    pub(super) fn begin(
+        &mut self,
+        picture: &Picture,
+        at: Moment,
+        finder: &mut Finder,
+        networks: &mut impl Networks,
+    ) -> Result<Option<(Style, InBox)>, SightError> {
+        if at < self.next {
+            return Ok(None);
+        }
+        let regions = networks.find(picture, LONGEST)?;
+        let style = learn(picture, &regions, finder);
+        if style.is_none() {
+            self.patience = (self.patience * 2).clamp(SOON, LATE);
+            self.next = at + self.patience;
+            return Ok(None);
+        }
+        *self = Self::default();
+        debug!(?style, "learnt how the letters look");
+        Ok(style.map(|style| (style, InBox::of(&regions))))
+    }
+
+    /// When the next attempt is due.
+    pub(super) const fn next(&self) -> Moment {
+        self.next
+    }
+
+    /// Looks at a complete page with the detector: is there text that the finder has not seen? At first
+    /// every page is checked. If nothing new turns up for a while, a few of them are enough.
+    pub(super) fn check(
+        &mut self,
+        picture: &Picture,
+        style: &mut Style,
+        layout: &mut InBox,
+        finder: &mut Finder,
+        networks: &mut impl Networks,
+    ) -> Result<Checked, SightError> {
+        /// From then on every fourth page is checked.
+        const SETTLED: u32 = 10;
+
+        self.pages += 1;
+        if self.quiet >= SETTLED && !self.pages.is_multiple_of(4) {
+            return Ok(Checked::Fine);
+        }
+        let regions = networks.find(picture, LONGEST)?;
+        let Some((em, lines)) = learn_size(&regions) else { return Ok(Checked::Fine) };
+        if !(0.75..1.34).contains(&(em / style.em)) {
+            debug!(em, known = style.em, "the letters have another size");
+            return Ok(Checked::Strange);
+        }
+        layout.follow(&regions);
+        finder.find(picture, style, Typing::Rests);
+        let lines: Vec<Row> =
+            lines.iter().map(Row::from).filter(|line| layout.kind(line, style.em) == Kind::Text).collect();
+        let missed: Vec<Row> = lines.iter().flat_map(|line| missed(line, finder, style.em)).collect();
+        let width = |rows: &[Row]| rows.iter().map(Row::width).sum::<f32>();
+        if width(&missed) > 0.6 * width(&lines) {
+            debug!(?missed, "most of the text cannot be seen");
+            return Ok(Checked::Strange);
+        }
+        let mut learnt = false;
+        for place in missed {
+            let Some(ink) = learn_marked_words(picture, place, style, finder, networks)? else { continue };
+            // With a colour of the box or of a shadow, less would be seen than before, not more.
+            finder.find(picture, style, Typing::Rests);
+            let before = ink_in(&lines, finder);
+            style.inks.push(ink);
+            finder.find(picture, style, Typing::Rests);
+            if ink_in(&lines, finder) > before {
+                debug!(?ink, "learnt the colour of marked words");
+                learnt = true;
+            } else {
+                style.inks.pop();
+            }
+        }
+        if !self.blanks.has_enough() {
+            finder.find(picture, style, Typing::Rests);
+            learnt |= self.learn_blanks(picture, &lines, style, finder, networks)?;
+        }
+        self.quiet = if learnt { 0 } else { self.quiet + 1 };
+        Ok(if learnt { Checked::Learnt } else { Checked::Fine })
+    }
+
+    /// Reads whole lines to learn how wide a blank is. Returns whether that has changed the style.
+    fn learn_blanks(
+        &mut self,
+        picture: &Picture,
+        lines: &[Row],
+        style: &mut Style,
+        finder: &mut Finder,
+        networks: &mut impl Networks,
+    ) -> Result<bool, SightError> {
+        let every_gap = Style { blank: 0.0, blankless: false, ..style.clone() };
+        finder.find(picture, &every_gap, Typing::Rests);
+        let (mut texts, mut added) = (String::new(), false);
+        for line in lines.iter().filter(|line| line.width() > 3.0 * style.em) {
+            let Some(band) = finder.bands().iter().find(|band| shares(band.top, band.bottom, line)) else {
+                continue;
+            };
+            let Some(area) = line.area(picture) else { continue };
+            let text = networks.read(picture, area)?.text();
+            let gaps = finder.stretches(band).windows(2);
+            let gaps = gaps.map(|two| (two[1].left - two[0].right) as f32 / style.em);
+            self.blanks.add(gaps, text.trim().matches(' ').count());
+            texts.push_str(&text);
+            added = true;
+        }
+        let blankless = if added { is_blankless(&texts) } else { style.blankless };
+        let blank = self.blanks.width().filter(|_| !blankless).unwrap_or(style.blank);
+        let differs = blankless != style.blankless || (blank - style.blank).abs() > 0.02;
+        if differs {
+            debug!(blank, blankless, "learnt how wide a blank is");
+            (style.blank, style.blankless) = (blank, blankless);
+        }
+        Ok(differs)
+    }
+}
+
+/// Learns a style from what the detector has found, if that is more than a word or two.
+fn learn(picture: &Picture, regions: &[Region], finder: &mut Finder) -> Option<Style> {
+    /// The shortest text from which something can be learnt, in em.
+    const SHORTEST: f32 = 3.0;
+
+    let (em, lines) = learn_size(regions)?;
+    if lines.iter().map(|line| line.width).sum::<f32>() < SHORTEST * em {
+        return None;
+    }
+    let places: Vec<PixelArea> = lines.iter().filter_map(|line| line.area(picture)).collect();
+    let ink = learn_ink(picture, &places, em, finder)?;
+    Some(Style { em, inks: vec![ink], blank: USUAL_BLANK, blankless: false })
+}
+
+/// How many columns of some lines have ink. Lines that have run together do not count.
+fn ink_in(lines: &[Row], finder: &Finder) -> u32 {
+    let of = |line: &Row| -> u32 {
+        let bands = finder.bands().iter().filter(|band| shares(band.top, band.bottom, line));
+        let bands = bands.filter(|band| ((band.bottom - band.top) as f32) < 1.3 * line.height());
+        bands.flat_map(|band| finder.stretches(band)).map(|stretch| stretch.width()).sum()
+    };
+    lines.iter().map(of).sum()
+}
+
+/// Learns the colour of words that the finder does not see, if they are words.
+fn learn_marked_words(
+    picture: &Picture,
+    place: Row,
+    style: &Style,
+    finder: &mut Finder,
+    networks: &mut impl Networks,
+) -> Result<Option<Ink>, SightError> {
+    /// The picture behind the box sometimes looks like letters, but hardly ever this much.
+    const LEGIBLE: f32 = 0.8;
+
+    let Some(area) = place.area(picture).filter(|_| style.inks.len() < MOST_INKS) else { return Ok(None) };
+    let reading = networks.read(picture, area)?;
+    let letters = reading.letters.iter().filter(|letter| letter.glyph.is_alphanumeric()).count();
+    if letters < 2 || reading.confidence() < LEGIBLE {
+        return Ok(None);
+    }
+    // Only the surroundings of the words are looked at, so that nothing else has a say.
+    let air = 0.6 * style.em;
+    let around = Row {
+        left: place.left - air,
+        top: place.top - air,
+        right: place.right + air,
+        bottom: place.bottom + air,
+    };
+    let Some(around) = around.area(picture) else { return Ok(None) };
+    let part = picture.part(around);
+    let inside = PixelArea { left: area.left - around.left, top: area.top - around.top, ..area };
+    let ink = learn_ink(&part, &[inside], style.em, finder);
+    let is_new = |ink: &Ink| style.inks.iter().all(|known| known.is_other_than(*ink));
+    Ok(ink.filter(is_new))
+}
+
+/// The parts of a line of the detector in which the finder has seen nothing.
+fn missed(line: &Row, finder: &Finder, em: f32) -> Vec<Row> {
+    /// Narrower parts, in em, are blanks and the edges of rectangles.
+    const NARROW: f32 = 1.2;
+    /// The detector's rectangles are wider than the letters in them.
+    const RIM: f32 = 0.4;
+
+    let bands = finder.bands().iter().filter(|band| shares(band.top, band.bottom, line));
+    let ink = bands.flat_map(|band| finder.stretches(band)).map(|ink| (ink.left as f32, ink.right as f32));
+    let mut ink: Vec<_> = ink.filter(|ink| ink.0 < line.right && ink.1 > line.left).collect();
+    ink.push((line.right - RIM * em, line.right));
+    ink.sort_by(|one, other| one.0.total_cmp(&other.0));
+    let mut parts = Vec::new();
+    let mut from = line.left + RIM * em;
+    for (left, right) in ink {
+        if left - from > NARROW * em {
+            parts.push(Row { left: from, right: left, ..*line });
+        }
+        from = from.max(right);
+    }
+    parts
+}
+
+/// Whether rows of ink lie mostly in a line.
+fn shares(top: u32, bottom: u32, line: &Row) -> bool {
+    let (top, bottom) = (top as f32, bottom as f32);
+    line.bottom.min(bottom) - line.top.max(top) > 0.5 * (bottom - top)
+}
