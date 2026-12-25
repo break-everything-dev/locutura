@@ -1429,6 +1429,15 @@ dependencies = [
 [[package]]
 name = "locutura-sight"
 version = "0.1.0"
+dependencies = [
+ "lexopt",
+ "locutura-core",
+ "locutura-onnx",
+ "locutura-testkit",
+ "png",
+ "thiserror 2.0.24",
+ "tracing",
+]
 
 [[package]]
 name = "locutura-speech"
