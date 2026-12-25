@@ -258,7 +258,9 @@ impl Page {
     pub(crate) fn seen(&self) -> Vec<SeenLine> {
         let count = self.lines.len();
         let seen = self.lines.iter().enumerate().map(|(number, line)| line.seen(number + 1 == count));
-        seen.filter(|line| !line.words.is_empty()).collect()
+        // Specks in a moving picture may look like a line of their own.
+        let says_something = |letter: char| letter.is_alphanumeric() || ".…!?！？".contains(letter);
+        seen.filter(|line| line.words.iter().any(|word| word.text.contains(says_something))).collect()
     }
 
     fn words(&self) -> impl Iterator<Item = String> {
