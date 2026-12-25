@@ -1,0 +1,10 @@
+{
+ "model": "example:8b",
+ "created_at": "2026-01-01T00:00:00Z",
+ "message": {
+  "role": "assistant",
+  "content": "{\"known\": true, \"setting\": \"A mystery in a small harbour town of today.\", \"voiced\": \"none\", \"characters\": [{\"name\": \"Minori\", \"aliases\": [], \"gender\": \"female\", \"age_group\": \"teen\", \"manner\": [\"soft-spoken\", \"shy\", \"secretly the ghost of the harbour\"], \"role\": \"main\", \"confidence\": 0.9}, {\"name\": \"Tadashi\", \"gender\": \"male\", \"age_group\": \"young\", \"manner\": \"gruff, not cheerful\", \"role\": \"protagonist\", \"confidence\": 0.8}, {\"name\": \"Somebody\", \"gender\": \"male\", \"confidence\": 0.1}]}"
+ },
+ "done": true,
+ "done_reason": "stop"
+}

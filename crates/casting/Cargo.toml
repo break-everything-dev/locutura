@@ -8,5 +8,29 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[dependencies]
+locutura-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+# Reads and writes TOML without losing the comments of the player.
+toml_edit = { version = "0.25", features = ["serde"] }
+# Files that appear in one step, or not at all.
+tempfile = "3"
+percent-encoding = "2"
+# A logarithm that is the same on every computer.
+libm = "0.2"
+# The credential store of the system: Windows' own, or whatever answers as the Secret Service on Linux.
+keyring = "4.2"
+
+# Encryption is Windows' own there and rustls elsewhere: neither needs anything to be installed.
+[target.'cfg(windows)'.dependencies]
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
+
+[target.'cfg(not(windows))'.dependencies]
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
 [lints]
 workspace = true
