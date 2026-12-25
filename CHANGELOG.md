@@ -8,6 +8,9 @@ The first version.
   without spoilers. It asks the Visual Novel Database, Steam or your own language model, and only when you ask.
 - Every character has a voice that suits them and keeps it, on every engine and on every computer.
 - What is known about a game is a file that you can read, change and pass on.
+- The text box is found on the screen, and read while it is being typed: every word once, as soon as it is there.
+  Nothing has to be set for that. How the letters of a game look is learnt from its first page.
+- Sounds, choices and titles that stand outside the box are read as well.
 - A line is spoken while the game is still typing it, clause by clause, by the character whose turn it is, with or
   without a name plate.
 - When you go on, the line stops, finishes its sentence or is said to the end. In auto-play the voice speeds up
