@@ -9,11 +9,12 @@ pub struct PassageId(pub u64);
 /// Something that has become certain about the text in the box.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Happening {
-    /// A new passage has begun to appear.
+    /// A new passage is there. This is told together with its first clause and not at the first letter,
+    /// so that the name plate has as many looks as possible to be read right.
     Began {
         /// The passage that is beginning.
         passage: PassageId,
-        /// What the name plate said, exactly as it was read.
+        /// What the name plate said, as most of the looks have read it.
         name: Option<String>,
     },
     /// The next piece of the passage is certain and can be said, although more may follow.
@@ -25,8 +26,13 @@ pub enum Happening {
         text: String,
         /// Whether a sentence ends here, for the melody and for the pause that follows.
         ends_sentence: bool,
+        /// Whether it is a whole line of the box and stands there on its own, above others: a name over
+        /// the text, or one of several options.
+        own_line: bool,
     },
-    /// The game has finished typing the passage and all of it has been handed out.
+    /// The game has finished typing the passage and all of it has been handed out. If the game then adds
+    /// to the text, as games do that fill the whole screen page by page, more clauses follow, and this
+    /// once more.
     Finished {
         /// The passage that is complete.
         passage: PassageId,
