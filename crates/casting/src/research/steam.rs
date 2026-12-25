@@ -15,6 +15,8 @@ use crate::{
 const HOST: Host = hosts::STEAM;
 const LANGUAGE: &str = "English";
 const MOST_RESULTS: usize = 10;
+/// The store sells these as if they were games.
+const NO_GAMES: [&str; 3] = ["soundtrack", "artbook", "art book"];
 /// More languages than this are counted, not listed.
 const MOST_LANGUAGES: usize = 4;
 
@@ -66,7 +68,11 @@ impl Source for Steam<'_> {
         // The country decides what is for sale. It is always the same one: ours is nobody's business.
         let query = [("term", title), ("l", "english"), ("cc", "US")];
         let results: Results = ask(self.http, &Request::get(&HOST, "/api/storesearch/", &query))?;
-        let games = results.items.into_iter().filter(|item| item.r#type == "app").take(MOST_RESULTS);
+        let is_game = |item: &Item| {
+            let name = item.name.to_lowercase();
+            item.r#type == "app" && !NO_GAMES.iter().any(|word| name.contains(word))
+        };
+        let games = results.items.into_iter().filter(is_game).take(MOST_RESULTS);
         Ok(games
             .map(|game| FoundGame {
                 key: format!("{}:{}", self.id(), game.id),

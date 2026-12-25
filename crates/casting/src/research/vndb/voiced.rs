@@ -37,7 +37,10 @@ pub fn judge(releases: &[Release], game: &str, original: Option<&str>) -> Option
     let voiced = fitting.iter().filter(|one| one.year == newest).map(|one| one.voiced).max_by_key(rank)?;
 
     let mut why = if all.iter().all(|edition| edition.voiced == voiced) {
-        format!("{} in every edition that VNDB knows about.", words(voiced))
+        match voiced {
+            VoiceActing::None => "No edition that VNDB knows about has voices.".to_owned(),
+            _ => format!("{} in every edition that VNDB knows about.", words(voiced)),
+        }
     } else {
         format!("{} in the {newest} edition.", words(voiced))
     };
@@ -45,7 +48,7 @@ pub fn judge(releases: &[Release], game: &str, original: Option<&str>) -> Option
         let others: Vec<&Edition> = all.iter().filter(|edition| edition.voiced == other).collect();
         if other != voiced && !others.is_empty() {
             let translated = english.is_empty() || others.iter().any(is_english);
-            let language = if translated { "" } else { ", not in English" };
+            let language = if translated { "" } else { " (not in English)" };
             let _ = write!(why, " {} in {}{language}.", words(other), editions_of(&others));
         }
     }

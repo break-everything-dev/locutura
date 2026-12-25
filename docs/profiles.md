@@ -24,7 +24,7 @@ title = "Lantern Harbour"
 programs = ["LanternHarbour.exe"]
 told_by = "shirase-minori"
 setting = { value = "Mystery and drama, at a school in present-day Japan. From 2009, about 40 hours long.", basis = "documented", why = "Put together from what VNDB lists." }
-voiced = { value = "none", basis = "documented", why = "No voices in every edition that VNDB knows about." }
+voiced = { value = "none", basis = "documented", why = "No edition that VNDB knows about has voices." }
 narrator = [{ engine = "kokoro", voice = "bf_emma", shift = 0.0, pace = 0.98, chosen_by_player = false }]
 
 [areas]

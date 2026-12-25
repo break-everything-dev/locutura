@@ -19,6 +19,7 @@ use crate::store::MOST_CHARACTERS;
 
 const HOST: Host = hosts::VNDB;
 const ON_ONE_PAGE: usize = 100;
+const MOST_RESULTS: usize = 10;
 /// The licence of the database, <https://vndb.org/d17>.
 const LICENCE: &str = "Open Database License 1.0, contents under the Database Contents License 1.0";
 
@@ -66,22 +67,24 @@ impl Source for Vndb<'_> {
     }
 
     fn search(&self, title: &str) -> Result<Vec<FoundGame>, ResearchError> {
-        let answer: Page<Vn> = self.ask(
+        let mut answer: Page<Vn> = self.ask(
             "vn",
             &json!({
                 "filters": ["search", "=", title],
-                "fields": "title, released, titles{lang, title, latin, official}",
+                "fields": "title, released, votecount, titles{lang, title, latin, official}",
                 "sort": "searchrank",
-                "results": 10,
+                "results": 25,
             }),
         )?;
+        // Half a title is usually meant to be the game that everybody knows, not its namesakes.
+        answer.results.sort_by_key(|vn| std::cmp::Reverse(vn.votecount));
         let found = |vn: Vn| FoundGame {
             key: format!("{}:{}", self.id(), vn.id),
             title: vn.best_title(),
             year: answers::year(vn.released.as_deref()),
             source: HOST.name.to_owned(),
         };
-        Ok(answer.results.into_iter().map(found).collect())
+        Ok(answer.results.into_iter().take(MOST_RESULTS).map(found).collect())
     }
 
     fn look_up(&self, number: &str) -> Result<Findings, ResearchError> {

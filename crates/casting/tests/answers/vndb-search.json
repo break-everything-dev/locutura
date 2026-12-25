@@ -2,6 +2,20 @@
  "more": false,
  "results": [
   {
+   "id": "v900005",
+   "released": "2012",
+   "title": "Lantern Harbour Fan Disc",
+   "titles": [
+    {
+     "lang": "en",
+     "latin": null,
+     "official": true,
+     "title": "Lantern Harbour Fan Disc"
+    }
+   ],
+   "votecount": 3
+  },
+  {
    "id": "v900003",
    "released": "2011",
    "title": "Tooi Akari",
@@ -12,7 +26,8 @@
      "official": true,
      "title": "遠い灯"
     }
-   ]
+   ],
+   "votecount": 900
   },
   {
    "id": "v900001",
@@ -31,7 +46,8 @@
      "official": true,
      "title": "灯の港"
     }
-   ]
+   ],
+   "votecount": 40
   },
   {
    "id": "v900004",
@@ -44,7 +60,8 @@
      "official": true,
      "title": "Lantern Harbour Zero"
     }
-   ]
+   ],
+   "votecount": 250
   }
  ]
 }
