@@ -18,5 +18,7 @@ pub(crate) use self::detector::Detector;
 pub(crate) use self::letters::Letters;
 pub use self::pair::ModelPaths;
 pub(crate) use self::pair::{Networks, Pair};
-pub(crate) use self::recogniser::{Letter, Reading, Recogniser};
+#[cfg(test)]
+pub(crate) use self::recogniser::Letter;
+pub(crate) use self::recogniser::{Reading, Recogniser};
 pub(crate) use self::regions::Region;

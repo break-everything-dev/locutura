@@ -196,6 +196,24 @@ fn text_that_is_there_at_once_is_read_at_once() {
 }
 
 #[test]
+fn a_longer_text_in_the_place_of_a_short_one_is_a_new_page() {
+    let mut play = Play::known();
+    play.show("Hut.", 1000);
+    play.show("Hundred steps down, and not a lamp.", 1000);
+    assert_eq!(play.said(), "Hundred steps down, and not a lamp.~");
+    assert_eq!(play.pages(), 2);
+}
+
+#[test]
+fn a_text_that_goes_on_all_at_once_is_the_same_page() {
+    let mut play = Play::known();
+    play.show("Well, I", 1000);
+    play.show("Well, I suppose we could ask her.", 1000);
+    assert_eq!(play.said(), "Well, I suppose we could ask her.~");
+    assert_eq!(play.pages(), 1);
+}
+
+#[test]
 fn text_that_is_taken_away_half_typed_makes_room_for_the_next() {
     let mut play = Play::known();
     play.type_text("I never wanted any of th");
@@ -234,6 +252,17 @@ fn the_sign_for_next_is_no_word() {
     assert!(play.looks.iter().all(|look| !said(look).contains('▼')));
     assert_eq!(play.said(), "Good night, then.~");
     assert_eq!(play.pages(), 1);
+}
+
+#[test]
+fn a_short_word_at_the_end_is_not_taken_for_that_sign() {
+    let mut play = Play::known();
+    for text in ["He asked me in.", "It took all three of\nus."] {
+        play.type_text(text);
+        play.show(text, 900);
+        assert_eq!(play.said(), text.replace('\n', " / ") + "~");
+        play.show("", 200);
+    }
 }
 
 #[test]
