@@ -1,7 +1,7 @@
-//! Measures the follower on the scripts of the tests: how soon a clause is handed out, how many words
-//! are lost, said twice or misread, and what a look costs.
+//! Measures the rules on the scripts of the tests: how soon a clause is handed out, how many words are
+//! lost, said twice or misread, what a look costs, and how fast the voice has to be in auto-play.
 //!
-//! `cargo run --release -p locutura-core --example following`
+//! `cargo run --release -p locutura-core --example measure`
 
 #![allow(clippy::print_stdout)] // That is what it is for.
 
@@ -10,8 +10,9 @@ mod typist;
 
 use std::time::{Duration, Instant};
 
-use locutura_core::{Follower, Look};
-use typist::{Eyes, Game, Page, Verdict, compare, delays, follow, scripts, spoken, written};
+use locutura_core::{Follower, Look, OnNext, Reading};
+use typist::loudspeaker::Loudspeaker;
+use typist::{Eyes, Game, Page, Verdict, compare, delays, follow, head_starts, scripts, spoken, written};
 
 const SEEDS: u64 = 100;
 
@@ -40,6 +41,54 @@ fn main() {
     {
         cost(name, &pages);
     }
+    println!();
+    println!("auto-play: a page stays for           without limit                 up to 1.6");
+    println!("letters/s  seconds + ms a letter      highest pace  longest wait    left out  longest wait");
+    for letters_a_second in [30.0, 60.0, 120.0] {
+        for (base, per_letter) in [(1.0, 30.0), (1.5, 40.0), (2.0, 50.0), (0.5, 20.0)] {
+            auto_play(letters_a_second, base, per_letter);
+        }
+    }
+}
+
+fn head_start(letters_a_second: f64) {
+    let game = Game { letters_a_second: Some(letters_a_second), ..Game::default() };
+    let mut times: Vec<(f64, f64)> = Vec::new();
+    for (_, pages) in scripts::all() {
+        let performance = game.perform(&pages);
+        times.extend(head_starts(&performance, &follow(&performance.looks(Eyes::PERFECT, 1))));
+    }
+    // Short answers have no head start to be gained.
+    times.retain(|(_, complete)| *complete > 1500.0);
+    let mean =
+        |of: &dyn Fn(&(f64, f64)) -> f64| times.iter().map(of).sum::<f64>() / times.len() as f64 / 1000.0;
+    println!(
+        "{letters_a_second} letters a second: the first clause after {:.1} s, the whole line after {:.1} s ({} lines)",
+        mean(&|time| time.0),
+        mean(&|time| time.1),
+        times.len(),
+    );
+}
+
+fn auto_play(letters_a_second: f64, base: f64, per_letter: f64) {
+    let pages: Vec<Page> = scripts::all().into_iter().flat_map(|(_, pages)| pages).collect();
+    let game = Game { letters_a_second: Some(letters_a_second), ..Game::default() };
+    let performance = game.perform_for(&pages, |letters| base * 1000.0 + per_letter * letters as f64);
+    let looks = performance.looks(Eyes::PERFECT, 1);
+    let play = |fastest: f32| {
+        let reading = Reading { on_next: OnNext::FinishAll, fastest, ..Reading::default() };
+        let mut speaker = Loudspeaker::new(reading, 1.0);
+        speaker.read_aloud(&looks);
+        speaker
+    };
+    let (free, limited) = (play(3.0), play(1.6));
+    let highest = free.paces.iter().map(|(_, pace)| *pace).fold(1.0, f32::max);
+    println!(
+        "{letters_a_second:6}     {base:.1} + {per_letter:2}                   {highest:.2}          {:4.1} s          {:3}       {:4.1} s",
+        free.longest_wait().as_secs_f32(),
+        limited.left_out.len(),
+        limited.longest_wait().as_secs_f32(),
+    );
 }
 
 fn measure(name: &str, game: Game, eyes_name: &str, eyes: Eyes) {

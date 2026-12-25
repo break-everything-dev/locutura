@@ -5,6 +5,7 @@
 
 #![allow(dead_code)] // Each test takes what it needs.
 
+pub mod loudspeaker;
 pub mod scripts;
 
 use locutura_core::{Follower, Happening, Look, Moment, SeenLine, SeenWord};
@@ -129,6 +130,11 @@ pub struct Performance {
 
 impl Game {
     pub fn perform(self, pages: &[Page]) -> Performance {
+        self.perform_for(pages, |_| self.hold)
+    }
+
+    /// The same if a finished page stays for a time that depends on the number of its letters.
+    pub fn perform_for(self, pages: &[Page], hold: impl Fn(usize) -> f64) -> Performance {
         let mut shown: Vec<Shown> = Vec::new();
         let mut words = Vec::new();
         let mut now = 100.0;
@@ -164,20 +170,26 @@ impl Game {
                 lines.push(letters);
             }
             let complete = now + self.fade;
-            shown.push(Shown {
-                page: number,
-                name: page.name.clone(),
-                lines,
-                begins,
-                complete,
-                ends: complete + self.hold,
-            });
-            now = complete
-                + self.hold
-                + if pages.get(number + 1).is_some_and(|next| next.added) { 0.0 } else { self.gap };
+            let ends = complete + hold(page.text.chars().count());
+            shown.push(Shown { page: number, name: page.name.clone(), lines, begins, complete, ends });
+            now = ends + if pages.get(number + 1).is_some_and(|next| next.added) { 0.0 } else { self.gap };
         }
         Performance { shown, game: self, words, ends: now + 2000.0 }
     }
+}
+
+/// How long each page takes from its first letter to its first clause, and to its last letter.
+pub fn head_starts(performance: &Performance, said: &[Said]) -> Vec<(f64, f64)> {
+    let first_clause = |from: f64, until: f64| {
+        let clause = |said: &&Said| matches!(said.happening, Happening::Clause { .. });
+        said.iter().filter(clause).map(|said| said.at).find(|&at| at > from && at < until)
+    };
+    let pages = performance.shown.iter();
+    pages
+        .filter_map(|page| {
+            Some((first_clause(page.begins, page.ends)? - page.begins, page.complete - page.begins))
+        })
+        .collect()
 }
 
 /// Lines no longer than the box is wide. Words are not divided, except where the text says so.
