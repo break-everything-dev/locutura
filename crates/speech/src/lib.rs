@@ -2,7 +2,7 @@
 
 use std::ops::ControlFlow;
 
-use locutura_core::VoiceCard;
+use locutura_core::{Pronunciation, VoiceCard};
 use thiserror::Error;
 
 /// A piece of text for an engine.
@@ -29,6 +29,18 @@ pub trait Engine: Send {
 
     /// The voices it has.
     fn voices(&self) -> &[VoiceCard];
+
+    /// Makes a voice ready, so that its first line comes as soon as all others. To be called before it is
+    /// needed; what the engine keeps for it takes some memory.
+    fn prepare(&mut self, voice: &str) -> Result<(), SpeechError> {
+        let _ = voice;
+        Ok(())
+    }
+
+    /// Pronounces words like this from now on, in place of what it was told before.
+    fn learn(&mut self, words: &[Pronunciation]) {
+        let _ = words;
+    }
 
     /// Says a line and hands over the sound as soon as there is some, one channel, from -1 to 1. If
     /// `sound` breaks, because the player has gone on, the engine stops as soon as it can.
