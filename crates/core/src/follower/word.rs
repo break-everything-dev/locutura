@@ -1,6 +1,7 @@
 //! What is known about one word after several looks at it.
 
 use super::tokens::Token;
+use crate::Moment;
 use crate::text::{Letters, ends_sentence, has_words};
 
 /// So sure is a recogniser of a reading that need not be seen twice.
@@ -25,6 +26,8 @@ pub(super) struct Word {
     pub(super) ends_line: bool,
     /// Whether there is no space before it.
     pub(super) glued: bool,
+    /// Since when it has been there with these letters.
+    pub(super) since: Moment,
 }
 
 impl Word {
@@ -38,6 +41,7 @@ impl Word {
             missed: 0,
             ends_line: token.ends_line,
             glued: token.glued,
+            since: token.since,
         }
     }
 
@@ -83,6 +87,7 @@ impl Word {
             self.text.clear();
             self.text.push_str(token.text);
             (self.support, self.sure, self.agreed) = (token.sure, token.sure, 1);
+            self.since = token.since;
             if is_cut {
                 self.seen_whole = 0;
             }
@@ -100,7 +105,7 @@ impl Word {
         } else if !self.is_whole() && token.text.starts_with(&self.text[..said]) {
             self.text.truncate(said);
             self.text.push_str(&token.text[said..]);
-            self.agreed = 1;
+            (self.agreed, self.since) = (1, token.since);
         } else {
             return;
         }

@@ -38,6 +38,9 @@ pub struct SeenWord {
     /// Whether the word has its final shape: a gap or another word follows, or the line has ended.
     /// The word at the growing edge has not.
     pub whole: bool,
+    /// When the picture was taken that first showed all of these letters, if the reader knows. That may be
+    /// some time before they could be read. Without it, the first look with these letters counts.
+    pub since: Option<Moment>,
 }
 
 impl Look {
@@ -57,7 +60,7 @@ impl SeenLine {
     pub fn of(text: &str) -> Self {
         let words = text
             .split_whitespace()
-            .map(|word| SeenWord { text: word.to_owned(), confidence: 1.0, whole: true })
+            .map(|word| SeenWord { text: word.to_owned(), confidence: 1.0, whole: true, since: None })
             .collect();
         Self { words }
     }

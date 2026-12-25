@@ -110,9 +110,10 @@ fn meet_at(known: &[Word], seen: &[Token<'_>], at: Pair, distance: usize) -> boo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Moment;
 
     fn token(text: &str) -> Token<'_> {
-        Token { text, sure: 0.9, whole: true, ends_line: false, glued: false }
+        Token { text, sure: 0.9, whole: true, ends_line: false, glued: false, since: Moment::default() }
     }
 
     fn pairs(known: &str, seen: &str) -> Vec<(usize, usize)> {

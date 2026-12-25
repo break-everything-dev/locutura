@@ -244,7 +244,8 @@ impl Performance {
         }
         let blinks = now > shown.complete && (now - shown.complete) % 800.0 < 400.0;
         if let Some(marker) = self.game.marker.filter(|_| blinks) {
-            let word = SeenWord { text: marker.trim().to_owned(), confidence: 0.8, whole: false };
+            let word =
+                SeenWord { text: marker.trim().to_owned(), confidence: 0.8, whole: false, since: None };
             if marker.starts_with('\n') {
                 look.lines.push(SeenLine { words: vec![word] });
             } else if let Some(line) = look.lines.last_mut() {
@@ -271,10 +272,11 @@ impl Performance {
                     if let Some(before) = words.last_mut() {
                         before.whole = true;
                     }
-                    words.push(SeenWord { text: String::new(), confidence: 1.0, whole: false });
+                    words.push(SeenWord { text: String::new(), confidence: 1.0, whole: false, since: None });
                     inside = true;
                 }
                 if let Some(word) = words.last_mut() {
+                    word.since = Some(Moment::from_millis((letter.at + self.game.fade) as u64));
                     let wrong = visible < 0.8 && chance.happens(0.3);
                     word.text.push(if wrong { *chance.one_of(&['c', 'l', '.', 'n']) } else { letter.letter });
                     word.confidence = word.confidence.min((0.5 + visible / 2.0) as f32);
@@ -308,7 +310,7 @@ impl Performance {
 
     /// Looks like those of a reader that knows the ink. It reads a word when more ink follows it, or when
     /// the typing rests; it never reads the same word again; and it says when a page begins. Where it has
-    /// nothing to add, there is no look.
+    /// nothing to add, there is no look. It also knows when the last letter of a word came.
     pub fn ink_looks(&self, looks_a_second: f64, seed: u64) -> Vec<(f64, Option<Look>)> {
         let mut chance = Chance(seed);
         let mut looks: Vec<(f64, Option<Look>)> = Vec::new();
@@ -350,6 +352,7 @@ impl Performance {
         let mut now = 0.0;
         while now < self.ends {
             let mut look = self.look(now, eyes, &mut chance);
+            look.lines.iter_mut().flat_map(|line| &mut line.words).for_each(|word| word.since = None);
             look.still = self.is_still(now);
             looks.push(look);
             let stray = 1.0 + eyes.irregular * (chance.number() * 2.0 - 1.0);
