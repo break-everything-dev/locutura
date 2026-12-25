@@ -14,6 +14,7 @@ mod place;
 
 use std::path::PathBuf;
 
+pub use locutura_core::Wanted;
 use locutura_core::{Areas, CharacterId, Kind, OnNext, Profile, Settings, VoiceCard, VoiceChoice};
 pub use locutura_platform::Target;
 use serde::{Deserialize, Serialize};
@@ -254,22 +255,6 @@ pub enum Request {
     Devices,
     /// Everybody on the internet whom the reader might ever contact.
     Hosts,
-}
-
-/// What a voice should be instead of what it is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Wanted {
-    /// Just another one that suits as well.
-    Another,
-    /// A woman's or a girl's.
-    Woman,
-    /// A man's or a boy's.
-    Man,
-    /// One age group younger.
-    Younger,
-    /// One age group older.
-    Older,
 }
 
 /// What comes back.

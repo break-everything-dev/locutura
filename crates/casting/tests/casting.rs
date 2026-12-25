@@ -6,9 +6,9 @@ mod common;
 use std::collections::{HashMap, HashSet};
 
 use common::sixty_voices;
-use locutura_casting::{Wish, cast, weight, welcome};
+use locutura_casting::{Wish, cast, recast, weight, welcome};
 use locutura_core::{
-    AgeGroup, Basis, Character, CharacterId, Fact, Gender, Profile, VoiceCard, VoiceChoice, Voices,
+    AgeGroup, Basis, Character, CharacterId, Fact, Gender, Profile, VoiceCard, VoiceChoice, Voices, Wanted,
 };
 
 const HARP: &str = "harp";
@@ -286,4 +286,78 @@ fn several_words_for_the_same_thing_do_not_add_up_to_a_caricature() {
     let once = Wish::of(&woman("a", &["gruff"], 10));
     let thrice = Wish::of(&woman("a", &["gruff", "grumpy", "gloomy"], 10));
     assert!(thrice.pitch < once.pitch && thrice.pitch > 2.5 * once.pitch, "{} {}", once.pitch, thrice.pitch);
+}
+
+fn recast_as(
+    profile: &mut Profile,
+    who: Option<&str>,
+    wanted: Wanted,
+    unwanted: &mut Vec<String>,
+) -> VoiceCard {
+    let (id, cards) = (who.map(|id| CharacterId(id.to_owned())), sixty_voices());
+    assert!(recast(profile, id.as_ref(), wanted, "harp", &cards, unwanted));
+    let voices = who.map_or(&profile.narrator, |id| {
+        &profile.cast.iter().find(|somebody| somebody.id.0 == id).unwrap().voices
+    });
+    card(&cards, voices.on("harp").unwrap()).clone()
+}
+
+#[test]
+fn whoever_asks_for_another_voice_hears_a_new_one_each_time() {
+    let mut profile = of(vec![woman("ada", &["quiet"], 80), woman("mia", &["lively"], 40)]);
+    cast(&mut profile, "harp", &sixty_voices());
+    let mia = choice(&profile, "mia").clone();
+    let first = choice(&profile, "ada").voice.clone();
+    let mut heard = vec![first];
+    let mut unwanted = Vec::new();
+    for _ in 0..10 {
+        let card = recast_as(&mut profile, Some("ada"), Wanted::Another, &mut unwanted);
+        assert_eq!(card.gender, Gender::Female);
+        assert!(!heard.contains(&card.id), "{} again", card.id);
+        heard.push(card.id);
+    }
+    assert_eq!(choice(&profile, "mia"), &mia, "nobody else changes");
+}
+
+#[test]
+fn when_all_voices_have_been_heard_it_begins_anew() {
+    let mut profile = of(vec![woman("ada", &[], 80)]);
+    cast(&mut profile, "harp", &sixty_voices());
+    let mut unwanted = Vec::new();
+    for _ in 0..80 {
+        let before = choice(&profile, "ada").voice.clone();
+        let card = recast_as(&mut profile, Some("ada"), Wanted::Another, &mut unwanted);
+        assert_eq!(card.gender, Gender::Female);
+        assert_ne!(card.id, before);
+    }
+}
+
+#[test]
+fn what_the_player_says_about_a_voice_becomes_a_fact() {
+    let mut profile = of(vec![woman("sam", &[], 80)]);
+    cast(&mut profile, "harp", &sixty_voices());
+    let mut unwanted = Vec::new();
+    assert_eq!(recast_as(&mut profile, Some("sam"), Wanted::Man, &mut unwanted).gender, Gender::Male);
+    recast_as(&mut profile, Some("sam"), Wanted::Older, &mut unwanted);
+    let sam = &profile.cast[0];
+    assert_eq!((sam.gender.value, sam.gender.basis), (Gender::Male, Basis::Player));
+    assert_eq!((sam.age.value, sam.age.basis), (AgeGroup::Middle, Basis::Player));
+}
+
+#[test]
+fn the_narrator_can_be_a_man_or_a_woman_and_older() {
+    let mut profile = of(Vec::new());
+    cast(&mut profile, "harp", &sixty_voices());
+    let mut unwanted = Vec::new();
+    for (wanted, gender) in [(Wanted::Man, Gender::Male), (Wanted::Woman, Gender::Female)] {
+        assert_eq!(recast_as(&mut profile, None, wanted, &mut unwanted).gender, gender);
+    }
+    assert_eq!(recast_as(&mut profile, None, Wanted::Older, &mut unwanted).gender, Gender::Female);
+}
+
+#[test]
+fn nobody_can_be_recast_who_is_not_there() {
+    let mut profile = of(Vec::new());
+    let nobody = CharacterId("nobody".into());
+    assert!(!recast(&mut profile, Some(&nobody), Wanted::Man, "harp", &sixty_voices(), &mut Vec::new()));
 }
