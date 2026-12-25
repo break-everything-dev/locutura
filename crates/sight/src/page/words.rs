@@ -26,7 +26,26 @@ pub(super) fn words_in(reading: &Reading, stretches: &[Stretch], style: &Style) 
             _ => words.push(vec![part]),
         }
     }
-    words.into_iter().flat_map(|word| divided(word, style)).filter_map(|word| finished(&word)).collect()
+    let mut words: Vec<Word> =
+        words.into_iter().flat_map(|word| divided(word, style)).filter_map(|word| finished(&word)).collect();
+    give_back_dots(&mut words);
+    words
+}
+
+/// In many fonts three dots stand so far apart that they seem to be words, or parts of the next one. No
+/// word begins with a dot.
+fn give_back_dots(words: &mut Vec<Word>) {
+    for at in 1..words.len() {
+        let dots = words[at].text.len() - words[at].text.trim_start_matches('.').len();
+        // Whatever words are empty now have given all their dots away.
+        let Some(before) = (0..at).rev().find(|&before| !words[before].text.is_empty()) else { continue };
+        if dots > 0 && words[before].text.ends_with('.') {
+            let rest = words[at].text.split_off(dots);
+            let dots = std::mem::replace(&mut words[at].text, rest);
+            words[before].text.push_str(&dots);
+        }
+    }
+    words.retain(|word| !word.text.is_empty());
 }
 
 /// The letters that stand on one stretch of ink.
@@ -185,6 +204,12 @@ mod tests {
         let stretches: Vec<_> = ink.iter().map(|&(left, right)| Stretch { left, right, ink: 0 }).collect();
         let reading = Reading { letters: letters.collect() };
         words_in(&reading, &stretches, &STYLE).into_iter().map(|word| word.text).collect()
+    }
+
+    #[test]
+    fn dots_belong_to_the_word_before_them() {
+        let ink = &[(0, 10), (11, 14), (22, 24), (32, 34), (42, 70)];
+        assert_eq!(read("m.. .and", ink), ["m...", "and"]);
     }
 
     #[test]
