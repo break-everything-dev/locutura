@@ -15,7 +15,7 @@ grows. The network reads **every word once, as soon as it is complete**.
 | Step | Where | What it does | Cost |
 |---|---|---|---|
 | Is anything different? | `box_reader/watch.rs` | compares some rows with the picture before | 0.02 ms |
-| Where is ink? | `ink/` | marks strokes in the colour of the letters, finds lines, and gaps in them | @LOOK@ ms |
+| Where is ink? | `ink/` | marks strokes in the colour of the letters, finds lines, and gaps in them | 0.3 ms |
 | Is it the same page? | `page/turn.rs` | compares ink with the ink that is known | nothing |
 | What is complete? | `page/line.rs` | a piece ends at a sure blank with more ink behind it, at the end of its line, or when the text rests | nothing |
 | What does it say? | `networks/recogniser.rs` | reads the piece | 8 to 25 ms |
@@ -57,16 +57,31 @@ If text runs over the edges of the box, `BoxReader::wider` proposes a larger one
 
 ## How well it works
 
-**Our own scenes.** 60 pages with 28 fonts, light on dark and dark on light, with outlines, shadows and
-letters that fade in, on opaque and translucent boxes and on moving pictures without any box, typed at 20 to
-120 letters a second and seen thirty times a second. "Wrong", "extra" and "missed" are parts of all words,
-counted as a listener would: what has been said cannot be taken back.
+**Our own scenes** are meant to be harder than games are: 28 fonts, light on dark and dark on light, with
+outlines, shadows and letters that fade in, on opaque and translucent boxes and on moving pictures with
+specks and stripes and no box at all, typed at 20 to 120 letters a second and seen thirty times a second.
+57 scenes that nobody had looked at while the rules were made, two pages each after a first one, 1693 words.
+A mistake is a word that is wrong, too many or missing, counted as a listener would: what has been said
+cannot be taken back.
 
-@TABLE@
+| Behind the letters | small network | tiny network |
+|---|---|---|
+| An opaque box | 4 % | 6 % |
+| A translucent box | 8 % | 14 % |
+| No box, only a moving picture | 36 % | 40 % |
+| **All** | **12 %** (6.6 wrong, 1.5 too many, 4.2 missing) | **17 %** (9.5, 2.3, 4.9) |
+| Scenes without a mistake | 30 of 57 | 23 of 57 |
+| Page turns noticed; false ones | 111 of 114; 4 | 111 of 114; 6 |
+| From the last letter of a word to the word, median; 90 % | 0.11 s; 0.25 s | 0.11 s; 0.25 s |
 
-**The made-up game** (see [mock-game.md](mock-game.md)), 24 pages, small network: 0.4 to 0.7 % of the words
-wrong in each of six looks (typed, all at once, dark on light with serifs, letters that fade in, a moving
-picture behind a thin box, small and stretched), every page noticed, every name right but one (`???`).
+The mistakes are not spread evenly. Most scenes have none or one, and a few have dozens, because the style
+was learnt wrongly there. These are the ones worth looking at first.
+
+**The made-up game** (see [mock-game.md](mock-game.md)), 24 pages, is closer to what games look like. With the
+small network at most 0.4 % of the words are wrong in each of six looks (typed, all at once, dark on light
+with serifs, letters that fade in, a moving picture behind a thin box, small and stretched). Every page is
+noticed, every name is right but `???`, and the last word comes at most 0.16 s after the last letter.
+`cargo test` checks that, in CI as well.
 
 **The rest of the picture**, judged on pages of our own that the rules had never seen:
 
@@ -79,17 +94,18 @@ picture behind a thin box, small and stretched), every page noticed, every name 
 | Titles and captions are read | 20 of 20 |
 | Words that are not there | none in 60 pictures |
 
-Finding the box takes the detector about 0.1 s, once. A look at the whole scene takes about @SCENE@ s of one
+Finding the box takes the detector about 0.1 s, once. A look at the whole scene takes about 0.14 s of one
 core, so it has its own networks and belongs on a thread of its own with a low priority. The text box never
 waits for it.
 
-**Memory**: @MEMORY@
+**Memory**: the process of the example below holds about 190 MB with the small network and 150 MB with the tiny one,
+the detector and the program itself included.
 
 ## What a change must not make worse
 
 | | small network | tiny network |
 |---|---|---|
-| Wrong, extra and missed words together, on fresh scenes | @SUMS@ | @SUMT@ |
+| Wrong, extra and missed words together, on fresh scenes | 12 % | 17 % |
 | Page turns noticed | all | all |
 | Wrong words in the made-up game, each look | 1 % | 3 % |
 | A look at a changed picture without complete words | 2 ms | 2 ms |
