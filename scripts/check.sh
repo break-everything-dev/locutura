@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 # Without a name, cargo takes the crates in `default-members`.
 crates=()
 if [[ "${1:-}" == window ]]; then
-    crates=(-p locutura-window)
+    crates=(-p locutura-window --all-features)
     # The window is tested without a screen.
     export QT_QPA_PLATFORM=offscreen
 fi
@@ -16,7 +16,8 @@ fi
 cargo fmt --all --check
 cargo clippy "${crates[@]}" --all-targets --locked -- -D warnings
 cargo test "${crates[@]}" --locked --quiet
-if [[ "${1:-}" == window ]]; then scripts/check-qml.sh; fi
+# Every version of Qt formats a little differently, so the QML is only checked with the one on Linux.
+if [[ "${1:-}" == window && "${OSTYPE:-}" == linux* ]]; then scripts/check-qml.sh; fi
 RUSTDOCFLAGS="-D warnings" cargo doc "${crates[@]}" --no-deps --document-private-items --locked --quiet
 if command -v cargo-deny >/dev/null; then cargo deny --log-level error check; fi
 echo "All good."

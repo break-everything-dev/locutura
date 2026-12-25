@@ -3,6 +3,7 @@
 use locutura_protocol::Target;
 use serde::Serialize;
 
+use super::engines::lacks_essentials;
 use super::known::Known;
 
 /// What the page shows besides the line that is being spoken.
@@ -61,7 +62,7 @@ fn targets(known: &Known) -> Vec<Row> {
 fn obstacles(known: &Known) -> Vec<Obstacle> {
     let status = &known.status;
     let mut found = Vec::new();
-    if known.downloads.iter().any(|download| download.essential && !download.here) {
+    if lacks_essentials(known) {
         found.push(Obstacle {
             key: "files",
             words: "Locutura cannot read letters yet. What it needs for that has to be fetched once.".into(),

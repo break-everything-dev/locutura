@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use super::engines::{Row, needed_first};
+use super::engines::{Row, lacks_essentials, needed_first};
 use super::known::Known;
 use super::words::{list, size};
 
@@ -78,7 +78,7 @@ impl Step {
 
     fn done(self, known: &Known) -> bool {
         match self {
-            Self::Voices => known.can_speak() && needed_first(known).is_empty(),
+            Self::Voices => can_begin(known) && needed_first(known).is_empty(),
             Self::Game => known.status.target.is_some(),
             Self::Box => known.status.has_text_box,
             Self::Listen => known.status.line.is_some(),
@@ -92,6 +92,11 @@ impl Step {
                                                  everything they read."
                     .into()
             }
+            Self::Voices if can_begin(known) => format!(
+                "Locutura can speak already, but plainly. With these voices it sounds like people. They are \
+                 fetched once, from {}, and then live on your computer.",
+                origins(known)
+            ),
             Self::Voices => format!(
                 "Locutura reads with voices that live on your computer. They have to be fetched once, from {}.",
                 origins(known)
@@ -115,6 +120,11 @@ impl Step {
             }
         }
     }
+}
+
+/// Whether a line could be read aloud now, however plainly.
+fn can_begin(known: &Known) -> bool {
+    known.can_speak() && !lacks_essentials(known)
 }
 
 fn origins(known: &Known) -> String {
@@ -148,6 +158,7 @@ pub fn view(known: &Known, at: usize) -> View {
         done: step.done(known),
         next: match step {
             Step::Listen => "Finish",
+            Step::Voices if can_begin(known) => "Go on",
             _ if step.done(known) => "Go on",
             Step::Voices if !downloads.is_empty() && downloads.iter().all(|row| row.coming) => {
                 "Go on meanwhile"
@@ -163,12 +174,6 @@ pub fn view(known: &Known, at: usize) -> View {
 /// How many steps there are.
 pub const fn length() -> usize {
     STEPS.len()
-}
-
-/// Whether there is nothing left to be shown to somebody who opens the window for the first time, for
-/// instance because they have set up everything on the command line.
-pub fn needless(known: &Known) -> bool {
-    STEPS.iter().take(3).all(|step| step.done(known))
 }
 
 #[cfg(test)]
@@ -210,6 +215,16 @@ mod tests {
     }
 
     #[test]
+    fn the_good_voices_are_offered_even_if_a_plain_one_can_speak() {
+        let mut known = known();
+        let plain = EngineEntry { id: "plain".into(), ready: true, needs: None, ..known.engines[0].clone() };
+        known.engines.push(plain);
+        let view = view(&known, 0);
+        assert_eq!((view.fetch.as_str(), view.next, view.done), ("Fetch 86 MB", "Go on", false));
+        assert!(view.words.contains("sounds like people"), "{}", view.words);
+    }
+
+    #[test]
     fn nobody_has_to_wait_for_a_download() {
         let mut known = known();
         assert_eq!(view(&known, 0).next, "Leave this out");
@@ -230,9 +245,7 @@ mod tests {
             Some(Target { id: 1, title: String::new(), program: String::new(), process: 1 });
         let view = view(&known, 2);
         assert_eq!(view.steps.iter().map(|one| one.done).collect::<Vec<_>>(), [true, true, false, false]);
-        assert!(view.steps[2].open && !needless(&known));
-        known.status.has_text_box = true;
-        assert!(needless(&known));
+        assert!(view.steps[2].open);
     }
 
     #[test]
