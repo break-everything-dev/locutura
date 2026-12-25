@@ -216,7 +216,8 @@ mod tests {
             column: at as f32 * 10.0 + 5.0,
             confidence: 0.9,
         });
-        let stretches: Vec<_> = ink.iter().map(|&(left, right)| Stretch { left, right, ink: 0 }).collect();
+        let stretches: Vec<_> =
+            ink.iter().map(|&(left, right)| Stretch { left, right, ink: 0, ends_clause: false }).collect();
         let reading = Reading { letters: letters.collect() };
         words_in(&reading, &stretches, &STYLE).into_iter().map(|word| word.text).collect()
     }
