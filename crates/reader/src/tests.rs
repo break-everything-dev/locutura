@@ -1,0 +1,317 @@
+//! The whole chain, from the picture to the ear, in simulated time.
+
+use std::time::Duration;
+
+use locutura_core::{Area, Areas, Character, OnNext, Profile, Reading, Settings};
+use locutura_protocol::{Answer, News, Request};
+use locutura_testkit::{Playthrough, Stage, Story, Style};
+use tempfile::TempDir;
+
+use crate::rehearsal::{Rehearsal, rehearse};
+
+const SHORT: &str = "Cast: Ada, Ben\n\
+    The harbour was quiet, and nobody had lit the lamps yet.\n\
+    Ada: Good morning. Did you sleep at all?\n\
+    Ben: No.\n\
+    Ada: Then sit down, before you fall over.\n\
+    He sat down.";
+
+fn ms(millis: u64) -> Duration {
+    Duration::from_millis(millis)
+}
+
+/// Where the made-up game has its text box and its name plate.
+fn areas() -> Areas {
+    Areas {
+        text: Area::new(0.07, 0.70, 0.86, 0.27).ok(),
+        name: Area::new(0.09, 0.66, 0.3, 0.06).ok(),
+        approved: true,
+    }
+}
+
+fn reading(on_next: OnNext) -> Settings {
+    Settings { reading: Reading { on_next, ..Reading::default() }, ..Settings::default() }
+}
+
+fn cast(names: &[&str]) -> Profile {
+    Profile { cast: names.iter().map(|name| Character::named(name)).collect(), ..Profile::default() }
+}
+
+/// A rehearsal of a story, typed at this speed. With `auto`, the game goes on by itself.
+fn stage(
+    story: &str,
+    letters_per_second: f32,
+    auto: Option<Duration>,
+    settings: Settings,
+) -> (Rehearsal, TempDir) {
+    let home = tempfile::tempdir().unwrap();
+    let style = Style { letters_per_second, ..Style::default() };
+    let stage = Stage::new(Story::parse(story).unwrap(), style, 1280, 720);
+    let mut rehearsal = rehearse(Playthrough::new(stage, auto), settings, home.path());
+    rehearsal.watch(cast(&["Ada", "Ben"]), Some(areas()));
+    (rehearsal, home)
+}
+
+/// The voice of somebody, as the profile has it.
+fn voice_of(rehearsal: &mut Rehearsal, who: &str) -> String {
+    let id = rehearsal.status.profile.clone().unwrap();
+    let Some(Ok(Answer::Profile { profile })) = rehearsal.ask(Request::Profile { id }) else {
+        panic!("no profile")
+    };
+    let voices = if who.is_empty() {
+        &profile.narrator
+    } else {
+        &profile.cast.iter().find(|somebody| somebody.name == who).unwrap().voices
+    };
+    voices.on("humming").unwrap().voice.clone()
+}
+
+/// Checks that every line of the story was said once, in order and by the right voice.
+fn assert_said(rehearsal: &mut Rehearsal, story: &str) {
+    let story = Story::parse(story).unwrap();
+    let mut heard = rehearsal.heard.clone().into_iter();
+    for beat in &story.beats {
+        let voice = voice_of(rehearsal, beat.plate.as_deref().unwrap_or(""));
+        let mut said = String::new();
+        while said.len() < beat.text.len() {
+            let piece = heard.next().unwrap_or_else(|| panic!("missing: {}", beat.text));
+            assert_eq!(piece.voice, voice, "who says “{}”?", piece.text);
+            assert!(piece.ended.is_some(), "“{}” was cut", piece.text);
+            said += if said.is_empty() { "" } else { " " };
+            said += &piece.text;
+        }
+        assert_eq!(said, beat.text);
+    }
+}
+
+/// Lets the game stand until the text is complete and everything has been said.
+fn listen(rehearsal: &mut Rehearsal) {
+    let done = |it: &Rehearsal| it.game.truth().complete && it.is_silent() && !it.status.speaking;
+    rehearsal.play(ms(700));
+    assert!(rehearsal.play_until(ms(20_000), done), "it never ends: {:?}", rehearsal.status);
+}
+
+#[test]
+fn a_player_who_listens_hears_every_line_once_by_the_right_voice() {
+    let (mut rehearsal, _home) = stage(SHORT, 40.0, None, Settings::default());
+    for _ in 0..5 {
+        listen(&mut rehearsal);
+        rehearsal.game.next();
+    }
+    assert_said(&mut rehearsal, SHORT);
+    assert_eq!(rehearsal.status.trouble, "");
+}
+
+#[test]
+fn auto_play_is_followed_at_every_speed_without_missing_a_line() {
+    for (letters_per_second, pause) in [(25.0, 1500), (40.0, 1200), (80.0, 2500), (0.0, 4000)] {
+        let settings = reading(OnNext::FinishAll);
+        let (mut rehearsal, _home) = stage(SHORT, letters_per_second, Some(ms(pause)), settings);
+        let played = rehearsal.play_until(ms(60_000), |it| it.words().ends_with("He sat down."));
+        assert!(played, "at {letters_per_second} letters a second: {}", rehearsal.words());
+        rehearsal.play(ms(1500));
+        assert_said(&mut rehearsal, SHORT);
+    }
+}
+
+#[test]
+fn when_the_player_goes_on_the_voice_falls_silent_and_the_next_line_begins() {
+    let (mut rehearsal, _home) = stage(SHORT, 40.0, None, Settings::default());
+    assert!(rehearsal.play_until(ms(5000), |it| it.heard.len() == 1));
+    rehearsal.play(ms(500));
+    rehearsal.game.next(); // completes the text
+    rehearsal.play(ms(300));
+    assert!(rehearsal.loudness.last().unwrap() > &0.1, "it is still speaking");
+    rehearsal.game.next();
+    let pressed = rehearsal.loudness.len();
+    rehearsal.play(ms(400));
+    let silent = rehearsal.loudness[pressed..].iter().position(|&loudness| loudness == 0.0).unwrap();
+    // Up to 33 ms until the next look, two looks to be sure, and 35 ms to fade out.
+    assert!(silent <= 11, "silent after {silent} hundredths of a second");
+    assert!(rehearsal.play_until(ms(3000), |it| it.heard.last().unwrap().text == "Good morning."));
+    let cut: Vec<_> = rehearsal.heard.iter().filter(|heard| heard.ended.is_none()).collect();
+    assert_eq!(cut.len(), 2, "the first line, and the one that has just begun: {cut:?}");
+}
+
+#[test]
+fn next_is_pressed_when_a_line_has_been_heard_but_never_for_a_choice() {
+    let story =
+        "Cast: Ada\nAda: Good morning.\nThe rain had stopped.\n? What now?\n- Go left.\n- Go right.\nNever.";
+    let mut settings = Settings::default();
+    settings.reading.press_next = true;
+    let (mut rehearsal, _home) = stage(story, 40.0, None, settings);
+    rehearsal.game.focus(false);
+    rehearsal.play(ms(6000));
+    assert_eq!(rehearsal.game.presses(), 0, "another window has the keyboard");
+    rehearsal.game.focus(true);
+    rehearsal.play(ms(25_000));
+    assert_eq!(rehearsal.game.presses(), 2);
+    assert_eq!(rehearsal.words(), "Good morning. The rain had stopped. What now? Go left. Go right.");
+    let pressed = rehearsal.heard[1].began.since(rehearsal.heard[0].ended.unwrap());
+    assert!(pressed > ms(600), "there is a pause before it: {pressed:?}");
+}
+
+#[test]
+fn a_sound_is_read_between_the_lines_and_not_over_them() {
+    let story = "Cast: Ada\n! CRASH\nAda: What was that?\nSilence.";
+    let (mut rehearsal, _home) = stage(story, 40.0, None, Settings::default());
+    listen(&mut rehearsal);
+    assert_eq!(rehearsal.words(), "What was that? CRASH");
+    let narrator = voice_of(&mut rehearsal, "");
+    assert_eq!(rehearsal.heard[1].voice, narrator);
+    assert!(rehearsal.heard[1].began > rehearsal.heard[0].ended.unwrap());
+}
+
+#[test]
+fn somebody_new_gets_a_voice_and_keeps_it_across_a_restart() {
+    let story = "Cast: Zoe\nZoe: Who are you?";
+    let (mut rehearsal, home) = stage(story, 40.0, None, Settings::default());
+    listen(&mut rehearsal);
+    let voice = voice_of(&mut rehearsal, "Zoe");
+    assert_eq!(rehearsal.heard[0].voice, voice);
+    assert!(rehearsal.news.iter().any(|news| matches!(news, News::Profile { .. })));
+    let saved = std::fs::read_dir(home.path().join("profiles")).unwrap().next().unwrap().unwrap().path();
+    assert!(std::fs::read_to_string(saved).unwrap().contains("Zoe"));
+
+    let stage = Stage::new(Story::parse(story).unwrap(), Style::default(), 1280, 720);
+    let mut again = rehearse(Playthrough::new(stage, None), Settings::default(), home.path());
+    again.ask(Request::Watch { target: 7, profile: None });
+    listen(&mut again);
+    assert_eq!(again.heard[0].voice, voice);
+}
+
+#[test]
+fn without_anybody_telling_the_text_box_is_found_and_the_name_plate_later() {
+    let home = tempfile::tempdir().unwrap();
+    let stage = Stage::new(Story::parse(SHORT).unwrap(), Style::default(), 1280, 720);
+    let mut rehearsal = rehearse(Playthrough::new(stage, None), Settings::default(), home.path());
+    rehearsal.ask(Request::Watch { target: 7, profile: None }).unwrap().unwrap();
+    assert!(!rehearsal.status.has_text_box);
+    listen(&mut rehearsal);
+    assert!(rehearsal.status.has_text_box);
+    assert!(rehearsal.words().contains("The harbour was quiet"));
+    rehearsal.game.next();
+    // On the first page nobody spoke, so there was no name plate to be found. It is found on this one, too
+    // late for its own line, but from then on everybody has a voice of their own.
+    listen(&mut rehearsal);
+    rehearsal.play(ms(6000));
+    rehearsal.game.next();
+    listen(&mut rehearsal);
+    assert_eq!(rehearsal.status.line.as_ref().unwrap().who, "Ben");
+    assert_eq!(rehearsal.words().matches("Good morning").count(), 1, "nothing is said twice");
+}
+
+#[test]
+fn pause_repeat_and_skip_do_what_they_say() {
+    let (mut rehearsal, _home) = stage(SHORT, 0.0, None, Settings::default());
+    assert!(rehearsal.play_until(ms(3000), |it| it.status.speaking));
+    rehearsal.play(ms(500));
+    rehearsal.ask(Request::Pause);
+    rehearsal.play(ms(200));
+    let before = rehearsal.loudness.len();
+    rehearsal.play(ms(8000));
+    assert!(rehearsal.loudness[before..].iter().all(|&loudness| loudness == 0.0));
+    assert!(rehearsal.status.paused && !rehearsal.status.speaking);
+    rehearsal.ask(Request::Resume);
+    listen(&mut rehearsal);
+    assert_eq!(
+        rehearsal.words(),
+        "The harbour was quiet, and nobody had lit the lamps yet.",
+        "nothing is lost"
+    );
+
+    rehearsal.ask(Request::Repeat);
+    listen(&mut rehearsal);
+    assert_eq!(rehearsal.words().matches("lit the lamps").count(), 2);
+    assert_eq!(rehearsal.status.line.as_ref().unwrap().text.matches("lamps").count(), 1, "it is one line");
+
+    rehearsal.ask(Request::Repeat);
+    rehearsal.play(ms(500));
+    rehearsal.ask(Request::Skip);
+    rehearsal.play(ms(100));
+    assert!(rehearsal.play_until(ms(900), Rehearsal::is_silent));
+}
+
+#[test]
+fn a_loudspeaker_that_is_unplugged_costs_no_words() {
+    let (mut rehearsal, _home) = stage(SHORT, 0.0, None, Settings::default());
+    assert!(rehearsal.play_until(ms(3000), |it| it.status.speaking));
+    rehearsal.play(ms(300));
+    rehearsal.plug(false);
+    rehearsal.play(ms(3000));
+    assert!(rehearsal.status.trouble.contains("No loudspeaker"));
+    rehearsal.plug(true);
+    let words = rehearsal.heard.len();
+    listen(&mut rehearsal);
+    let again: Vec<_> = rehearsal.heard[words..].iter().map(|heard| heard.text.as_str()).collect();
+    assert_eq!(again.join(" "), "The harbour was quiet, and nobody had lit the lamps yet.");
+    assert_eq!(rehearsal.status.trouble, "");
+}
+
+#[test]
+fn a_window_can_be_minimised_and_closed() {
+    let (mut rehearsal, _home) = stage(SHORT, 40.0, None, Settings::default());
+    rehearsal.play(ms(1500));
+    rehearsal.game.hide(true);
+    rehearsal.play(ms(1500));
+    assert!(rehearsal.status.trouble.contains("minimised"), "{:?}", rehearsal.status);
+    rehearsal.game.hide(false);
+    listen(&mut rehearsal);
+    assert_eq!(rehearsal.status.trouble, "");
+    assert_eq!(rehearsal.words(), "The harbour was quiet, and nobody had lit the lamps yet.");
+    rehearsal.game.close();
+    rehearsal.play(ms(1500));
+    assert_eq!(rehearsal.status.target, None);
+    assert!(matches!(rehearsal.ask(Request::FindAreas), Some(Err(_))));
+}
+
+#[test]
+fn the_pace_counts_at_once() {
+    let (mut rehearsal, _home) = stage(SHORT, 0.0, None, Settings::default());
+    let mut time = |pace: f32| {
+        rehearsal.ask(Request::SetPace { pace }).unwrap().unwrap();
+        let heard = rehearsal.heard.len();
+        rehearsal.ask(Request::Repeat);
+        listen(&mut rehearsal);
+        let last = rehearsal.heard.last().unwrap();
+        last.ended.unwrap().since(rehearsal.heard[heard].began).as_secs_f32()
+    };
+    time(1.0);
+    let (usual, fast) = (time(1.0), time(2.0));
+    assert!((usual / fast - 2.0).abs() < 0.1, "{usual} s and {fast} s");
+    assert!(matches!(rehearsal.ask(Request::SetPace { pace: 9.0 }), Some(Err(_))));
+}
+
+#[test]
+fn names_are_said_if_the_player_wants_that() {
+    let mut settings = Settings::default();
+    settings.reading.names = true;
+    let (mut rehearsal, _home) = stage("Cast: Ada\nAda: Good morning.", 40.0, None, settings);
+    listen(&mut rehearsal);
+    assert_eq!(rehearsal.words(), "Ada Good morning.");
+    assert_ne!(rehearsal.heard[0].voice, rehearsal.heard[1].voice);
+}
+
+#[test]
+fn the_player_waits_for_less_than_a_quarter_of_a_second() {
+    let (mut rehearsal, _home) = stage(SHORT, 40.0, None, Settings::default());
+    for _ in 0..5 {
+        listen(&mut rehearsal);
+        rehearsal.game.next();
+    }
+    // The hum costs no time, so this is what looking, being sure and the loudspeaker take.
+    let delay = rehearsal.status.delay_ms.unwrap();
+    assert!((20..150).contains(&delay), "{delay} ms");
+}
+
+#[test]
+fn when_nothing_moves_nothing_happens() {
+    let story = "Cast: Ada\nAda: Good morning.";
+    let (mut rehearsal, _home) = stage(story, 40.0, None, Settings::default());
+    listen(&mut rehearsal);
+    rehearsal.play(ms(20_000));
+    let (looks, wakes) = rehearsal.work_in(ms(60_000));
+    assert!(looks <= 610, "{looks} looks in a minute");
+    assert!(wakes <= 20, "the desk was woken {wakes} times in a minute");
+    assert!(!rehearsal.is_awake(), "the sound card rests");
+}
