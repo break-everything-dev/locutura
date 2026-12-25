@@ -15,16 +15,19 @@
 
 mod area;
 mod character;
+mod follower;
 mod look;
 mod picture;
 mod profile;
 mod settings;
+mod text;
 mod time;
 mod utterance;
 mod voice;
 
 pub use area::{Area, AreaError, PixelArea};
 pub use character::{AgeGroup, Basis, Character, CharacterId, Fact, Gender};
+pub use follower::Follower;
 pub use look::{Look, SeenLine, SeenWord};
 pub use picture::{PIXEL, Picture};
 pub use profile::{Areas, Profile, Pronunciation, Source, VoiceActing};

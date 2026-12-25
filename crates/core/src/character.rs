@@ -103,6 +103,22 @@ pub struct Character {
     pub voices: Voices,
 }
 
+impl Character {
+    /// Somebody of whom nothing but the name is known.
+    pub fn named(name: &str) -> Self {
+        Self {
+            id: CharacterId::from_name(name),
+            name: name.to_owned(),
+            aliases: Vec::new(),
+            gender: Fact::default(),
+            age: Fact::default(),
+            manner: Vec::new(),
+            weight: 0,
+            voices: Voices::default(),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
