@@ -64,11 +64,12 @@ fn has_no_vowel(word: &str) -> bool {
 }
 
 /// Whether few letters stand together that do not take turns between vowels and consonants, as those of
-/// 'NATO' and 'AWOL' do.
+/// 'NATO' and 'AWOL' do. Five with two vowels among them are a word more often than not, as 'BAFTA' is.
 fn are_initials(word: &str) -> bool {
     let is_vowel = |letter: &u8| b"AEIOUY".contains(letter);
     let turns = word.as_bytes().windows(2).all(|pair| is_vowel(&pair[0]) != is_vowel(&pair[1]));
-    (2..=5).contains(&word.len()) && !(word.len() > 2 && turns)
+    let most = if word.bytes().filter(|letter| is_vowel(letter)).count() < 2 { 5 } else { 4 };
+    (2..=most).contains(&word.len()) && !(word.len() > 2 && turns)
 }
 
 #[cfg(test)]
@@ -88,6 +89,7 @@ mod tests {
         assert_eq!(as_text("U.S.A."), "U-S-A.");
         assert_eq!(as_text("Two NPCs."), "Two N-P-C's.");
         assert_eq!(as_text("NASA called."), "Nasa called.");
+        assert_eq!(as_text("He won a BAFTA."), "He won a bafta.");
     }
 
     #[test]

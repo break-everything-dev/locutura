@@ -143,4 +143,30 @@ mod tests {
             assert!(sounds_of(word).0.iter().any(|phone| phone.is_vowel()), "{word}");
         }
     }
+
+    /// Every name of the list, and how it is said if that is known to be right.
+    fn names() -> impl Iterator<Item = (&'static str, Option<&'static str>)> {
+        let lines = include_str!("../../tests/lines/names.tsv").lines();
+        lines.filter(|line| !line.starts_with('#')).map(|line| match line.split_once('\t') {
+            Some((name, sounds)) => (name, Some(sounds)),
+            None => (line, None),
+        })
+    }
+
+    #[test]
+    fn names_that_are_said_right_stay_right() {
+        for (name, sounds) in names() {
+            assert!(sounds.is_none_or(|sounds| said(name).0 == sounds), "{name}: {}", said(name).0);
+        }
+    }
+
+    #[test]
+    fn no_name_is_read_letter_by_letter() {
+        for (name, _) in names() {
+            let sounds = sounds_of(name).0;
+            let syllables = sounds.iter().filter(|phone| phone.is_vowel()).count();
+            assert!(sounds != letters::spelt_out(name, false), "{name}");
+            assert!(syllables <= name.chars().count().div_ceil(2) + 1, "{name}: {}", said(name).0);
+        }
+    }
 }
