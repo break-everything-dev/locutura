@@ -53,7 +53,11 @@ fn keeps_the_contract(id: &str) {
     let tenth = engine.sample_rate() as usize / 10;
     assert!(loud(&whole[..tenth]) && loud(&whole[whole.len() - tenth..]), "no silence at the ends");
 
-    assert_eq!(pieces(engine, text, voice).concat(), whole, "said again, a line sounds the same");
+    // Windows adds a noise far below hearing, which is new every time. Our own engines leave nothing to chance.
+    let noise = if id == "system" { 0.001 } else { 0.0 };
+    let again = pieces(engine, text, voice).concat();
+    let differs = again.iter().zip(&whole).any(|(new, old)| (new - old).abs() > noise);
+    assert!(again.len() == whole.len() && !differs, "said again, a line sounds the same");
     if let Some(other) = voices.get(1) {
         assert_ne!(pieces(engine, text, other).concat(), whole);
     }
