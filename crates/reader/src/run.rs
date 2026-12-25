@@ -60,7 +60,7 @@ pub fn run(silent: bool) -> Result<(), StartError> {
 }
 
 /// Where fetched files lie.
-fn models(folders: &Folders) -> PathBuf {
+pub fn models(folders: &Folders) -> PathBuf {
     folders.data().join("models")
 }
 
@@ -69,53 +69,15 @@ pub fn run_in(world: World, folders: &Folders) -> Result<(), StartError> {
     let _lock = lock(folders)?;
     let address = locutura_protocol::address();
     let door = service::open(&address).map_err(StartError::Door)?;
-
-    let clock = Clock::start();
-    let (eyes, eyes_orders) = unbounded();
-    let (voice, voice_orders) = unbounded();
-    let (sound, sound_orders) = unbounded();
-    let (scene, scene_orders) = unbounded();
-    let (desk, messages) = unbounded();
-    let (keys, pressed) = unbounded();
-    let (soundings_in, soundings) = bounded(SOUNDINGS);
-    let clerk = Runner::clerk();
-    let ways = Ways {
-        eyes,
-        voice,
-        sound,
-        scene,
-        desk: desk.clone(),
-        keys,
-        errands: Runner::errands(),
-        clerk: clerk.clone(),
-        world: world.clone(),
-        folders: folders.clone(),
-    };
-    thread::spawn({
-        let eyes = Eyes::new(world.sight.clone(), desk.clone());
-        move || eyes.run(&eyes_orders, clock)
-    });
-    thread::spawn({
-        let voice = Voice::new(world.speech.clone(), desk.clone());
-        move || voice.run(&voice_orders)
-    });
-    thread::spawn({
-        let scene = Scene::new(world.sight.clone(), desk.clone());
-        move || scene.run(&scene_orders)
-    });
-    thread::spawn({
-        let news = desk.clone();
-        move || sound::run(&world.sound, &sound_orders, &news, &soundings_in)
-    });
-    let guests = Guests::default();
-    guests.receive(door, desk);
-
     let (settings, remarks) = match SettingsFile::at(folders.settings()).load() {
         Ok(LoadedSettings { settings, remarks }) => (settings, remarks.join(" ")),
         Err(error) => (Settings::default(), error.to_string()),
     };
-    let inbox = Inbox { messages, soundings, keys: pressed };
-    Desk::new(ways, settings, &remarks).run(&inbox, clock);
+    let house = House::furnish(world, folders);
+    let guests = Guests::default();
+    guests.receive(door, house.ways.desk.clone());
+    let clerk = house.ways.clerk.clone();
+    house.live(settings, &remarks);
 
     clerk.finish(LAST_FILES);
     guests.say_goodbye();
@@ -124,6 +86,62 @@ pub fn run_in(world: World, folders: &Folders) -> Result<(), StartError> {
         let _ = fs::remove_file(address);
     }
     Ok(())
+}
+
+/// All threads, and the desk between them.
+pub struct House {
+    /// The ways from the desk to everybody else.
+    pub ways: Ways,
+    inbox: Inbox,
+    clock: Clock,
+}
+
+impl House {
+    /// Starts all threads but that of the desk.
+    pub fn furnish(world: World, folders: &Folders) -> Self {
+        let clock = Clock::start();
+        let (eyes, eyes_orders) = unbounded();
+        let (voice, voice_orders) = unbounded();
+        let (sound, sound_orders) = unbounded();
+        let (scene, scene_orders) = unbounded();
+        let (desk, messages) = unbounded();
+        let (keys, pressed) = unbounded();
+        let (soundings_in, soundings) = bounded(SOUNDINGS);
+        thread::spawn({
+            let eyes = Eyes::new(world.sight.clone(), desk.clone());
+            move || eyes.run(&eyes_orders, clock)
+        });
+        thread::spawn({
+            let voice = Voice::new(world.speech.clone(), desk.clone());
+            move || voice.run(&voice_orders)
+        });
+        thread::spawn({
+            let scene = Scene::new(world.sight.clone(), desk.clone());
+            move || scene.run(&scene_orders)
+        });
+        thread::spawn({
+            let (output, news) = (world.sound.clone(), desk.clone());
+            move || sound::run(&output, &sound_orders, &news, &soundings_in)
+        });
+        let ways = Ways {
+            eyes,
+            voice,
+            sound,
+            scene,
+            desk,
+            keys,
+            errands: Runner::errands(),
+            clerk: Runner::clerk(),
+            world,
+            folders: folders.clone(),
+        };
+        Self { ways, inbox: Inbox { messages, soundings, keys: pressed }, clock }
+    }
+
+    /// Lets the desk work on this thread until somebody asks it to end.
+    pub fn live(self, settings: Settings, remarks: &str) {
+        Desk::new(self.ways, settings, remarks).run(&self.inbox, self.clock);
+    }
 }
 
 /// Makes sure that there is only one reader for these files.

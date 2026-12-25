@@ -23,7 +23,7 @@ use locutura_protocol::{Download, Host};
 use thiserror::Error;
 
 pub use carrier::{Carrier, Web};
-pub use list::{LIBRARY, library_name, packages};
+pub use list::{LIBRARY, READING, library_name, packages, reading_paths};
 
 use crate::world::{Failure, Shop};
 
@@ -114,23 +114,36 @@ pub enum FetchError {
     Disk(#[from] io::Error),
 }
 
-/// Fetches packages into a folder.
+/// Packages that came with the program, and those that were fetched.
 pub struct Packages {
+    /// Where fetched files lie, a folder for each package.
     folder: PathBuf,
+    /// The same for files that came with the program. Nothing is ever written there.
+    shipped: Option<PathBuf>,
     all: Vec<Package>,
     carrier: Box<dyn Carrier>,
 }
 
 impl Packages {
-    /// These packages, each in a folder of its own inside `folder`.
-    pub fn new(folder: PathBuf, all: Vec<Package>, carrier: Box<dyn Carrier>) -> Self {
-        Self { folder, all, carrier }
+    /// These packages, each in a folder of its own: inside `shipped` if it came with the program, or else
+    /// inside `folder`.
+    pub fn new(
+        folder: PathBuf,
+        shipped: Option<PathBuf>,
+        all: Vec<Package>,
+        carrier: Box<dyn Carrier>,
+    ) -> Self {
+        Self { folder, shipped, all, carrier }
     }
 
     /// The folder of a package, if all of it is there.
     pub fn complete(&self, id: &str) -> Option<PathBuf> {
-        let folder = self.folder.join(id);
-        self.all.iter().find(|package| package.id == id)?.is_in(&folder).then_some(folder)
+        let package = self.all.iter().find(|package| package.id == id)?;
+        self.shipped(package).or_else(|| Some(self.folder.join(id)).filter(|folder| package.is_in(folder)))
+    }
+
+    fn shipped(&self, package: &Package) -> Option<PathBuf> {
+        self.shipped.as_ref().map(|shipped| shipped.join(package.id)).filter(|folder| package.is_in(folder))
     }
 
     fn find(&self, id: &str) -> Result<&Package, FetchError> {
@@ -162,7 +175,8 @@ impl Shop for Packages {
             from: package.host().to_owned(),
             bytes: package.bytes(),
             licence: package.licence.clone(),
-            here: package.is_in(&self.folder.join(package.id)),
+            here: self.complete(package.id).is_some(),
+            shipped: self.shipped(package).is_some(),
             essential: package.essential,
         };
         self.all.iter().map(shown).collect()
@@ -175,6 +189,9 @@ impl Shop for Packages {
     fn fetch(&self, id: &str, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<u64, Failure> {
         let package = self.find(id)?;
         let (folder, total) = (self.folder.join(id), package.bytes());
+        if self.complete(id).is_some() {
+            return Ok(total);
+        }
         let mut before = 0;
         for file in &package.files {
             fetch::fetch(&*self.carrier, file, &folder, &mut |here| progress(before + here, total))?;
@@ -184,7 +201,13 @@ impl Shop for Packages {
     }
 
     fn discard(&self, id: &str) -> Result<(), Failure> {
-        let folder = self.folder.join(self.find(id)?.id);
+        let package = self.find(id)?;
+        if self.shipped(package).is_some() {
+            return Err(
+                format!("{} came with Locutura and goes when it is uninstalled.", package.name).into()
+            );
+        }
+        let folder = self.folder.join(package.id);
         match fs::remove_dir_all(folder) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(format!(
                 "The files could not be deleted: {error}. If they are in use, quit Locutura first."
@@ -195,8 +218,62 @@ impl Shop for Packages {
     }
 }
 
+/// The folder beside the program in which files may lie that came with it.
+pub fn shipped_folder() -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    Some(program.parent()?.join("files")).filter(|folder| folder.is_dir())
+}
+
 /// The name of the computer in an address.
 fn host_of(address: &str) -> &str {
     let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
     rest.split(['/', '?']).next().unwrap_or(rest)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Read;
+
+    use super::*;
+
+    struct NoCarrier;
+
+    impl Carrier for NoCarrier {
+        fn bring(&self, _: &str, _: u64, _: u64) -> Result<(Box<dyn Read>, u64), FetchError> {
+            Err(FetchError::Stopped)
+        }
+    }
+
+    #[test]
+    fn what_came_with_the_program_is_used_and_stays() {
+        let (own, program) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let shop = Packages::new(
+            own.path().to_owned(),
+            Some(program.path().to_owned()),
+            packages(),
+            Box::new(NoCarrier),
+        );
+        let state = |shop: &Packages| {
+            let reading = shop.downloads().into_iter().find(|download| download.id == READING).unwrap();
+            (reading.here, reading.shipped)
+        };
+        let put = |folder: &Path| {
+            for file in &shop.find(READING).unwrap().files {
+                let place = folder.join(READING).join(&file.place);
+                fs::create_dir_all(place.parent().unwrap()).unwrap();
+                fs::write(place, "").unwrap();
+            }
+        };
+        assert_eq!(state(&shop), (false, false));
+        put(own.path());
+        assert_eq!(state(&shop), (true, false));
+        shop.discard(READING).unwrap();
+        assert!(shop.fetch(READING, &mut |_, _| true).is_err(), "there is nobody who could bring it");
+        put(program.path());
+        assert_eq!(state(&shop), (true, true));
+        assert_eq!(shop.complete(READING), Some(program.path().join(READING)));
+        assert!(shop.fetch(READING, &mut |_, _| true).is_ok(), "it is here");
+        assert!(shop.discard(READING).unwrap_err().to_string().contains("came with"));
+        assert_eq!(state(&shop), (true, true));
+    }
 }

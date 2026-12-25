@@ -23,3 +23,9 @@ The first version.
 - Files that are needed are fetched when you ask for it, from where and under which licence is said before, and a
   connection that breaks costs nothing.
 - `locutura uninstall` leaves nothing behind.
+- From the last letter of a clause to its first sound it takes a quarter of a second or less, on two cores and without
+  a graphics card. `locutura bench` measures it on your computer.
+- For weak computers: `locutura settings reading.light true` reads with a smaller network, and the engine Chotu
+  needs hardly anything.
+- Words on the picture, such as CRASH, and options to choose from are read as well, behind the line and never over it.
+- With an assistant of your own, Locutura describes the picture, when you ask or whenever the scene changes.
