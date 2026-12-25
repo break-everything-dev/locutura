@@ -1283,19 +1283,26 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "crossbeam-channel",
+ "flate2",
  "interprocess",
  "locutura-audio",
  "locutura-casting",
  "locutura-core",
+ "locutura-onnx",
  "locutura-platform",
  "locutura-protocol",
  "locutura-speech",
  "locutura-testkit",
  "png",
+ "serde",
  "serde_json",
+ "sha2",
+ "tempfile",
  "thiserror 2.0.24",
  "tracing",
  "tracing-subscriber",
+ "ureq",
+ "widestring",
 ]
 
 [[package]]

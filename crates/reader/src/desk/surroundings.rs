@@ -1,0 +1,222 @@
+//! Everything outside the text box: words on the picture, descriptions, and the search for the box.
+
+use locutura_casting::{Research, assistant_key};
+use locutura_core::{Areas, AssistantKind, Kind, Moment};
+use locutura_protocol::Answer;
+
+use super::Desk;
+use super::search::{Search, is_same};
+use super::troubles::Place;
+use crate::client::Question;
+use crate::eyes::{EyesOrder, Photo};
+use crate::photograph;
+use crate::scene::{NOT_FETCHED, SceneNews, SceneOrder};
+
+/// So often is a name plate looked for. After that the game probably has none.
+const SEARCHES_FOR_NAME: u32 = 20;
+
+impl Desk {
+    /// Has pictures of the whole window taken when it is time.
+    pub(super) fn look_around(&mut self) {
+        let now = self.now;
+        let is_due = |due: Option<Moment>| due.is_some_and(|due| due <= now);
+        let looks = self.settings.scene.words && !self.is_blind;
+        let Some(game) = &mut self.game else { return };
+        if is_due(game.search_due()) {
+            game.search.as_mut().map(Search::begin);
+            self.photograph(Self::search_on);
+        }
+        let Some(game) = &mut self.game else { return };
+        if looks && is_due(game.scenery.due()) {
+            game.scenery.begin();
+            self.photograph(Self::look_at_surroundings);
+        }
+    }
+
+    /// Has a picture of the window taken, and goes on with it if the window is still the same.
+    pub(super) fn photograph(&self, then: impl FnOnce(&mut Self, Result<Photo, String>) + Send + 'static) {
+        let Some(number) = self.game.as_ref().map(|game| game.number) else { return };
+        let desk = self.ways.desk.clone();
+        let whom = move |photo| {
+            let _ = desk.send(super::Message::Then(Box::new(move |desk: &mut Self| {
+                if desk.is_current(number) {
+                    then(desk, photo);
+                }
+            })));
+        };
+        // Without eyes, the program is about to end.
+        let _ = self.ways.eyes.send(EyesOrder::Photograph(Box::new(whom)));
+    }
+
+    fn look_at_surroundings(&mut self, photo: Result<Photo, String>) {
+        let now = self.now;
+        let Some(game) = &mut self.game else { return };
+        let photo = match photo {
+            Ok(photo) if game.box_rests && game.scenery.is_worth_a_look(photo.number) => photo,
+            _ => return game.scenery.done(now, game.box_rests),
+        };
+        let (session, areas, waits) = (game.number, game.profile.areas, game.on_screen.is_some());
+        self.order_scene(SceneOrder::Look { session, photo, areas, waits });
+    }
+
+    fn search_on(&mut self, photo: Result<Photo, String>) {
+        let now = self.now;
+        let Some(game) = &mut self.game else { return };
+        let Some(search) = &mut game.search else { return };
+        match photo {
+            Ok(photo) if search.is_worth_a_look(photo.number) => {
+                let session = game.number;
+                self.order_scene(SceneOrder::Find { session, photo });
+            }
+            Ok(_) => search.postpone(now),
+            Err(why) => search.give_up(&why, now),
+        }
+    }
+
+    pub(super) fn see_surroundings(&mut self, news: SceneNews) {
+        let now = self.now;
+        let Some(game) = &mut self.game else { return };
+        match news {
+            SceneNews::Words(words) => {
+                game.scenery.done(now, game.box_rests);
+                self.troubles.set(Place::Scene, None);
+                for (kind, text) in words {
+                    self.add_aside(kind, text);
+                }
+            }
+            SceneNews::Found(result) => {
+                let Some(found) = game.search.as_mut().and_then(|search| search.note(result, now)) else {
+                    return;
+                };
+                game.search = None;
+                self.take_found(found);
+            }
+            SceneNews::Cannot(why) => {
+                self.is_blind = why.is_none();
+                game.scenery.done(now, game.box_rests);
+                if let Some(search) = &mut game.search {
+                    search.give_up(why.as_deref().unwrap_or(NOT_FETCHED), now);
+                }
+                if self.is_blind {
+                    game.search = None;
+                }
+                self.troubles.set(Place::Scene, why);
+            }
+        }
+    }
+
+    /// Finds the text box because somebody has asked for it.
+    pub(super) fn find_areas(&mut self, question: Question) {
+        let now = self.now;
+        match &mut self.game {
+            None => question.fail(super::requests::NO_GAME),
+            Some(_) if self.is_blind => question.fail(NOT_FETCHED),
+            Some(game) => game.search.get_or_insert_with(|| Search::new(now)).ask(question, now),
+        }
+    }
+
+    fn take_found(&mut self, found: super::search::Found) {
+        if found.questions.is_empty() {
+            return self.use_found(found.areas.map(|(areas, _)| areas));
+        }
+        for question in found.questions {
+            match found.areas {
+                Some((areas, confidence)) => question.answer(Answer::Areas { areas, confidence }),
+                None => question.fail(
+                    "No text box was found. Try again while the game shows a line of dialogue, or mark it yourself.",
+                ),
+            }
+        }
+    }
+
+    /// Nobody has asked, so nobody will decide: what was found counts until the player says otherwise.
+    fn use_found(&mut self, found: Option<Areas>) {
+        let now = self.now;
+        let (Some(game), Some(found)) = (&mut self.game, found) else { return };
+        let known = game.profile.areas;
+        if !is_same(known.text, found.text) {
+            self.use_areas(found);
+        } else if known.name.is_none() {
+            self.use_areas(Areas { text: known.text, ..found });
+        }
+        // Where nobody has spoken yet, there is no name plate to be found. It comes with a later page.
+        if let Some(game) = &mut self.game
+            && game.profile.areas.name.is_none()
+            && game.searches_for_name < SEARCHES_FOR_NAME
+        {
+            game.searches_for_name += 1;
+            game.search = Some(Search::later(now));
+        }
+    }
+
+    /// Something is wrong with the text box. If nobody has approved it, it may be the wrong place.
+    pub(super) fn doubt_text_box(&mut self) {
+        let now = self.now;
+        if let Some(game) = &mut self.game
+            && !game.profile.areas.approved
+            && !self.is_blind
+        {
+            game.search.get_or_insert_with(|| Search::new(now));
+        }
+    }
+
+    /// Describes the picture because the player wants it.
+    pub(super) fn describe(&mut self, question: Option<Question>) {
+        let refusal = if self.game.is_none() {
+            Some(super::requests::NO_GAME.to_owned())
+        } else if self.settings.offline {
+            Some(locutura_casting::ResearchError::Offline.to_string())
+        } else if self.settings.assistant.kind == AssistantKind::None {
+            Some(NO_ASSISTANT.to_owned())
+        } else {
+            None
+        };
+        if let Some(why) = refusal {
+            match question {
+                Some(question) => question.fail(why),
+                None => self.add_aside(Kind::Scene, why),
+            }
+            return;
+        }
+        self.photograph(|desk, photo| match photo {
+            Ok(photo) => desk.describe_photo(&photo, question),
+            Err(why) => {
+                if let Some(question) = question {
+                    question.fail(why);
+                }
+            }
+        });
+    }
+
+    fn describe_photo(&self, photo: &Photo, question: Option<Question>) {
+        let (picture, settings) = (photo.picture.clone(), self.settings.clone());
+        let Some(number) = self.game.as_ref().map(|game| game.number) else { return };
+        self.later(
+            &self.ways.errands,
+            move |ways| {
+                let small = photograph::png_within(&picture, 448, 256)?;
+                let key = assistant_key().map_err(|error| error.to_string())?;
+                let research = Research::new(ways.world.web.clone(), &settings, key);
+                research.describe(&small).map_err(|error| error.to_string())
+            },
+            move |desk, description: Result<String, String>| {
+                match &description {
+                    Ok(text) if desk.is_current(number) => desk.add_aside(Kind::Scene, text.clone()),
+                    Ok(_) => {}
+                    Err(why) => desk.troubles.set(Place::Scene, Some(why.clone())),
+                }
+                if let Some(question) = question {
+                    question.settle(description.map(|_| Answer::Done));
+                }
+            },
+        );
+    }
+
+    pub(super) fn order_scene(&self, order: SceneOrder) {
+        // Without that thread, the program is about to end.
+        let _ = self.ways.scene.send(order);
+    }
+}
+
+/// What a player without an assistant hears instead of a description.
+const NO_ASSISTANT: &str = "To describe pictures, Locutura needs an assistant. Choose one in the settings.";

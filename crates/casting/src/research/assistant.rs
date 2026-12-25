@@ -86,22 +86,20 @@ impl<'a> Asking<'a> {
         question: &str,
         picture: Option<String>,
     ) -> Result<String, ResearchError> {
+        let mut message = json!({ "role": "user", "content": question });
         let mut body = json!({
             "model": self.model(),
             "stream": false,
             // The same question should get the same answer.
             "options": { "temperature": 0 },
         });
-        match picture {
+        if let Some(picture) = picture {
+            message["images"] = json!([picture]);
+        } else {
             // A description is a sentence, everything else an object.
-            Some(picture) => {
-                body["messages"] = json!([{ "role": "user", "content": question, "images": [picture] }]);
-            }
-            None => {
-                body["messages"] = json!([{ "role": "user", "content": question }]);
-                body["format"] = json!("json");
-            }
+            body["format"] = json!("json");
         }
+        body["messages"] = json!([message]);
         let answer: FromOllama = ask(self.http, &Request::assistant(address, "/api/chat", &body, None))?;
         Ok(answer.message.content)
     }

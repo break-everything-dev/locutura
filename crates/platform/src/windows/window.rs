@@ -128,7 +128,7 @@ impl Window {
             GetClientRect(self.0, &raw mut inner).is_ok() && ClientToScreen(self.0, &raw mut corner).as_bool()
         };
         // A minimised window has an inside without size.
-        (known && inner.right > 0 && inner.bottom > 0).then(|| OnScreen {
+        (known && inner.right > 0 && inner.bottom > 0).then_some(OnScreen {
             left: corner.x,
             top: corner.y,
             width: inner.right as u32,
