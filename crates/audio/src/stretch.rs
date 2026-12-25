@@ -68,6 +68,11 @@ impl Stretch {
         needed.saturating_sub(self.filled)
     }
 
+    /// Forgets the last samples that it was given, as if it had never had them.
+    pub fn give_back(&mut self, samples: usize) {
+        self.filled -= samples.min(self.waiting());
+    }
+
     /// Forgets everything. The next block fades in.
     pub fn clear(&mut self) {
         (self.filled, self.going_on, self.due, self.silent) = (0, 0, 0.0, true);

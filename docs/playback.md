@@ -23,14 +23,17 @@ smaller or larger, and then `Stretch` gives it its length back.
 ## What counts at once
 
 Everything in `Controls` counts from the next piece that the sound card asks for, about a hundredth of a
-second later: pace, volume, pause. A cut, when the player goes on, fades out within 35 ms, throws away all
-that was waiting and tells the voice, which may still be speaking, to stop (`Piece::push` breaks).
+second later: pace, volume, pause.
+
+`Feed::cut` takes a single piece out, wherever it is. If it is being heard, it fades out within 35 ms and what
+waits behind it begins. If it is waiting, it is left out when its turn comes. If the voice is still making it,
+the voice is told to stop (`Piece::push` breaks), and if it has not been begun, it is refused at the door.
 
 ## Rules of the callback
 
 The sound card calls `Mixer::fill` a hundred times a second on a thread that must never be late. There:
-no waiting, no lock, no allocation, no logging. The two sides share two rings (samples, and marks that say
-where a piece begins and ends) and a few atomic numbers. The lock in `Feed` is only between the voice and
+no waiting, no lock, no allocation, no logging. The two sides share three rings (samples, marks that say
+where a piece begins and ends, and places that have been cut) and a few atomic numbers. The lock in `Feed` is only between the voice and
 whoever cuts it off.
 
 If the voice does not keep up, the last block fades out and the next one fades in. There is a gap, but no
