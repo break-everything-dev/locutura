@@ -34,7 +34,11 @@ pub fn judge(releases: &[Release], game: &str, original: Option<&str>) -> Option
         fitting.retain(is_for_computers);
     }
     let newest = fitting.iter().map(|edition| edition.year).max()?;
-    let voiced = fitting.iter().filter(|one| one.year == newest).map(|one| one.voiced).max_by_key(rank)?;
+    let voiced = fitting
+        .iter()
+        .filter(|one| one.year == newest)
+        .map(|one| one.voiced)
+        .max_by_key(|voiced| rank(*voiced))?;
 
     let mut why = if all.iter().all(|edition| edition.voiced == voiced) {
         match voiced {
@@ -44,6 +48,10 @@ pub fn judge(releases: &[Release], game: &str, original: Option<&str>) -> Option
     } else {
         format!("{} in the {newest} edition.", words(voiced))
     };
+    // English texts with Japanese voices are common, and not what everybody hopes for.
+    if voiced != VoiceActing::None && original.is_some_and(|original| original != LANGUAGE) {
+        why.push_str(" VNDB does not say in which language.");
+    }
     for other in [VoiceActing::Full, VoiceActing::Partial, VoiceActing::None] {
         let others: Vec<&Edition> = all.iter().filter(|edition| edition.voiced == other).collect();
         if other != voiced && !others.is_empty() {
@@ -54,8 +62,6 @@ pub fn judge(releases: &[Release], game: &str, original: Option<&str>) -> Option
     }
     if english.is_empty() {
         why.push_str(" It says nothing about an edition in English.");
-    } else if voiced != VoiceActing::None && original.is_some_and(|original| original != LANGUAGE) {
-        why.push_str(" In which language, it does not say.");
     }
     Some(Fact { value: voiced, basis: Basis::Documented, why })
 }
@@ -92,7 +98,7 @@ const fn words(voiced: VoiceActing) -> &'static str {
     }
 }
 
-const fn rank(voiced: &VoiceActing) -> u8 {
+const fn rank(voiced: VoiceActing) -> u8 {
     match voiced {
         VoiceActing::None => 0,
         VoiceActing::Partial => 1,

@@ -137,7 +137,7 @@ mod tests {
     #[test]
     fn whole_words_count_and_hyphens_do_not() {
         assert_eq!(clues_in("speaks in a Soft-Spoken way")[0].0, "soft");
-        assert!(clues_in("lowly").is_empty());
+        assert_eq!(clues_in("lowly"), []);
         assert_eq!(clues_in("hot blooded")[0].0, "hot-blooded");
     }
 

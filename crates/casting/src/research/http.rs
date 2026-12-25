@@ -56,12 +56,12 @@ impl Request {
             .iter()
             .map(|(name, value)| format!("{name}={}", utf8_percent_encode(value, NON_ALPHANUMERIC)))
             .collect();
-        Self::to(host, format!("{path}?{}", query.join("&")), None)
+        Self::to(host, &format!("{path}?{}", query.join("&")), None)
     }
 
     /// A question in the body.
     pub(super) fn post(host: &Host, path: &str, body: &Value) -> Self {
-        Self::to(host, path.to_owned(), Some(body.to_string()))
+        Self::to(host, path, Some(body.to_string()))
     }
 
     /// A question for a language model.
@@ -75,7 +75,7 @@ impl Request {
         }
     }
 
-    fn to(host: &Host, path: String, body: Option<String>) -> Self {
+    fn to(host: &Host, path: &str, body: Option<String>) -> Self {
         Self {
             who: host.name.to_owned(),
             address: format!("https://{}{path}", host.host),
@@ -192,14 +192,15 @@ impl fmt::Display for Address {
 /// Whether a server is this computer or in the same private network.
 fn is_at_home(server: &str) -> bool {
     use std::net::IpAddr;
+    let server = server.to_ascii_lowercase();
     let host = match server.strip_prefix('[') {
         Some(rest) => rest.split(']').next().unwrap_or_default(),
-        None => server.rsplit_once(':').map_or(server, |(host, _)| host),
+        None => server.rsplit_once(':').map_or(server.as_str(), |(host, _)| host),
     };
     match host.parse() {
         Ok(IpAddr::V4(ip)) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
         Ok(IpAddr::V6(ip)) => ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local(),
-        Err(_) => host.eq_ignore_ascii_case("localhost") || !host.contains('.') || host.ends_with(".local"),
+        Err(_) => !host.contains('.') || host.rsplit('.').next() == Some("local"),
     }
 }
 

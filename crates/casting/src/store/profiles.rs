@@ -58,7 +58,7 @@ impl Profiles {
             Err(missing) if missing.kind() == io::ErrorKind::NotFound => return Ok(Shelf::default()),
             Err(why) => return Err(disk(why)),
         };
-        let mut shelf = Shelf::default();
+        let mut found = Shelf::default();
         for entry in entries {
             let file = entry.map_err(disk)?.path();
             let is_profile = file.extension().is_some_and(|extension| extension == EXTENSION);
@@ -66,12 +66,12 @@ impl Profiles {
                 continue;
             };
             match self.load(id) {
-                Ok(profile) => shelf.profiles.push(profile),
-                Err(broken) => shelf.broken.push(broken),
+                Ok(profile) => found.profiles.push(profile),
+                Err(broken) => found.broken.push(broken),
             }
         }
-        shelf.profiles.sort_by(|a, b| (a.title.to_lowercase(), &a.id).cmp(&(b.title.to_lowercase(), &b.id)));
-        Ok(shelf)
+        found.profiles.sort_by(|a, b| (a.title.to_lowercase(), &a.id).cmp(&(b.title.to_lowercase(), &b.id)));
+        Ok(found)
     }
 
     /// One of them.

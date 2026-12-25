@@ -220,7 +220,7 @@ fn what_a_stranger_has_prepared_is_refused_with_a_reason() {
         let refusal = profiles.import(&file).expect_err(what).to_string();
         assert!(refusal.contains(reason), "{what}: {refusal}");
     }
-    assert!(profiles.all().unwrap().profiles.is_empty());
+    assert_eq!(profiles.all().unwrap().profiles, []);
 }
 
 #[test]
