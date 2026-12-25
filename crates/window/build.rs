@@ -50,7 +50,8 @@ fn collect(folder: &Path, extension: &str, into: &mut Vec<PathBuf>) -> io::Resul
         if path.is_dir() {
             collect(&path, extension, into)?;
         } else if path.extension().is_some_and(|found| found == extension) {
-            into.push(path);
+            // In the program every path has these strokes, on Windows too.
+            into.push(path.to_string_lossy().replace('\\', "/").into());
         }
     }
     Ok(())

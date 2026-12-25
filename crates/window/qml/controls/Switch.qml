@@ -18,7 +18,8 @@ T.AbstractButton {
     hoverEnabled: true
     opacity: enabled ? 1 : 0.45
     onClicked: asked(!on)
-    Accessible.role: Accessible.Switch
+    // Qt knows switches by name only since 6.11.
+    Accessible.role: Accessible.CheckBox
     Accessible.name: label
     Accessible.description: note
     Accessible.checkable: true

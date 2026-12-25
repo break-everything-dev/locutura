@@ -35,24 +35,25 @@ Item {
             x: card.inset
             y: plate.height / 2 + Theme.gap3
             width: parent.width - 2 * card.inset
-            height: Math.ceil(metrics.lineSpacing * card.lines)
+            height: Math.ceil(words.cursorRectangle.height * card.lines)
             clip: true
-
-            FontMetrics {
-                id: metrics
-
-                font: words.font
-            }
 
             TextEdit {
                 id: words
 
-                // Where the word that is being said ends, so that it is always in sight.
-                readonly property rect spoken: view_.to > 0 && view_.to <= length ? positionToRectangle(view_.to) : Qt.rect(0, 0, 0, 0)
                 readonly property var view_: card.view
 
+                // How far the text has to go up for the word that is being said to be in sight, and the line
+                // before it.
+                function hidden(): real {
+                    if (view_.to === 0 || view_.to > length)
+                        return 0;
+                    const wanted = positionToRectangle(view_.to).y - cursorRectangle.height;
+                    return Math.max(0, Math.min(wanted, contentHeight - room.height));
+                }
+
                 width: parent.width
-                y: -Math.max(0, Math.min(spoken.y - metrics.lineSpacing, height - room.height))
+                y: -hidden()
                 text: card.view.text
                 textFormat: TextEdit.PlainText
                 wrapMode: TextEdit.Wrap

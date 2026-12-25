@@ -151,7 +151,7 @@ Item {
         x: part.wide ? people.width + Theme.gap4 : 0
         y: part.wide ? 0 : people.height + Theme.gap4
         width: part.width - x
-        visible: part.cast.view.person !== null
+        visible: (part.cast.view.person ?? null) !== null
         cast: part.cast
         person: part.cast.view.person
     }

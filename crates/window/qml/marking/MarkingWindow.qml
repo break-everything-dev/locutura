@@ -10,7 +10,8 @@ Window {
     signal finished
 
     readonly property var place: marking.view.place
-    readonly property bool overGame: place !== null
+    // Before Qt 6.11 nothing arrives as `undefined`.
+    readonly property bool overGame: (place ?? null) !== null
 
     // Qt keeps the corner of every screen where the system has it, and scales what lies inside.
     function onScreen(place: var): rect {

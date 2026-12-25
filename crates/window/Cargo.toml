@@ -36,5 +36,9 @@ winresource = "0.1"
 name = "window"
 harness = false
 
+[[test]]
+name = "program"
+harness = false
+
 [lints]
 workspace = true
