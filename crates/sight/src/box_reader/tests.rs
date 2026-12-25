@@ -47,8 +47,13 @@ impl Play {
     }
 
     fn get_to_know(&mut self) {
-        self.show("This is the first page of all\nand it was here before.", 1000);
-        self.show("", 200);
+        for text in [
+            "This is the first page of all\nand it was here before.",
+            "Another one comes behind it\nthat is as long.",
+        ] {
+            self.show(text, 1000);
+            self.show("", 200);
+        }
         self.looks.clear();
         self.networks.asked();
     }

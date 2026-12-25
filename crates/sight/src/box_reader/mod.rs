@@ -221,6 +221,16 @@ impl<N: Networks> Reader<N> {
         Ok(true)
     }
 
+    /// Whether the recogniser is sure of the page, if there is enough of it to tell.
+    fn is_legible(&self) -> Option<bool> {
+        /// From 0 to 1.
+        const LEGIBLE: f32 = 0.7;
+        const TELLING: usize = 8;
+
+        let (confidence, letters) = self.page.confidence();
+        (letters >= TELLING).then_some(confidence >= LEGIBLE)
+    }
+
     /// Learns again how the letters look if no page has come of it. It may have been learnt from a few
     /// letters that were still fading in, or the game has changed its looks.
     fn doubt_style(&mut self, picture: &Picture, at: Moment) -> Result<(), SightError> {
@@ -229,8 +239,8 @@ impl<N: Networks> Reader<N> {
             return Ok(());
         }
         self.doubt = (!self.proven).then(|| at + SHORT * 2);
-        if self.proven && !self.page.seen().is_empty() {
-            // A long page.
+        if self.is_legible() == Some(true) {
+            // Only a long page.
             return Ok(());
         }
         if let Some(now) = self.lessons.doubt(picture, style, &mut self.finder, &mut self.networks)? {
@@ -273,19 +283,14 @@ impl<N: Networks> Reader<N> {
 
     /// Checks a complete page for text that was missed, and reads it if there is any.
     fn check(&mut self, picture: &Picture, at: Moment) -> Result<bool, SightError> {
-        /// A page below this confidence, from 0 to 1, is hard to read, if it is long enough to tell.
-        const LEGIBLE: f32 = 0.7;
-        const TELLING: usize = 8;
-
         let Some((style, layout)) = &mut self.known else { return Ok(false) };
         let (found, _) = sorted(&self.finder, style, layout);
         self.cramped = cramped(&found, picture, style.em);
         let checked = self.lessons.check(picture, style, layout, &mut self.finder, &mut self.networks)?;
-        let (confidence, letters) = self.page.confidence();
-        let is_illegible = letters >= TELLING && confidence < LEGIBLE;
-        self.illegible = if is_illegible { self.illegible.saturating_add(1) } else { 0 };
+        let is_legible = self.is_legible();
+        self.illegible = if is_legible == Some(false) { self.illegible.saturating_add(1) } else { 0 };
         self.trouble = (self.illegible >= 3).then_some(Trouble::Illegible);
-        if letters >= TELLING && !is_illegible {
+        if is_legible == Some(true) {
             (self.proven, self.doubt) = (true, None);
         }
         if checked == Checked::Strange || self.illegible == 2 {
