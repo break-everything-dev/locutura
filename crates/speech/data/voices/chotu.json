@@ -1,0 +1,10 @@
+[
+  {"id": "af_bella", "name": "Bella", "gender": "female", "age": "young", "accent": "en-US", "pitch_hz": 200.0, "liveliness": 5.63, "brightness_db": -19.1, "words_per_minute": 217.7, "loudness_db": -19.1, "quality": 0.85},
+  {"id": "af_heart", "name": "Heart", "gender": "female", "age": "young", "accent": "en-US", "pitch_hz": 197.5, "liveliness": 6.83, "brightness_db": -15.1, "words_per_minute": 224.8, "loudness_db": -19.5, "quality": 0.95},
+  {"id": "af_nicole", "name": "Nicole", "gender": "female", "age": "young", "accent": "en-US", "pitch_hz": 156.9, "liveliness": 3.11, "brightness_db": -12.3, "words_per_minute": 150.7, "loudness_db": -19.0, "quality": 0.7},
+  {"id": "am_adam", "name": "Adam", "gender": "male", "age": "middle", "accent": "en-US", "pitch_hz": 121.2, "liveliness": 5.49, "brightness_db": -13.0, "words_per_minute": 233.3, "loudness_db": -19.9, "quality": 0.85},
+  {"id": "am_fenrir", "name": "Fenrir", "gender": "male", "age": "young", "accent": "en-US", "pitch_hz": 139.1, "liveliness": 10.19, "brightness_db": -13.4, "words_per_minute": 234.0, "loudness_db": -20.0, "quality": 0.85},
+  {"id": "am_michael", "name": "Michael", "gender": "male", "age": "middle", "accent": "en-US", "pitch_hz": 120.3, "liveliness": 6.96, "brightness_db": -12.6, "words_per_minute": 211.4, "loudness_db": -20.1, "quality": 0.9},
+  {"id": "bf_emma", "name": "Emma", "gender": "female", "age": "middle", "accent": "en-GB", "pitch_hz": 186.0, "liveliness": 4.63, "brightness_db": -11.2, "words_per_minute": 233.9, "loudness_db": -19.6, "quality": 0.85},
+  {"id": "bm_lewis", "name": "Lewis", "gender": "male", "age": "middle", "accent": "en-GB", "pitch_hz": 102.6, "liveliness": 5.17, "brightness_db": -11.9, "words_per_minute": 208.5, "loudness_db": -18.9, "quality": 0.8}
+]
