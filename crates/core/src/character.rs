@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::VoiceChoice;
+use crate::Voices;
 
 /// The name by which a profile knows somebody. It never changes, however the game writes the name.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -87,7 +87,7 @@ pub struct Character {
     /// How much this one matters: whoever matters more gets the better and more distinct voice.
     #[serde(default)]
     pub weight: u32,
-    /// The voice, once there is one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub voice: Option<VoiceChoice>,
+    /// The voice on each engine, once there is one.
+    #[serde(default, skip_serializing_if = "Voices::is_empty")]
+    pub voices: Voices,
 }

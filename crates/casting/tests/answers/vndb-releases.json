@@ -1,0 +1,156 @@
+{
+ "more": false,
+ "results": [
+  {
+   "id": "r900",
+   "released": "TBA",
+   "voiced": 4,
+   "official": true,
+   "patch": false,
+   "languages": [
+    {
+     "lang": "en"
+    }
+   ],
+   "platforms": [
+    "swi"
+   ],
+   "vns": [
+    {
+     "id": "v900001",
+     "rtype": "complete"
+    }
+   ]
+  },
+  {
+   "id": "r900",
+   "released": "2021-03-01",
+   "voiced": null,
+   "official": false,
+   "patch": true,
+   "languages": [
+    {
+     "lang": "ru"
+    }
+   ],
+   "platforms": [
+    "win"
+   ],
+   "vns": [
+    {
+     "id": "v900001",
+     "rtype": "complete"
+    }
+   ]
+  },
+  {
+   "id": "r900",
+   "released": "2015-11-20",
+   "voiced": 4,
+   "official": true,
+   "patch": false,
+   "languages": [
+    {
+     "lang": "en"
+    },
+    {
+     "lang": "ja"
+    }
+   ],
+   "platforms": [
+    "win",
+    "mac"
+   ],
+   "vns": [
+    {
+     "id": "v900001",
+     "rtype": "complete"
+    }
+   ]
+  },
+  {
+   "id": "r900",
+   "released": "2012-02-23",
+   "voiced": 4,
+   "official": true,
+   "patch": false,
+   "languages": [
+    {
+     "lang": "ja"
+    }
+   ],
+   "platforms": [
+    "psp"
+   ],
+   "vns": [
+    {
+     "id": "v900001",
+     "rtype": "complete"
+    }
+   ]
+  },
+  {
+   "id": "r900",
+   "released": "2010-08",
+   "voiced": 1,
+   "official": false,
+   "patch": true,
+   "languages": [
+    {
+     "lang": "en"
+    }
+   ],
+   "platforms": [
+    "win"
+   ],
+   "vns": [
+    {
+     "id": "v900001",
+     "rtype": "complete"
+    }
+   ]
+  },
+  {
+   "id": "r900",
+   "released": "2009-04-24",
+   "voiced": 1,
+   "official": true,
+   "patch": false,
+   "languages": [
+    {
+     "lang": "ja"
+    }
+   ],
+   "platforms": [
+    "win"
+   ],
+   "vns": [
+    {
+     "id": "v900001",
+     "rtype": "complete"
+    }
+   ]
+  },
+  {
+   "id": "r900",
+   "released": "2009-03-01",
+   "voiced": 3,
+   "official": true,
+   "patch": false,
+   "languages": [
+    {
+     "lang": "ja"
+    }
+   ],
+   "platforms": [
+    "win"
+   ],
+   "vns": [
+    {
+     "id": "v900001",
+     "rtype": "trial"
+    }
+   ]
+  }
+ ]
+}
