@@ -7,6 +7,16 @@ use crate::Voices;
 #[serde(transparent)]
 pub struct CharacterId(pub String);
 
+impl CharacterId {
+    /// The id for somebody of whom nothing but the name is known. The same name always gives the same id:
+    /// letters and digits in lower case, with a hyphen for everything between them.
+    pub fn from_name(name: &str) -> Self {
+        let words = name.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
+        let id = words.map(str::to_lowercase).collect::<Vec<_>>().join("-");
+        Self(if id.is_empty() { "unknown".to_owned() } else { id })
+    }
+}
+
 /// Whom a voice should sound like.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -72,7 +82,8 @@ pub struct Character {
     pub id: CharacterId,
     /// The name as people write it.
     pub name: String,
-    /// Other names that the game may show for the same person: "Mum", "???", "Dr. Ade".
+    /// Other names that the game may show for the same person: "Mum", "Dr. Ade". "???" is never one of
+    /// them: the voice would give away what the game keeps secret.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aliases: Vec<String>,
     /// Whom the voice should sound like.
@@ -90,4 +101,16 @@ pub struct Character {
     /// The voice on each engine, once there is one.
     #[serde(default, skip_serializing_if = "Voices::is_empty")]
     pub voices: Voices,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_id_is_made_of_the_letters_of_the_name() {
+        assert_eq!(CharacterId::from_name("Dr. Ade  Okoro").0, "dr-ade-okoro");
+        assert_eq!(CharacterId::from_name("【René】").0, "rené");
+        assert_eq!(CharacterId::from_name("???").0, "unknown");
+    }
 }
