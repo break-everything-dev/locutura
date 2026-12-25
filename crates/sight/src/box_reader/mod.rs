@@ -91,6 +91,10 @@ struct Reader<N> {
     lessons: Lessons,
     /// How the letters look, once that is known, and what stands where.
     known: Option<(Style, InBox)>,
+    /// Whether a page could be read with it.
+    proven: bool,
+    /// When to doubt it if there is no legible page before.
+    doubt: Option<Moment>,
     page: Page,
     plate: Plate,
     /// Since when nothing but a name has stood in the box.
@@ -114,6 +118,11 @@ struct Reader<N> {
 /// So long after the text has come to rest the page is checked for text that was missed. By then the last
 /// letters have faded in, and many a pause is over.
 const SETTLED: Duration = Duration::from_millis(300);
+/// So long a page may take to become legible: with a style that has not proven itself, and with one that
+/// has. And so long the box may be empty before that is doubted.
+const SHORT: Duration = Duration::from_millis(700);
+const LONG: Duration = Duration::from_secs(6);
+const EMPTY: Duration = Duration::from_secs(1);
 /// So long a name may stand in the box without any text before it counts as text itself.
 const ALONE: Duration = Duration::from_millis(600);
 
@@ -125,6 +134,8 @@ impl<N: Networks> Reader<N> {
             finder: Finder::default(),
             lessons: Lessons::default(),
             known: None,
+            proven: false,
+            doubt: None,
             page: Page::default(),
             plate: Plate::default(),
             alone: None,
@@ -154,6 +165,7 @@ impl<N: Networks> Reader<N> {
         if self.known.is_none() && !self.begin(text, at)? {
             return Ok(None);
         }
+        self.doubt_style(text, at)?;
         let change = self.see(text, at);
         let mut news = match change {
             Change::Doubt => {
@@ -165,6 +177,9 @@ impl<N: Networks> Reader<N> {
             Change::Emptied | Change::Turned => {
                 (self.checked, self.still) = (false, None);
                 self.turned = change == Change::Turned;
+                let patience = if change == Change::Emptied { EMPTY } else { LONG };
+                // Until a style has proven itself, new pages may be nothing but its mistakes.
+                self.doubt = if self.proven { Some(at + patience) } else { self.doubt };
                 self.plate.begin_page();
                 true
             }
@@ -202,7 +217,27 @@ impl<N: Networks> Reader<N> {
             return Ok(false);
         }
         (self.searching, self.trouble) = (None, None);
+        (self.proven, self.doubt) = (false, Some(at + SHORT));
         Ok(true)
+    }
+
+    /// Learns again how the letters look if no page has come of it. It may have been learnt from a few
+    /// letters that were still fading in, or the game has changed its looks.
+    fn doubt_style(&mut self, picture: &Picture, at: Moment) -> Result<(), SightError> {
+        let Some((style, _)) = &self.known else { return Ok(()) };
+        if self.doubt.is_none_or(|doubt| at < doubt) {
+            return Ok(());
+        }
+        self.doubt = (!self.proven).then(|| at + SHORT * 2);
+        if self.proven && !self.page.seen().is_empty() {
+            // A long page.
+            return Ok(());
+        }
+        if let Some(now) = self.lessons.doubt(picture, style, &mut self.finder, &mut self.networks)? {
+            (self.known, self.page, self.proven) = (Some(now), Page::default(), false);
+            (self.checked, self.still) = (false, None);
+        }
+        Ok(())
     }
 
     /// Finds the ink and compares it with the page.
@@ -225,7 +260,8 @@ impl<N: Networks> Reader<N> {
     /// When to look again if the picture stays as it is now.
     fn due_after(&self, at: Moment) -> Option<Moment> {
         let alone = self.alone.map(|since| since + ALONE).filter(|&due| due > at);
-        [self.page.due(at), alone].into_iter().flatten().min()
+        let doubt = self.doubt.filter(|_| !self.proven || self.page.is_empty());
+        [self.page.due(at), alone, doubt].into_iter().flatten().min()
     }
 
     /// Reads what is complete. Returns whether there was anything.
@@ -249,6 +285,9 @@ impl<N: Networks> Reader<N> {
         let is_illegible = letters >= TELLING && confidence < LEGIBLE;
         self.illegible = if is_illegible { self.illegible.saturating_add(1) } else { 0 };
         self.trouble = (self.illegible >= 3).then_some(Trouble::Illegible);
+        if letters >= TELLING && !is_illegible {
+            (self.proven, self.doubt) = (true, None);
+        }
         if checked == Checked::Strange || self.illegible == 2 {
             self.known = self.lessons.begin(picture, at, &mut self.finder, &mut self.networks)?;
         } else if checked == Checked::Fine {
