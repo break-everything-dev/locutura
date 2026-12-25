@@ -1,0 +1,52 @@
+//! The reader's own end.
+
+use locutura_protocol::Request;
+use locutura_reader::Belongings;
+
+use super::{Done, ask_person, say};
+use crate::client::{Client, Trouble};
+
+/// Ends the reader. If there is none, that is what was wanted.
+pub fn quit() -> Done {
+    match Client::call() {
+        Err(Trouble::NotRunning) => Ok(()),
+        Err(trouble) => Err(trouble),
+        Ok(mut client) => {
+            client.ask(Request::Quit)?;
+            // Its files are only free when it has gone.
+            while client.next_news().is_ok() {}
+            Ok(())
+        }
+    }
+}
+
+/// Deletes everything that Locutura has stored.
+pub fn uninstall(keep_profiles: bool, yes: bool) -> Done {
+    let found = Belongings::find().map_err(|error| error.to_string())?;
+    let mut goes: Vec<String> = found.others.iter().map(|path| path.display().to_string()).collect();
+    let mut stays = vec!["the program itself: remove it the way it was installed".to_owned()];
+    if let Some(profiles) = &found.profiles {
+        let what =
+            format!("{} (what is known about your games, and who has which voice)", profiles.display());
+        if keep_profiles { stays.push(what) } else { goes.push(what) }
+    }
+    goes.push("the key of the assistant, if there is one in the credential store of the system".to_owned());
+    say(&format!("This will be deleted and cannot be brought back:\n  {}", goes.join("\n  ")))?;
+    say(&format!("This stays:\n  {}", stays.join("\n  ")))?;
+    if !yes && ask_person("Delete it? Type yes.").as_deref() != Some("yes") {
+        return Err("Nothing has been deleted.".into());
+    }
+    quit()?;
+    // The folder of the reader is only free once its process has ended.
+    let mut result = found.delete(!keep_profiles);
+    for _ in 0..20 {
+        if result.is_ok() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let left = Belongings::find().map_err(|error| error.to_string())?;
+        result = left.delete(!keep_profiles);
+    }
+    result.map_err(|error| format!("Not everything could be deleted: {error}. Try again."))?;
+    say("Done.")
+}
