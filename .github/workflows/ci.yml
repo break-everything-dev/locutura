@@ -53,18 +53,40 @@ jobs:
       - run: scripts/check-screen.sh
 
   # Reads the made-up game with the real networks.
-  reading:
-    runs-on: ubuntu-latest
+  sight:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
         with:
-          cache-directories: ~/sight-models
-      - run: scripts/sight-models.sh ~/sight-models
-      - run: |
-          export LOCUTURA_MODELS=~/sight-models LOCUTURA_ONNXRUNTIME=~/sight-models/libonnxruntime.so
-          cargo test --release --locked -p locutura-onnx -p locutura-sight -- --ignored --nocapture
+          cache-directories: ~/.cache/locutura-sight
+      - run: scripts/check-sight.sh
+
+  # The speech engines with their real networks, and the voices that Windows brings.
+  voices:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          cache-directories: ~/.cache/locutura-voices
+      - run: scripts/check-voices.sh
 
   licences:
     runs-on: ubuntu-latest
