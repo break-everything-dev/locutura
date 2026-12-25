@@ -13,6 +13,9 @@ pub(super) struct Word {
     pub(super) right: u32,
 }
 
+/// From this part of a usual blank on, a gap is one even if the recogniser has seen none.
+const BLANK: f32 = 0.92;
+
 /// Puts letters together to words. Where a blank is, the ink says better than the recogniser, which
 /// loses blanks more often than anything else. Only where the ink leaves it open is the recogniser asked.
 pub(super) fn words_in(reading: &Reading, stretches: &[Stretch], style: &Style) -> Vec<Word> {
@@ -24,7 +27,7 @@ pub(super) fn words_in(reading: &Reading, stretches: &[Stretch], style: &Style) 
     for part in parts {
         let gap = part.before.map_or(f32::MAX, |before| (part.stretch.left - before.right) as f32);
         match words.last_mut() {
-            Some(word) if gap < style.surely_blank() && !part.after_blank => word.push(part),
+            Some(word) if gap < BLANK * style.blank * style.em && !part.after_blank => word.push(part),
             _ => words.push(vec![part]),
         }
     }
@@ -245,7 +248,7 @@ mod tests {
     fn many_letters_without_a_blank_are_cut_at_likely_gaps() {
         let ink = [(0, 65), (70, 105), (110, 150)];
         assert_eq!(read("answerxthexphon", &ink), ["answerx", "thex", "phon"]);
-        assert_eq!(read("answer", &[(0, 25), (30, 60)]), ["answer"], "a short word stays whole");
+        assert_eq!(read("answer", &[(0, 26), (30, 60)]), ["answer"], "a short word stays whole");
     }
 
     #[test]

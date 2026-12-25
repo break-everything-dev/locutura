@@ -52,6 +52,10 @@ pub(super) fn fit(known: &[Line], found: &[Found<'_>], em: f32) -> Option<Fit> {
     let (first, top) = first?;
     // Lines above it may only be missing because all have moved up.
     let moved_up = known[first].top as f32 - top as f32 > 0.5 * em;
+    if moved_up && first + 1 == known.len() && lines.len() == 1 {
+        // A page that scrolls to its last line has nothing else to show. This is the next page.
+        return None;
+    }
     let scrolled = if moved_up { first } else { 0 };
     let all: u32 = known[scrolled..].iter().map(ink).sum();
     (stands * 2 >= all).then_some(Fit { lines, scrolled })
@@ -154,6 +158,12 @@ mod tests {
         let known = [line(0, &[(10, 60)])];
         let found = [Stretch { left: 10, right: 60, ink: 200 }];
         assert_eq!(fit(&known, &[Found { top: 0, bottom: 20, stretches: &found }], EM), None);
+    }
+
+    #[test]
+    fn a_first_line_that_begins_like_the_last_one_is_another_text() {
+        let known = [line(0, FIRST), line(30, &[(10, 40)])];
+        assert_eq!(fitted(&known, &[(0, &[(10, 46)])]), None);
     }
 
     #[test]

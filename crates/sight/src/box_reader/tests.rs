@@ -1,6 +1,6 @@
 //! What a player would notice: which words come, when, and which do not.
 
-use locutura_core::{Look, Moment, PixelArea};
+use locutura_core::{Area, Look, Moment, PixelArea};
 
 use super::*;
 use crate::drawn::{Knowing, Pen, Sheet};
@@ -254,6 +254,8 @@ fn the_sign_for_next_is_no_word() {
     let text = "Good night, then.";
     play.type_text(text);
     play.show(text, 600);
+    assert!(play.looks.last().unwrap().still);
+    let looks = play.looks.len();
     for _ in 0..3 {
         let mut sheet = play.sheet(text);
         sheet.write(Sheet::length(text, play.pen) + LEFT + 14, 20, "▼", play.pen);
@@ -261,7 +263,7 @@ fn the_sign_for_next_is_no_word() {
         play.show_sheet(&sheet, 500);
         play.show(text, 500);
     }
-    assert!(play.looks.iter().all(|look| !said(look).contains('▼')));
+    assert_eq!(play.looks.len(), looks, "the text rests, whatever blinks");
     assert_eq!(play.said(), "Good night, then.~");
     assert_eq!(play.pages(), 1);
 }
@@ -346,6 +348,22 @@ fn with_names_in_the_box() -> Play {
     }
     play.looks.clear();
     play
+}
+
+#[test]
+fn a_box_that_cuts_the_text_off_is_made_wider() {
+    let marked = Area::new(0.2, 0.7, 0.5, 0.2).unwrap();
+    let mut play = Play::known();
+    play.show("There is room for this.", 1000);
+    assert_eq!(play.reader.wider(marked), None);
+    // The end of the line is behind the edge.
+    let mut sheet = Sheet::dark();
+    sheet.write(600, 20, "but there is hardly any for that", play.pen);
+    play.show_sheet(&sheet, 1000);
+    let wider = play.reader.wider(marked).unwrap();
+    assert_eq!((wider.left(), wider.top()), (0.2, 0.7));
+    assert!((wider.height() - 0.2).abs() < 0.001);
+    assert!(wider.width() > 0.52 && wider.width() < 0.7);
 }
 
 #[test]
