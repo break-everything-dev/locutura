@@ -14,6 +14,7 @@
 //! ```
 
 mod area;
+mod attribution;
 mod character;
 mod follower;
 mod look;
@@ -26,6 +27,7 @@ mod utterance;
 mod voice;
 
 pub use area::{Area, AreaError, PixelArea};
+pub use attribution::{Attributed, Attribution};
 pub use character::{AgeGroup, Basis, Character, CharacterId, Fact, Gender};
 pub use follower::Follower;
 pub use look::{Look, SeenLine, SeenWord};
