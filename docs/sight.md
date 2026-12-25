@@ -99,12 +99,12 @@ waits for it.
 ## To try it
 
 ```bash
-scripts/sight-models.sh ~/sight-models       # fetches 27 MB of networks, and ONNX Runtime on Linux
-export LOCUTURA_MODELS=~/sight-models LOCUTURA_ONNXRUNTIME=~/sight-models/libonnxruntime.so
-cargo test --release -p locutura-sight -- --ignored --nocapture
+scripts/check-sight.sh                       # reads the made-up game; fetches the networks the first time
 
 # A folder of pictures, of the made-up game or of any other: what was understood when, and what it cost.
 cargo run --release -p locutura-testkit --bin mock-game -- --headless frames --every 33
+export LOCUTURA_MODELS=~/.cache/locutura-sight
+export LOCUTURA_ONNXRUNTIME=~/.cache/locutura-sight/libonnxruntime.so.1.32.0
 cargo run --release -p locutura-sight --example read_frames -- frames
 ```
 
