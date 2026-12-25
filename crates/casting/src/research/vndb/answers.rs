@@ -20,6 +20,9 @@ pub struct Vn {
     pub released: Option<String>,
     /// The language it was written in.
     pub olang: Option<String>,
+    /// How many people have rated it.
+    #[serde(default)]
+    pub votecount: u32,
     /// The average of what players have reported.
     pub length_minutes: Option<u32>,
     #[serde(default)]

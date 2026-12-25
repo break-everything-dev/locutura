@@ -65,6 +65,7 @@ fn a_search_asks_everybody_and_puts_the_best_match_first() {
             ("vndb:v900001", "Lantern Harbour", Some(2009)),
             ("steam:9000010", "Lantern Harbour", None),
             ("vndb:v900004", "Lantern Harbour Zero", None),
+            ("vndb:v900005", "Lantern Harbour Fan Disc", Some(2012)),
             ("vndb:v900003", "Tooi Akari", Some(2011)),
         ]
     );
@@ -74,7 +75,7 @@ fn a_search_asks_everybody_and_puts_the_best_match_first() {
 fn one_silent_source_does_not_spoil_a_search() {
     let http = Recorded::new(vec![("/kana/vn", recording!("vndb-search.json"))]);
     let found = research(&http).search("lantern harbour").unwrap();
-    assert_eq!(found.games.len(), 3);
+    assert_eq!(found.games.len(), 4);
     assert!(found.remarks[0].starts_with("Could not reach Steam"), "{:?}", found.remarks);
     let nobody = research(&Recorded::new(vec![])).search("lantern harbour");
     assert!(matches!(nobody, Err(ResearchError::Unreachable { .. })));
@@ -147,8 +148,21 @@ fn the_edition_decides_whether_there_are_voices() {
     assert_eq!(voiced.value, VoiceActing::Full);
     assert_eq!(
         voiced.why,
-        "Fully voiced in the 2015 edition. No voices in the 2009 edition, not in English. In which language, it does not say."
+        "Fully voiced in the 2015 edition. No voices in the 2009 edition (not in English). In which language, it does not say."
     );
+}
+
+#[test]
+fn a_game_that_was_never_voiced_says_so_plainly() {
+    let silent = include_str!("answers/vndb-releases.json").replace("\"voiced\": 4", "\"voiced\": 1");
+    let http = Recorded::new(vec![
+        ("/kana/vn", recording!("vndb-game.json")),
+        ("/kana/release", answer(&silent)),
+        ("/kana/character", recording!("vndb-characters-2.json")),
+    ]);
+    let voiced = research(&http).look_up("vndb:v900001").unwrap().voiced.unwrap();
+    assert_eq!(voiced.value, VoiceActing::None);
+    assert_eq!(voiced.why, "No edition that VNDB knows about has voices.");
 }
 
 #[test]
