@@ -50,6 +50,8 @@ pub struct Follower {
     rival: Option<Rival>,
     empty_since: Option<Moment>,
     now: Moment,
+    /// Whether the last look saw no letters coming.
+    still: bool,
     /// How long the game takes for a letter.
     letter: Duration,
     pairs: Vec<Pair>,
@@ -67,18 +69,23 @@ impl Follower {
     pub fn look(&mut self, look: &Look) -> Vec<Happening> {
         let mut news = Vec::new();
         self.now = self.now.max(look.at);
+        self.still = look.still;
+        if look.fresh_page {
+            self.rival = None;
+            self.leave_current(&mut news);
+        }
         let seen = tokens(look);
         if seen.is_empty() {
             self.box_is_empty(&mut news);
         } else {
             let was_empty = self.empty_since.take().is_some();
-            self.sort_in(look.name.as_deref(), &seen, was_empty, &mut news);
+            self.sort_in(look, &seen, was_empty, &mut news);
             self.hand_out(&mut news);
         }
         news
     }
 
-    /// The picture is still what it was at the last look. Saves reading it again; see [`Self::due`].
+    /// There is nothing to add to the last look. Saves reading the same picture again; see [`Self::due`].
     pub fn unchanged(&mut self, at: Moment) -> Vec<Happening> {
         let mut news = Vec::new();
         self.now = self.now.max(at);
@@ -91,6 +98,9 @@ impl Follower {
         }
         if let Some(current) = &mut self.current {
             current.stands();
+            if !self.still {
+                current.gets_ink(self.now);
+            }
         }
         self.hand_out(&mut news);
         news
@@ -112,34 +122,32 @@ impl Follower {
     fn box_is_empty(&mut self, news: &mut Vec<Happening>) {
         let since = *self.empty_since.get_or_insert(self.now);
         self.rival = None;
-        if self.now.since(since) >= FLICKER
-            && let Some(gone) = self.current.take()
-        {
+        if self.now.since(since) >= FLICKER {
+            self.leave_current(news);
+        }
+    }
+
+    fn leave_current(&mut self, news: &mut Vec<Happening>) {
+        if let Some(gone) = self.current.take() {
             gone.leave(news);
         }
     }
 
     /// Finds out whether the look shows the current passage or the next one, and learns from it.
-    fn sort_in(
-        &mut self,
-        name: Option<&str>,
-        seen: &[Token<'_>],
-        was_empty: bool,
-        news: &mut Vec<Happening>,
-    ) {
+    fn sort_in(&mut self, look: &Look, seen: &[Token<'_>], was_empty: bool, news: &mut Vec<Happening>) {
         let Some(current) = &mut self.current else {
-            self.begin(Passage::new(self.now, name, seen));
+            self.begin(Passage::new(look, seen));
             return;
         };
+        let name = look.name.as_deref();
         // If the look before did not fit, this one has to fit well: the next passage may be on its way to
         // the same words.
         let shown = current.is_shown_by(seen, &mut self.pairs)
             && (self.rival.is_none() || current.is_all_in(seen, &self.pairs));
         if shown && !current.is_said_by_another(name, seen) {
-            let before = current.rests(self.now);
-            let new = current.learn(self.now, name, seen, &self.pairs);
+            let letter = current.learn(look, seen, &self.pairs);
             self.rival = None;
-            self.time_letters(before, new);
+            self.time_letters(letter);
             return;
         }
         // Nobody clears a box to show the same text again, and nobody else speaks in the same passage.
@@ -148,12 +156,16 @@ impl Follower {
         // Somebody else goes on below the text that is there already.
         let above = if shown { current.lines_above(seen, &self.pairs) } else { 0 };
         let confirmed = match &mut self.rival {
-            Some(rival) if rival.passage.is_shown_by(seen, &mut self.pairs) && !self.pairs.is_empty() => {
-                rival.passage.learn(self.now, name, seen, &self.pairs);
+            // A game types downwards. If something has come above the rival, that was only a part.
+            Some(rival)
+                if rival.passage.is_shown_by(seen, &mut self.pairs)
+                    && self.pairs.first() == Some(&Pair { known: 0, seen: 0 }) =>
+            {
+                rival.passage.learn(look, seen, &self.pairs);
                 !rival.may_be_remains || rival.passage.has_grown() || rival.passage.rests(self.now) >= STANDS
             }
             _ => {
-                let passage = Passage::new(self.now, name, seen).below(above);
+                let passage = Passage::new(look, seen).below(above);
                 self.rival = Some(Rival { passage, may_be_remains });
                 false
             }
@@ -164,9 +176,7 @@ impl Follower {
     }
 
     fn turn_to_rival(&mut self, news: &mut Vec<Happening>) {
-        if let Some(gone) = self.current.take() {
-            gone.leave(news);
-        }
+        self.leave_current(news);
         if let Some(rival) = self.rival.take() {
             self.begin(rival.passage);
         }
@@ -178,17 +188,13 @@ impl Follower {
         self.current = Some(passage);
     }
 
-    /// Learns the pace of the typing from `new` letters that came within `time`. Pauses count for little.
-    fn time_letters(&mut self, time: Duration, new: usize) {
-        if new > 0 {
-            let letter = time / new as u32;
-            let first = self.letter.is_zero();
-            self.letter = if first {
-                letter.min(PER_LETTER)
-            } else {
-                (self.letter * 7 + letter.min(self.letter * 2)) / 8
-            };
-        }
+    /// Learns the pace of the typing. Pauses count for little.
+    fn time_letters(&mut self, letter: Option<Duration>) {
+        self.letter = match letter {
+            None => self.letter,
+            Some(letter) if self.letter.is_zero() => letter.min(PER_LETTER),
+            Some(letter) => (self.letter * 7 + letter.min(self.letter * 2)) / 8,
+        };
     }
 
     fn hand_out(&mut self, news: &mut Vec<Happening>) {

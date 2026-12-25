@@ -155,5 +155,6 @@ pub fn clause(id: u64, text: &str) -> Happening {
         text: text.to_owned(),
         ends_sentence: text.ends_with(['.', '!', '?']),
         own_line: false,
+        since: Moment::default(),
     }
 }

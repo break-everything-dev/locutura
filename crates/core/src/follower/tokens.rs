@@ -1,7 +1,7 @@
 //! From what a recogniser reports to the words that are worth comparing.
 
-use crate::Look;
-use crate::text::{closes, has_words};
+use crate::text::{closes, ends_sentence, has_words};
+use crate::{Look, Moment};
 
 /// Pointers and boxes that games draw behind a finished text, and cursors that run ahead of it.
 const POINTERS: &[char] = &[
@@ -20,6 +20,8 @@ pub(super) struct Token<'a> {
     pub(super) ends_line: bool,
     /// Whether there is no space before it.
     pub(super) glued: bool,
+    /// Since when its letters have been there.
+    pub(super) since: Moment,
 }
 
 /// The words of a look: without the marker for "next", and cut in two where a dash or dots join
@@ -29,16 +31,31 @@ pub(super) fn tokens(look: &Look) -> Vec<Token<'_>> {
     for line in &look.lines {
         let before = tokens.len();
         for word in &line.words {
+            let since = word.since.unwrap_or(look.at);
             let mut rest = word.text.trim();
             let mut glued = false;
             while let Some(cut) = joint(rest) {
                 let (text, behind) = rest.split_at(cut);
-                tokens.push(Token { text, sure: word.confidence, whole: true, ends_line: false, glued });
+                tokens.push(Token {
+                    text,
+                    sure: word.confidence,
+                    whole: true,
+                    ends_line: false,
+                    glued,
+                    since,
+                });
                 (rest, glued) = (behind, true);
             }
             if !rest.is_empty() {
                 let whole = word.whole;
-                tokens.push(Token { text: rest, sure: word.confidence, whole, ends_line: false, glued });
+                tokens.push(Token {
+                    text: rest,
+                    sure: word.confidence,
+                    whole,
+                    ends_line: false,
+                    glued,
+                    since,
+                });
             }
         }
         if tokens.len() > before
@@ -127,10 +144,6 @@ fn without_attached_marker(text: &str, quotes: bool) -> &str {
         Some(without) if ends_sentence(without) && has_words(without) => without,
         _ => bare,
     }
-}
-
-fn ends_sentence(text: &str) -> bool {
-    text.trim_end_matches(closes).ends_with(['.', '!', '?', '…', '。', '！', '？'])
 }
 
 #[cfg(test)]

@@ -1,7 +1,8 @@
 //! What is known about one word after several looks at it.
 
 use super::tokens::Token;
-use crate::text::{Letters, has_words};
+use crate::Moment;
+use crate::text::{Letters, ends_sentence, has_words};
 
 /// So sure is a recogniser of a reading that need not be seen twice.
 const SURE: f32 = 0.95;
@@ -25,6 +26,8 @@ pub(super) struct Word {
     pub(super) ends_line: bool,
     /// Whether there is no space before it.
     pub(super) glued: bool,
+    /// Since when it has been there with these letters.
+    pub(super) since: Moment,
 }
 
 impl Word {
@@ -38,6 +41,7 @@ impl Word {
             missed: 0,
             ends_line: token.ends_line,
             glued: token.glued,
+            since: token.since,
         }
     }
 
@@ -46,13 +50,19 @@ impl Word {
         self.seen_whole > 0
     }
 
-    /// Whether it can be said: finished, and read the same twice, or once without any doubt. Where the
-    /// looks cannot agree, the third decides.
+    /// Whether it can be said: finished, and read reliably. Where the looks cannot agree, the third
+    /// decides.
     pub(super) fn is_certain(&self) -> bool {
-        self.is_whole() && (self.agreed >= 2 || self.sure >= SURE || self.seen_whole >= 3)
+        self.is_whole() && (self.is_trusted() || self.seen_whole >= 3)
     }
 
-    /// Whether two looks have read the same, even if letters may still be added.
+    /// Whether these are the right letters, although more may follow: read the same twice, or once
+    /// without any doubt.
+    pub(super) fn is_trusted(&self) -> bool {
+        self.is_agreed() || self.sure >= SURE
+    }
+
+    /// Whether two looks have read the same.
     pub(super) const fn is_agreed(&self) -> bool {
         self.agreed >= 2
     }
@@ -77,6 +87,7 @@ impl Word {
             self.text.clear();
             self.text.push_str(token.text);
             (self.support, self.sure, self.agreed) = (token.sure, token.sure, 1);
+            self.since = token.since;
             if is_cut {
                 self.seen_whole = 0;
             }
@@ -94,7 +105,7 @@ impl Word {
         } else if !self.is_whole() && token.text.starts_with(&self.text[..said]) {
             self.text.truncate(said);
             self.text.push_str(&token.text[said..]);
-            self.agreed = 1;
+            (self.agreed, self.since) = (1, token.since);
         } else {
             return;
         }
@@ -116,6 +127,13 @@ impl Word {
         self.text == token.text
             || is_alike(&self.text, token.text)
             || (!self.is_whole() && begins_alike(token.text, &self.text))
+    }
+
+    /// Whether nothing of the word is missing in the token.
+    pub(super) fn is_all_in(&self, token: &Token<'_>) -> bool {
+        let letters = |text: &str| Letters::of(text).count();
+        letters(token.text) >= letters(&self.text)
+            && (ends_sentence(token.text) || !ends_sentence(&self.text))
     }
 
     /// Whether it is a word of up to three letters that differs in one. That proves nothing by itself, but
@@ -148,8 +166,7 @@ fn is_alike(one: &str, other: &str) -> bool {
         && one_letters.distance(&other_letters) <= forgiven
 }
 
-/// Whether `longer` begins like `shorter`, with the last letter of the latter in doubt: it is the one
-/// that is fading in.
+/// Whether `longer` begins like `shorter`, with the last letter of the latter in doubt.
 fn begins_alike(longer: &str, shorter: &str) -> bool {
     let without_last = shorter.char_indices().next_back().map_or(0, |(at, _)| at);
     longer.starts_with(shorter) || (without_last > 0 && longer.starts_with(&shorter[..without_last])) || {

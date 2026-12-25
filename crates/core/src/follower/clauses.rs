@@ -5,7 +5,7 @@
 //! said there is time for the game to type more.
 
 use super::word::Word;
-use crate::text::{closes, has_words, is_title, may_be_name, opens, option_mark};
+use crate::text::{closes, has_words, is_title, may_be_name, opens, option_mark, space_between};
 
 /// The shortest pieces that end at a comma, in letters: the first of a page, and the others. At 15
 /// letters a second the first lasts 0.8 seconds, in which a game types about 25 more.
@@ -94,7 +94,7 @@ pub(super) fn joined(words: &[Word]) -> String {
             None => {}
             Some(_) if word.glued => {}
             Some(before) => match hyphen(before, word) {
-                Hyphen::None => text.push(' '),
+                Hyphen::None => text.extend(space_between(&before.text, &word.text).then_some(' ')),
                 Hyphen::Belongs => {}
                 Hyphen::Divides => {
                     text.pop();
@@ -345,5 +345,6 @@ mod tests {
             assert_eq!(joined(&words(&lines)), text);
         }
         assert_eq!(joined(&words(&["wait—what"])), "wait—what");
+        assert_eq!(joined(&words(&["「はい、 そうです。」", "と Ada は"])), "「はい、そうです。」と Ada は");
     }
 }

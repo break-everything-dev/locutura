@@ -248,6 +248,31 @@ fn skipping_leaves_out_the_rest_of_the_line_even_if_it_is_still_being_typed() {
 }
 
 #[test]
+fn a_sound_that_comes_before_its_text_is_said_first_and_goes_with_it() {
+    for goes_on in [false, true] {
+        let mut speaker = Loudspeaker::new(reading(OnNext::Stop), 1.0);
+        say(&mut speaker, 1, "I see.");
+        speaker.run(2000);
+        leave(&mut speaker, 1);
+        let sound = Utterance {
+            passage: PassageId(2),
+            speaker: Speaker::Narrator,
+            kind: Kind::Sound,
+            text: "Crash!".into(),
+            ends_sentence: true,
+        };
+        speaker.pacing.add(sound);
+        speaker.pacing.happened(&Happening::Began { passage: PassageId(2), name: None });
+        say(&mut speaker, 2, "What was that?");
+        if goes_on {
+            leave(&mut speaker, 2);
+        }
+        speaker.run(4000);
+        assert_eq!(speaker.heard(), if goes_on { "I see." } else { "I see. Crash! What was that?" });
+    }
+}
+
+#[test]
 fn in_a_pause_nothing_is_said_and_nothing_piles_up() {
     let mut speaker = Loudspeaker::new(reading(OnNext::FinishAll), 1.0);
     say(&mut speaker, 1, LONG);

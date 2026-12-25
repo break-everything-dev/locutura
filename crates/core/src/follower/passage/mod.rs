@@ -18,7 +18,7 @@ use super::clauses::{Typing, cut, joined};
 use super::tokens::Token;
 use super::word::Word;
 use crate::text::{closes, has_words};
-use crate::{Happening, Moment, PassageId};
+use crate::{Happening, Look, Moment, PassageId};
 
 /// Letters come faster than this, even in games that type slowly. What stands still for longer is a
 /// pause that the game makes on purpose, or the end.
@@ -28,11 +28,19 @@ const COMPLETE: Duration = Duration::from_millis(700);
 /// The same for a text that was there at once: a game that types would have added something by now.
 const COMPLETE_AT_ONCE: Duration = Duration::from_millis(300);
 
+/// What [`crate::Look::still`] promises about the time before the look.
+const STILL: Duration = Duration::from_millis(120);
+/// For so long, ink without new words may be a long word that a slow game is typing. After that it is
+/// something else that moves, such as a marker.
+const LONG_WORD: Duration = Duration::from_secs(2);
+
 /// The text in the box since it was last replaced.
 #[derive(Debug)]
 pub(super) struct Passage {
     pub(super) id: PassageId,
     words: Vec<Word>,
+    /// The first word that is still in the box. Those before it have scrolled away.
+    top: usize,
     /// So many of the words have been handed out.
     said: usize,
     /// So much of the last of them, in bytes.
@@ -41,7 +49,10 @@ pub(super) struct Passage {
     looks: u32,
     /// The largest number of letters seen so far. More of them means that the game is typing.
     letters: usize,
+    /// When the last letter came, whether it could be read or not.
     grown_at: Moment,
+    /// When there were new words to be read.
+    read_at: Moment,
     grew: bool,
     /// Whether anybody has been told that it exists.
     announced: bool,
@@ -52,21 +63,54 @@ pub(super) struct Passage {
 }
 
 impl Passage {
-    pub(super) fn new(at: Moment, name: Option<&str>, seen: &[Token<'_>]) -> Self {
-        let words: Vec<_> = seen.iter().map(Word::new).collect();
-        Self {
+    /// A passage of which nothing is known but this look.
+    pub(super) fn new(look: &Look, seen: &[Token<'_>]) -> Self {
+        let mut passage = Self {
             id: PassageId(0),
+            words: seen.iter().map(Word::new).collect(),
+            top: 0,
             said: 0,
             said_of_last: 0,
-            plate: Plate::new(name),
+            plate: Plate::new(look.name.as_deref()),
             looks: 1,
             letters: seen.iter().map(|token| token.text.len()).sum(),
-            words,
-            grown_at: at,
+            grown_at: Moment::default(),
+            read_at: Moment::default(),
             grew: false,
             announced: false,
             finished: false,
             fresh: true,
+        };
+        passage.grow(look);
+        passage
+    }
+
+    /// The look has new words.
+    fn grow(&mut self, look: &Look) {
+        (self.read_at, self.grown_at) = (look.at, look.at);
+        if look.still {
+            self.comes_to_rest(look.at);
+            self.stands();
+        }
+    }
+
+    /// The picture is still, so the last letter came some time before the look.
+    fn comes_to_rest(&mut self, at: Moment) {
+        self.grown_at = self.grown_at.min(Moment(at.0.saturating_sub(STILL)));
+    }
+
+    /// The picture is the same as at the last look, so another one would have read the same.
+    pub(super) fn stands(&mut self) {
+        self.looks += 1;
+        for word in &mut self.words[self.said..] {
+            word.stands();
+        }
+    }
+
+    /// Letters are coming that cannot be read yet.
+    pub(super) fn gets_ink(&mut self, at: Moment) {
+        if at.since(self.read_at) < LONG_WORD {
+            self.grown_at = at;
         }
     }
 
@@ -132,7 +176,7 @@ impl Passage {
         let edge =
             self.words.len().checked_sub(1).filter(|&last| settled || !self.words[last].text.ends_with('.'));
         let certain = |(index, word): (usize, &Word)| {
-            typing == Typing::Over || word.is_certain() || (Some(index) == edge && word.is_agreed())
+            typing == Typing::Over || word.is_certain() || (Some(index) == edge && word.is_trusted())
         };
         let until = (self.said..self.words.len()).find(|&index| !certain((index, &self.words[index])));
         self.say_until(until.unwrap_or(self.words.len()), typing, out);
@@ -158,11 +202,13 @@ impl Passage {
     fn say_until(&mut self, until: usize, typing: Typing, out: &mut Vec<Happening>) {
         while let Some(cut) = cut(&self.words, self.said, until, self.fresh, typing) {
             self.announce(out);
+            let words = &self.words[self.said..cut.end];
             out.push(Happening::Clause {
                 passage: self.id,
-                text: joined(&self.words[self.said..cut.end]),
+                text: joined(words),
                 ends_sentence: cut.ends_sentence,
                 own_line: cut.own_line,
+                since: words.iter().map(|word| word.since).max().unwrap_or_default(),
             });
             (self.said, self.fresh) = (cut.end, false);
             self.said_of_last = self.words[cut.end - 1].text.len();
@@ -179,9 +225,9 @@ impl Passage {
         if text.is_empty() || (has_words(text) && !(complete && last.is_agreed())) {
             return;
         }
-        let text = text.to_owned();
+        let (text, since) = (text.to_owned(), last.since);
         self.said_of_last = last.text.len();
-        out.push(Happening::Clause { passage: self.id, text, ends_sentence: true, own_line: false });
+        out.push(Happening::Clause { passage: self.id, text, ends_sentence: true, own_line: false, since });
     }
 
     fn announce(&mut self, out: &mut Vec<Happening>) {
