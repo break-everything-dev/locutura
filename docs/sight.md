@@ -80,7 +80,8 @@ was learnt wrongly there. These are the ones worth looking at first.
 **The made-up game** (see [mock-game.md](mock-game.md)), 24 pages, is closer to what games look like. With the
 small network at most 0.4 % of the words are wrong in each of six looks (typed, all at once, dark on light
 with serifs, letters that fade in, a moving picture behind a thin box, small and stretched). Every page is
-noticed, every name is right but `???`, and the last word comes at most 0.16 s after the last letter.
+noticed, every name is right but `???`, and the last word comes at most 0.16 s after the last letter (once 0.43 s,
+when the reader corrected the colour it had learnt).
 `cargo test` checks that, in CI as well.
 
 **The rest of the picture**, judged on pages of our own that the rules had never seen:
