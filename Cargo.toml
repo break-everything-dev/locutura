@@ -3,8 +3,8 @@ resolver = "3"
 members = ["crates/*"]
 # The window needs Qt. Everything else is built and tested without it.
 default-members = [
-    "crates/core", "crates/sight", "crates/speech", "crates/audio", "crates/platform", "crates/casting",
-    "crates/protocol", "crates/reader", "crates/cli", "crates/testkit",
+    "crates/core", "crates/onnx", "crates/sight", "crates/speech", "crates/audio", "crates/platform",
+    "crates/casting", "crates/protocol", "crates/reader", "crates/cli", "crates/testkit",
 ]
 
 [workspace.package]
@@ -17,6 +17,7 @@ authors = ["The Locutura contributors"]
 
 [workspace.dependencies]
 locutura-core = { path = "crates/core" }
+locutura-onnx = { path = "crates/onnx" }
 locutura-sight = { path = "crates/sight" }
 locutura-speech = { path = "crates/speech" }
 locutura-audio = { path = "crates/audio" }
@@ -24,7 +25,7 @@ locutura-platform = { path = "crates/platform" }
 locutura-casting = { path = "crates/casting" }
 locutura-protocol = { path = "crates/protocol" }
 locutura-reader = { path = "crates/reader" }
-locutura-testkit = { path = "crates/testkit" }
+locutura-testkit = { path = "crates/testkit", default-features = false }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

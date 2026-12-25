@@ -26,11 +26,14 @@ certain since the last look, works out who says them, and speaks them, while the
                        └────────┴──► core ◄──────┴─┘
 ```
 
+`sight` and `speech` also stand on `onnx`.
+
 | Crate | What it knows | What it must not know |
 |---|---|---|
 | `core` | text that grows, who speaks, when a clause is certain, how fast to speak; the profile of a game, the settings | the time, files, the screen, sound: it is told everything |
 | `sight` | pixels: what has changed, where the lines are, what they say, where the text box is | windows, the meaning of the text |
 | `speech` | how words are pronounced; engines that turn them into sound | who speaks, loudspeakers |
+| `onnx` | ONNX Runtime: opened once in a process, with settings that leave the processor to the game | what the networks are for |
 | `audio` | loudspeakers, the pace that can be changed at once, fading out | text |
 | `platform` | Windows and Linux: pictures of windows, shortcuts, pressing "next", priorities | everything above |
 | `casting` | profiles on disk, research on the internet, which voice suits whom | the game that is running |

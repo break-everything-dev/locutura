@@ -6,8 +6,8 @@
 //!
 //! ```text
 //! voice thread                              callback of the sound card
-//! Feed ─► Resampler ─► ring of samples ─►  Stretch ─► volume and fades ─► loudspeaker
-//!                      ring of marks   ─►  Sounding: started, ended
+//! Feed ─► Shifter ─► ring of samples ─►  Stretch ─► volume and fades ─► loudspeaker
+//!                    ring of marks   ─►  Sounding: started, ended
 //! ```
 //!
 //! The callback never waits, never allocates and never takes a lock.
@@ -16,6 +16,7 @@ mod feed;
 mod loudspeaker;
 mod mixer;
 mod resample;
+mod shift;
 mod stretch;
 
 pub use feed::{Feed, Piece};
