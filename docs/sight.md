@@ -23,6 +23,11 @@ grows. The network reads **every word once, as soon as it is complete**.
 
 (Of one core, on a two-core test machine without a graphics card, for a box of 1180 x 190 pixels.)
 
+Words are read in pairs where that costs nothing, because one word alone is harder to read. The last word of a
+clause does not wait for a second one: a full stop, a comma, `!` or `?` with a blank behind it can be seen in the
+ink, and a voice can go on there. A piece that begins with a single narrow letter is shown to the recogniser with
+the word before it, because an "I" alone looks like a "1".
+
 **Why the detector is not in the fast path.** It is the usual first step of text recognition: a network that
 draws a rectangle around every line. It costs more than all the reading, and while a game types it is asked
 the same question thirty times a second. It earns its keep where nothing is known yet: it shows on the first
