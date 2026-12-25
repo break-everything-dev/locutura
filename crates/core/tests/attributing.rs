@@ -3,7 +3,8 @@
 mod typist;
 
 use locutura_core::{
-    Attribution, Character, CharacterId, Happening, Kind, PassageId, Profile, Reading, Speaker, Utterance,
+    Attribution, Character, CharacterId, Happening, Kind, Moment, PassageId, Profile, Reading, Speaker,
+    Utterance,
 };
 use typist::{Eyes, Game, Page, follow};
 
@@ -46,6 +47,7 @@ impl Table {
                 text,
                 ends_sentence,
                 own_line: clause.ends_with('\n'),
+                since: Moment::default(),
             }));
         }
         self.take(&Happening::Finished { passage });

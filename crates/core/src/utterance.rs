@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::CharacterId;
+use crate::{CharacterId, Moment};
 
 /// Counts the texts that the box has shown: everything between two clicks on "next" is one passage.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -29,6 +29,8 @@ pub enum Happening {
         /// Whether it is a whole line of the box and stands there on its own, above others: a name over
         /// the text, or one of several options.
         own_line: bool,
+        /// Since when all of it has been on the screen. What the player waits for is counted from here.
+        since: Moment,
     },
     /// The game has finished typing the passage and all of it has been handed out. If the game then adds
     /// to the text, as games do that fill the whole screen page by page, more clauses follow, and this
