@@ -1,0 +1,16 @@
+[package]
+name = "locutura-onnx"
+description = "ONNX Runtime, opened once for the whole program."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+ort.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

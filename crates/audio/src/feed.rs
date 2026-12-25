@@ -9,7 +9,7 @@ use std::time::Duration;
 use rtrb::Producer;
 
 use crate::mixer::{Controls, Mark, Sounding};
-use crate::resample::Resampler;
+use crate::shift::Shifter;
 
 /// How long the voice sleeps when more than enough is ready.
 const PATIENCE: Duration = Duration::from_millis(15);
@@ -37,7 +37,7 @@ pub struct Piece<'a> {
     feed: &'a Feed,
     tag: u64,
     cuts: u64,
-    resampler: Resampler,
+    shifter: Shifter,
     converted: Vec<f32>,
     begun: bool,
 }
@@ -58,10 +58,11 @@ impl Feed {
     }
 
     /// Begins a piece whose sound comes with `rate` samples a second. `tag` comes back when it is heard.
-    pub fn begin(&self, tag: u64, rate: u32) -> Piece<'_> {
+    /// `shift` moves the voice up or down by that many semitones, and does not change how long it takes.
+    pub fn begin(&self, tag: u64, rate: u32, shift: f32) -> Piece<'_> {
         let cuts = self.inside().cuts;
-        let resampler = Resampler::new(rate, self.rate);
-        Piece { feed: self, tag, cuts, resampler, converted: Vec::new(), begun: false }
+        let shifter = Shifter::new(rate, self.rate, shift);
+        Piece { feed: self, tag, cuts, shifter, converted: Vec::new(), begun: false }
     }
 
     /// Fades out what is being heard and forgets everything that is waiting, including the pieces that
@@ -112,14 +113,14 @@ impl Piece<'_> {
     /// Adds sound. Breaks if nobody wants to hear the piece any more.
     pub fn push(&mut self, sound: &[f32]) -> ControlFlow<()> {
         self.converted.clear();
-        self.resampler.push(sound, &mut self.converted);
+        self.shifter.push(sound, &mut self.converted);
         self.pass_on(None)
     }
 
     /// The piece is complete. `pause` is the silence until the next one.
     pub fn finish(mut self, pause: Duration) -> ControlFlow<()> {
         self.converted.clear();
-        self.resampler.finish(&mut self.converted);
+        self.shifter.finish(&mut self.converted);
         self.pass_on(None)?;
         let silence = pause.max(REST).as_secs_f32() * self.feed.rate as f32;
         self.converted.clear();
@@ -168,7 +169,7 @@ mod tests {
     }
 
     fn say(feed: &Feed, tag: u64, seconds: f32) {
-        let mut piece = feed.begin(tag, RATE);
+        let mut piece = feed.begin(tag, RATE, 0.0);
         assert!(piece.push(&hum(seconds)).is_continue());
         assert!(piece.finish(Duration::from_millis(100)).is_continue());
     }
@@ -223,7 +224,7 @@ mod tests {
     #[test]
     fn a_voice_that_is_still_speaking_learns_that_it_was_cut() {
         let (feed, _mixer, _news) = stream();
-        let mut piece = feed.begin(1, RATE);
+        let mut piece = feed.begin(1, RATE, 0.0);
         assert!(piece.push(&hum(0.1)).is_continue());
         feed.cut();
         assert!(piece.push(&hum(0.1)).is_break());
@@ -268,7 +269,7 @@ mod tests {
     #[test]
     fn a_piece_without_sound_is_reported_all_the_same() {
         let (feed, mut mixer, news) = stream();
-        assert!(feed.begin(9, RATE).finish(Duration::ZERO).is_continue());
+        assert!(feed.begin(9, RATE, 0.0).finish(Duration::ZERO).is_continue());
         hear(&mut mixer, 0.2);
         assert_eq!(news.try_iter().collect::<Vec<_>>(), [Sounding::Started(9), Sounding::Ended(9)]);
     }

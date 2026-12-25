@@ -38,7 +38,7 @@ however short it is. The text is complete 700 ms after the last letter, or after
 there at once.
 
 Words divided at the end of a line are joined: "under-" and "standing" become "understanding". The hyphen
-stays if the first half is one of 60 that often begin a compound ("well-", "self-", "twenty-"), if the word
+stays if the first half is one of about 60 that often begin a compound ("well-", "self-", "twenty-"), if the word
 has another hyphen, if a capital letter follows, or in a stutter. So "sea-" and "green" become "seagreen",
 which sounds nearly the same.
 
