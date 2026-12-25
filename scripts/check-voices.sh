@@ -28,7 +28,15 @@ else
     fetch c7f9aa98036ba2a47aa041a4a8c6d0a1f7bfe1bde44c131dcd15ce334f2f148d runtime.zip \
         "$packages/6f/ee/a776ccc71ba54de3739c20c7c815d9695c55db1d08e2b3c621452676c23f/onnxruntime-1.32.0-cp313-cp313-win_amd64.whl"
 fi
-[[ -f "$folder/$library" ]] || unzip -q -j -d "$folder" "$folder/runtime.zip" "onnxruntime/capi/$library"
+if [[ ! -f "$folder/$library" ]]; then
+    if command -v unzip >/dev/null; then
+        unzip -q -j -d "$folder" "$folder/runtime.zip" "onnxruntime/capi/$library"
+    else
+        # Git for Windows has no `unzip`, but the `tar` of Windows reads ZIP files, unlike that of Git.
+        "$SYSTEMROOT/System32/tar.exe" -x -f "$folder/runtime.zip" -C "$folder" --strip-components 2 \
+            "onnxruntime/capi/$library"
+    fi
+fi
 
 files="$(cargo run --quiet --locked --release -p locutura-speech --example files -- phonon 2)"
 while read -r sum place address; do
