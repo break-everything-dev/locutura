@@ -142,6 +142,7 @@ mod tests {
             licence: "MIT".into(),
             here: false,
             essential: true,
+            shipped: false,
         });
         known.status.target = Some(target(1));
         known.status.trouble = "The game is minimised.".into();

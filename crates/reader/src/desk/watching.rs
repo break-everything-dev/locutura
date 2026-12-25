@@ -5,6 +5,7 @@ use std::time::Duration;
 use locutura_casting::StoreError;
 use locutura_core::{Areas, Attribution, Follower, Moment, Pacing, PassageId, Profile, Settings};
 use locutura_platform::{Camera, Target};
+use locutura_sight::Glance;
 
 use super::Desk;
 use super::scenery::Scenery;
@@ -42,6 +43,10 @@ pub struct Game {
     pub waiting_since: Option<Moment>,
     /// "Next" is to be pressed.
     pub press: Option<PressNext>,
+    /// How the picture looked from far away when it was last looked at.
+    pub glance: Option<Glance>,
+    /// Not before this moment is a picture described that nobody has asked about.
+    pub describe_at: Moment,
 }
 
 /// That "next" is to be pressed.
@@ -71,6 +76,8 @@ impl Game {
             texts: 0,
             waiting_since: None,
             press: None,
+            glance: None,
+            describe_at: Moment::default(),
         }
     }
 
@@ -153,7 +160,8 @@ impl Desk {
             self.pause(true);
         }
         self.cast();
-        self.order_eyes(EyesOrder::Watch { session, camera, areas });
+        let light = self.settings.reading.light;
+        self.order_eyes(EyesOrder::Watch { session, camera, areas, light });
         self.mouth.feed().inspect(|feed| feed.controls().set_pace(self.settings.speech.pace));
     }
 

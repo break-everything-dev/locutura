@@ -12,7 +12,8 @@ cargo run -p locutura-window                                       # … and the
 ```
 
 Enter in the terminal of the pretend reader is the shortcut for the panel. `pretend_reader fresh` shows the first start, `pretend_reader unmarked` a game whose text box nobody has
-marked yet. Building needs Qt 6.8 or newer with `qmake` in the `PATH`.
+marked yet. The step about voices is only there while there is something to fetch: players who got everything together
+with the program begin with the game. Building needs Qt 6.8 or newer with `qmake` in the `PATH`.
 
 ## Look at it
 

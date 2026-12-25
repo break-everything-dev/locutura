@@ -23,7 +23,7 @@ pub use keys::press_next;
 #[cfg(test)]
 pub use shortcuts::press;
 pub use shortcuts::{Listening, listen};
-pub use threads::{processor_time, set_up_process, step_back};
+pub use threads::{memory_in_use, processor_time, set_up_process, step_back};
 
 /// Turns what the X server says into one of our errors.
 fn failed<E: Into<ReplyOrIdError>>(what: &'static str) -> impl Fn(E) -> PlatformError {

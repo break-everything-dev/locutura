@@ -19,6 +19,12 @@ impl Desk {
                 }
                 self.troubles.set(Place::Window, trouble);
             }
+            EyesNews::Wider(area) => {
+                if let Some(game) = &mut self.game {
+                    game.profile.areas.text = Some(area);
+                    self.save_profile();
+                }
+            }
             EyesNews::Closed => {
                 tracing::info!("the window has been closed");
                 self.leave();

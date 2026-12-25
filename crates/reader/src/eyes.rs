@@ -39,7 +39,11 @@ pub enum EyesOrder {
         camera: Box<dyn Camera>,
         /// Where to look.
         areas: Areas,
+        /// Whether to read with the small network.
+        light: bool,
     },
+    /// Read with the small network from now on, or with the large one.
+    Light(bool),
     /// Look elsewhere in the same window.
     Areas(Areas),
     /// The files for reading have arrived.
@@ -57,6 +61,8 @@ pub enum EyesNews {
     Look(Look),
     /// Something stands in the way, or nothing does any more.
     Trouble(Option<String>),
+    /// The text ran over the edges of the box that nobody has approved. This one is looked at now.
+    Wider(Area),
     /// The window is gone.
     Closed,
 }
@@ -82,12 +88,15 @@ struct Watching {
     session: u64,
     camera: Box<dyn Camera>,
     areas: Areas,
+    light: bool,
     reader: Option<Box<dyn BoxReader>>,
     text: Picture,
     name: Picture,
     whole: Arc<Picture>,
     number: u64,
     lively_until: Moment,
+    /// The box to look at when the page turns. In the middle of a page all lines would seem to move.
+    wider: Option<Area>,
     trouble: Option<String>,
 }
 
@@ -140,8 +149,8 @@ impl Eyes {
     /// Does what it is told.
     pub fn obey(&mut self, order: EyesOrder, now: Moment) {
         match order {
-            EyesOrder::Watch { session, camera, areas } => {
-                self.watching = Some(Watching::new(session, camera, areas));
+            EyesOrder::Watch { session, camera, areas, light } => {
+                self.watching = Some(Watching::new(session, camera, areas, light));
                 self.due = Some(now);
             }
             EyesOrder::Areas(areas) => {
@@ -152,6 +161,11 @@ impl Eyes {
                     }
                     watching.areas = areas;
                     self.due = Some(now);
+                }
+            }
+            EyesOrder::Light(light) => {
+                if let Some(watching) = &mut self.watching {
+                    (watching.light, watching.reader) = (light, None);
                 }
             }
             EyesOrder::TryAgain => self.due = self.watching.as_ref().map(|_| now),
@@ -179,7 +193,12 @@ impl Eyes {
             Ok(Some(Seen::Hidden)) => (HIDDEN, Some(MINIMISED.to_owned())),
             Ok(Some(seen)) => {
                 if let Seen::News(look) = seen {
+                    let page_turns = look.fresh_page || look.is_empty();
                     tell(EyesNews::Look(look));
+                    if let Some(wider) = watching.wider.take_if(|_| page_turns) {
+                        watching.areas.text = Some(wider);
+                        tell(EyesNews::Wider(wider));
+                    }
                 }
                 let pause = if watching.is_lively(now) { TYPING } else { RESTING };
                 (pause, watching.reader.as_ref().and_then(|reader| reader.trouble()))
@@ -220,17 +239,19 @@ impl Eyes {
 const MINIMISED: &str = "The window of the game is minimised. Bring it back, and the reading goes on.";
 
 impl Watching {
-    fn new(session: u64, camera: Box<dyn Camera>, areas: Areas) -> Self {
+    fn new(session: u64, camera: Box<dyn Camera>, areas: Areas, light: bool) -> Self {
         Self {
             session,
             camera,
             areas,
+            light,
             reader: None,
             text: Picture::default(),
             name: Picture::default(),
             whole: Arc::default(),
             number: 0,
             lively_until: Moment::default(),
+            wider: None,
             trouble: None,
         }
     }
@@ -243,7 +264,7 @@ impl Watching {
     fn look(&mut self, sight: &dyn Sight, now: Moment) -> Result<Option<Seen>, Failure> {
         let Some(text) = self.areas.text else { return Ok(None) };
         if self.reader.is_none() {
-            self.reader = sight.box_reader()?;
+            self.reader = sight.box_reader(self.light)?;
         }
         let Some(reader) = &mut self.reader else { return Ok(None) };
         let mut shots = [self.camera.shoot(text, &mut self.text)?, Shot::Same];
@@ -261,6 +282,7 @@ impl Watching {
         if look.is_some() || reader.due().is_some_and(|due| due < now + RESTING) {
             self.lively_until = now + LIVELY;
         }
+        self.wider = reader.wider(text).filter(|_| !self.areas.approved).or(self.wider);
         Ok(Some(look.map_or(Seen::Nothing, Seen::News)))
     }
 }

@@ -157,11 +157,11 @@ impl Desk {
         if self.game.is_none() {
             return question.fail(NO_GAME);
         }
-        let scene = self.ways.scene.clone();
+        let (scene, light) = (self.ways.scene.clone(), self.settings.reading.light);
         let whom = move |photo: Result<crate::eyes::Photo, String>| match photo {
             Err(why) => question.fail(why),
             // Without that thread, the question is dropped and says so.
-            Ok(photo) => drop(scene.send(SceneOrder::Try { photo, areas, question })),
+            Ok(photo) => drop(scene.send(SceneOrder::Try { photo, areas, question, light })),
         };
         self.order_eyes(EyesOrder::Photograph(Box::new(whom)));
     }

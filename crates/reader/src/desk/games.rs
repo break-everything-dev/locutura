@@ -1,6 +1,6 @@
 //! Profiles, and finding out who is in a game.
 
-use locutura_casting::{Findings, Profiles, Research, StoreError, assistant_key, merge, read_answer};
+use locutura_casting::{Findings, Key, Profiles, Research, StoreError, assistant_key, merge, read_answer};
 use locutura_core::{CharacterId, Profile, Wanted};
 use locutura_platform::Target;
 use locutura_protocol::{Answer, FoundGame, News, ProfileEntry};
@@ -193,14 +193,7 @@ impl Desk {
         let settings = self.settings.clone();
         self.later(
             &self.ways.errands,
-            move |ways| {
-                let assistant = assistant_key().unwrap_or_else(|error| {
-                    // Most sources need none. The assistant will say so itself if it does.
-                    tracing::debug!(%error, "no key for the assistant");
-                    None
-                });
-                Research::new(ways.world.web.clone(), &settings, assistant).look_up(&key)
-            },
+            move |ways| Research::new(ways.world.web.clone(), &settings, key_if_any()).look_up(&key),
             |desk, findings| match findings {
                 Err(error) => question.fail(error),
                 Ok(findings) => desk.take_findings(question, findings, profile),
@@ -233,6 +226,15 @@ impl Desk {
             None => self.later(&self.ways.clerk, |_| (), |desk, ()| put(desk, question, Profile::default())),
         }
     }
+}
+
+/// The key of the assistant. Most assistants on the player's own computer need none, and not every system has a
+/// place to keep one. An assistant that wants one says so itself.
+pub(super) fn key_if_any() -> Option<Key> {
+    assistant_key().unwrap_or_else(|error| {
+        tracing::debug!(%error, "no key for the assistant");
+        None
+    })
 }
 
 fn shown(profile: Profile) -> Answer {

@@ -32,7 +32,7 @@ of `fit.rs`.
 | the wrong gender | 30: worse than all others together |
 | a wrong region, if an accent is known | 4.5 |
 | age | 1.5 for each step |
-| pitch | 0.4 for each semitone, for children 0.6 |
+| pitch | 0.4 for each semitone, for children 0.6, and 0.65 if a word such as *deep* asks for it |
 | liveliness | up to 4 |
 | brightness | up to 2.4 |
 | poor quality | up to 5 for those who hardly appear, 14 for the protagonist, 24 for the narrator |

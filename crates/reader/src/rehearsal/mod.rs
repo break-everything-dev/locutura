@@ -9,10 +9,10 @@ mod humming;
 mod knowing;
 mod simulation;
 
-pub use game::{MadeUpGame, Time};
+pub use game::{MadeUpGame, Sight, Time};
 pub use humming::Humming;
 pub use knowing::Knowing;
-pub use simulation::{Heard, Rehearsal, rehearse};
+pub use simulation::{Heard, Rehearsal, rehearse, rehearse_with};
 
 use std::sync::Arc;
 

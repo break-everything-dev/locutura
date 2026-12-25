@@ -8,6 +8,7 @@
 //!
 //! Each of them is a thread. What wakes whom, and the life of a game, is told in `docs/reader.md`.
 
+mod bench;
 mod client;
 mod clock;
 mod desk;
@@ -28,5 +29,6 @@ mod uninstall;
 mod voice;
 pub mod world;
 
+pub use bench::{BenchError, Options as BenchOptions, Report, bench};
 pub use run::{StartError, run, run_in};
 pub use uninstall::Belongings;
