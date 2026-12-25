@@ -15,6 +15,8 @@ pub struct Settings {
     pub speech: Speech,
     /// The second pass, over the whole picture.
     pub scene: Scene,
+    /// A language model that helps out, if the player has one.
+    pub assistant: Assistant,
     /// What can be done while the game has the keyboard.
     pub shortcuts: Shortcuts,
     /// How the window looks.
@@ -78,12 +80,6 @@ pub struct Scene {
     pub words: bool,
     /// When to describe the picture.
     pub describe: Describe,
-    /// Who looks at it.
-    pub describer: Describer,
-    /// The address of the server that looks at it, if it is one of the player's own.
-    pub address: String,
-    /// The model that is asked there.
-    pub model: String,
 }
 
 /// When the picture is described.
@@ -97,16 +93,30 @@ pub enum Describe {
     OnChange,
 }
 
-/// Who describes a picture.
+/// A language model of the player's choice. It describes pictures and answers questions about games
+/// that no other source knows. Locutura works without one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Assistant {
+    /// How to talk to it.
+    pub kind: AssistantKind,
+    /// The address of its server.
+    pub address: String,
+    /// The name of the model there.
+    pub model: String,
+}
+
+/// How to talk to a language model.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Describer {
-    /// Nobody.
+pub enum AssistantKind {
+    /// There is none.
     #[default]
     None,
-    /// Ollama on this computer or in this house.
+    /// Ollama, on this computer or another one of the player's.
     Ollama,
-    /// Any server that speaks the language of `OpenAI`'s interface.
+    /// Any server that speaks the language of `OpenAI`'s interface. If it wants a key, that is kept in the
+    /// credential store of the system and never in the settings.
     Compatible,
 }
 
@@ -179,13 +189,13 @@ impl Default for Speech {
 
 impl Default for Scene {
     fn default() -> Self {
-        Self {
-            words: true,
-            describe: Describe::OnRequest,
-            describer: Describer::None,
-            address: "http://localhost:11434".to_owned(),
-            model: String::new(),
-        }
+        Self { words: true, describe: Describe::OnRequest }
+    }
+}
+
+impl Default for Assistant {
+    fn default() -> Self {
+        Self { kind: AssistantKind::None, address: "http://localhost:11434".to_owned(), model: String::new() }
     }
 }
 

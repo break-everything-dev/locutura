@@ -159,6 +159,27 @@ pub enum Request {
         #[serde(default)]
         profile: Option<String>,
     },
+    /// A question about a game that can be pasted into any chat with a language model, for games that no
+    /// source knows and players without an assistant.
+    ResearchQuestion {
+        /// The title.
+        title: String,
+    },
+    /// What the chat has answered, to be put into a profile like a `Research`.
+    ResearchAnswer {
+        /// The title.
+        title: String,
+        /// The whole answer.
+        text: String,
+        /// The profile to add to, or nothing for a new one.
+        #[serde(default)]
+        profile: Option<String>,
+    },
+    /// Keep the key of the assistant in the credential store of the system, or forget it.
+    SaveKey {
+        /// The key, or nothing to forget it. It is never sent back.
+        key: Option<String>,
+    },
 
     /// The engines and whether they can speak.
     Engines,
@@ -244,6 +265,11 @@ pub enum Answer {
     Games {
         /// The best match first.
         games: Vec<FoundGame>,
+    },
+    /// To `ResearchQuestion`.
+    Question {
+        /// The text to paste.
+        text: String,
     },
     /// To `Engines`.
     Engines {
