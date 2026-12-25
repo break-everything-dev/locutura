@@ -29,8 +29,8 @@ pub use look::{Look, SeenLine, SeenWord};
 pub use picture::{PIXEL, Picture};
 pub use profile::{Areas, Profile, Pronunciation, Source, VoiceActing};
 pub use settings::{
-    Assistant, AssistantKind, Describe, OnNext, PACES, Reading, Scene, Settings, Shortcuts, Speech, Theme,
-    WindowSettings,
+    Assistant, AssistantKind, Describe, LETTERS, OnNext, PACES, Reading, Scene, Settings, Shortcuts, Speech,
+    Theme, WindowSettings,
 };
 pub use time::Moment;
 pub use utterance::{Happening, Kind, PassageId, Speaker, Utterance};
