@@ -28,18 +28,24 @@ pub(super) fn fit(known: &[Line], found: &[Found<'_>], em: f32) -> Option<Fit> {
     let mut lines = Vec::with_capacity(found.len());
     let (mut next, mut first, mut stands) = (0, None, 0);
     for line in found {
+        let shares = |known: &Line| {
+            let rows = known.bottom.min(line.bottom).saturating_sub(known.top.max(line.top));
+            rows * 2 > line.bottom - line.top
+        };
+        // After a page has scrolled, a line may look a little like the one that stood there before. But a
+        // few letters look like the beginning of any line.
+        let likeness = |&(at, standing): &(usize, u32)| {
+            standing * 100 / ink(&known[at]).max(1) + if shares(&known[at]) { 15 } else { 0 }
+        };
         let place = (next..known.len())
+            .filter(|&at| shares(&known[at]) || ink(&known[at]) as f32 > 2.0 * em)
             .map(|at| (at, standing(&known[at], line.stretches, em)))
             .filter(|&(at, standing)| standing * 2 >= ink(&known[at]).max(1))
-            // After a page has scrolled, a line may look a little like the one that stood there before.
             .rev()
-            .max_by_key(|&(at, standing)| standing * 100 / ink(&known[at]).max(1));
+            .max_by_key(likeness);
         // The first letters of a line may look quite different when the next ones have come.
         let place = place.or_else(|| {
-            let shares = |line: &Line, top: u32, bottom: u32| {
-                line.bottom.min(bottom).saturating_sub(line.top.max(top)) * 2 > bottom - top
-            };
-            let same_rows = (next..known.len()).find(|&at| shares(&known[at], line.top, line.bottom));
+            let same_rows = (next..known.len()).find(|&at| shares(&known[at]));
             same_rows.filter(|_| first.is_some()).map(|at| (at, 0))
         });
         if let Some((at, standing)) = place {

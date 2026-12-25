@@ -21,6 +21,8 @@ use self::pace::{Front, Pace};
 pub(crate) use self::turn::Found;
 use self::turn::{Fit, fit};
 pub(crate) use self::words::is_blankless;
+use tracing::debug;
+
 use crate::SightError;
 use crate::ink::Style;
 use crate::networks::Reading;
@@ -81,9 +83,11 @@ impl Page {
             if !self.lines.is_empty() && at.since(*self.doubted.get_or_insert(at)) < DOUBT {
                 return Change::Doubt;
             }
+            debug!(known = self.lines.len(), now = found.len(), "the text has gone");
             return self.turn(found, style, at);
         };
         if self.jumps(found, &fits, style) {
+            debug!("the text has become much longer all at once");
             return self.turn(found, style, at);
         }
         self.doubted = None;

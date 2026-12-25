@@ -103,14 +103,17 @@ struct Reader<N> {
     checked: bool,
     /// Whether the next look has to say that a new page has begun.
     turned: bool,
-    /// Whether the last look said that the text rests.
-    said_still: bool,
+    /// Since when the looks have been saying that the text rests.
+    still: Option<Moment>,
     /// Pages in a row that could hardly be read.
     illegible: u8,
     /// By which part of its size the box should grow at the left, the top, the right and the bottom.
     cramped: Option<[f32; 4]>,
 }
 
+/// So long after the text has come to rest the page is checked for text that was missed. By then the last
+/// letters have faded in, and many a pause is over.
+const SETTLED: Duration = Duration::from_millis(200);
 /// So long a name may stand in the box without any text before it counts as text itself.
 const ALONE: Duration = Duration::from_millis(600);
 
@@ -130,7 +133,7 @@ impl<N: Networks> Reader<N> {
             searching: None,
             checked: false,
             turned: false,
-            said_still: false,
+            still: None,
             illegible: 0,
             cramped: None,
         }
@@ -160,7 +163,7 @@ impl<N: Networks> Reader<N> {
             Change::None => false,
             Change::Grown => true,
             Change::Emptied | Change::Turned => {
-                (self.checked, self.said_still) = (false, false);
+                (self.checked, self.still) = (false, None);
                 self.turned = change == Change::Turned;
                 self.plate.begin_page();
                 true
@@ -168,18 +171,19 @@ impl<N: Networks> Reader<N> {
         };
         news |= self.read(text, at)?;
         // The page is complete and has been handed out. Now there is time to make sure of it.
-        if self.said_still && !self.checked && self.page.rests(at) {
+        if !self.checked && self.page.rests(at) && self.still.is_some_and(|since| at >= since + SETTLED) {
             self.checked = true;
             news |= self.check(text, at)?;
         }
         news |= self.see_name(text, name, at)?;
         let still = self.page.rests(at);
-        news |= still != self.said_still;
-        self.due = if still && !self.checked { Some(at) } else { self.due_after(at) };
+        news |= still != self.still.is_some();
+        self.still = still.then(|| self.still.unwrap_or(at));
+        let check = self.still.filter(|_| !self.checked).map(|since| since + SETTLED);
+        self.due = [check, self.due_after(at)].into_iter().flatten().min();
         if !news {
             return Ok(None);
         }
-        self.said_still = still;
         Ok(self.compose(at, still))
     }
 
