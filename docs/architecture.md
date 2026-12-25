@@ -1,0 +1,69 @@
+# Architecture
+
+Locutura looks at the text box of a game many times a second, understands which words have become
+certain since the last look, works out who says them, and speaks them, while the game goes on typing.
+
+## The three rules
+
+1. **The game comes first.** Nothing is computed when nothing has changed on the screen. The graphics
+   card is left alone. Our threads have less priority than the game's.
+2. **The text box comes first.** Whatever else there is to do, such as looking at the whole picture,
+   waits, and never happens in the same pass or on the same thread.
+3. **What is said cannot be taken back.** A word is spoken once it is certain, not once it is likely.
+
+## Crates
+
+```
+            window ──────┐            cli ───────┐
+              │          │             │         │
+              ▼          ▼             ▼         ▼
+           protocol ◄─────────────── reader ──► casting
+                                    │  │  │        │
+                       ┌────────────┘  │  └──────┐ │
+                       ▼               ▼         ▼ │
+                    platform  sight  speech   audio│
+                       │        │      │         │ │
+                       └────────┴──► core ◄──────┴─┘
+```
+
+| Crate | What it knows | What it must not know |
+|---|---|---|
+| `core` | text that grows, who speaks, when a clause is certain, how fast to speak; the profile of a game, the settings | the time, files, the screen, sound: it is told everything |
+| `sight` | pixels: what has changed, where the lines are, what they say, where the text box is | windows, the meaning of the text |
+| `speech` | how words are pronounced; engines that turn them into sound | who speaks, loudspeakers |
+| `audio` | loudspeakers, the pace that can be changed at once, fading out | text |
+| `platform` | Windows and Linux: pictures of windows, shortcuts, pressing "next", priorities | everything above |
+| `casting` | profiles on disk, research on the internet, which voice suits whom | the game that is running |
+| `protocol` | what reader, window and command line say to each other | how any of it is done |
+| `reader` | puts these together: threads, the service, downloads | drawing |
+| `cli` | the program `locutura` | anything but the protocol, and how to start the reader |
+| `window` | the program `locutura-window`: the panel over the game, the settings. Needs Qt | anything but the protocol |
+| `testkit` | a made-up game for tests and for trying things out | |
+
+Arrows are dependencies in `Cargo.toml`; Cargo sees to it that nobody takes a shortcut.
+
+## From a pixel to a sound
+
+```
+ camera thread        eyes thread             voice thread          sound card
+┌──────────────┐    ┌───────────────────┐    ┌──────────────┐     ┌──────────────┐
+│ a new frame? │───►│ ink that is new?  │───►│ pronounce    │────►│ pace, volume,│
+│ copy the box │    │ read those lines  │    │ synthesise   │     │ fade, play   │
+└──────────────┘    │ follow, attribute │    └──────────────┘     └──────────────┘
+                    └───────────────────┘
+ scene thread: whole picture, only while the threads above have nothing to do
+```
+
+Between threads there is always the *newest* picture, never a queue of old ones: a reader that has
+fallen behind has to skip looks, not to catch up with them. Texts to be spoken do queue, and
+`core` decides which of them are still worth saying.
+
+## Two programs
+
+The reader has no window and the window does no work. If the window is closed, or crashes together
+with the driver of the graphics card, the reading goes on. The command line is a client like the
+window, so one can do what the other can.
+
+## Decisions
+
+The reasons behind the larger choices are in [decisions](decisions/).

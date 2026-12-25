@@ -1,0 +1,70 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# The window needs Qt. Everything else is built and tested without it.
+default-members = [
+    "crates/core", "crates/sight", "crates/speech", "crates/audio", "crates/platform", "crates/casting",
+    "crates/protocol", "crates/reader", "crates/cli", "crates/testkit",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT"
+repository = "https://github.com/break-everything-dev/locutura"
+authors = ["The Locutura contributors"]
+
+[workspace.dependencies]
+locutura-core = { path = "crates/core" }
+locutura-sight = { path = "crates/sight" }
+locutura-speech = { path = "crates/speech" }
+locutura-audio = { path = "crates/audio" }
+locutura-platform = { path = "crates/platform" }
+locutura-casting = { path = "crates/casting" }
+locutura-protocol = { path = "crates/protocol" }
+locutura-reader = { path = "crates/reader" }
+locutura-testkit = { path = "crates/testkit" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+thiserror = "2"
+tracing = "0.1"
+crossbeam-channel = "0.5"
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "load-dynamic"] }
+ndarray = "0.17"
+
+[workspace.lints.rust]
+unsafe_code = "deny" # `platform` and `window` lift this where the system leaves no choice, and say why at each place.
+missing_docs = "warn"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Sums over pixels and samples are full of casts that cannot go wrong; each `as` with a doubt is explained in place.
+cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+unwrap_used = "warn"
+expect_used = "warn"
+print_stdout = "warn"
+struct_excessive_bools = "allow" # Settings are switches.
+return_self_not_must_use = "allow"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.dev]
+opt-level = 1 # Unoptimised pixel loops are too slow to test with.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false

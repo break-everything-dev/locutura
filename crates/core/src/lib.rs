@@ -1,0 +1,36 @@
+//! The rules of Locutura, without any input or output.
+//!
+//! Everything here is a plain function of what it is given. Nothing reads a clock, a file or the
+//! screen: time comes in as a [`Moment`], text as a [`Look`]. That is what makes the hard part, saying
+//! a line while a game is still typing it, testable down to the millisecond.
+//!
+//! The way through this crate:
+//!
+//! ```text
+//! Look ──► Follower ──► Happening ──► Attribution ──► Utterance ──► Pacing
+//! (what is   (which words are          (who says it)               (how fast, and what is
+//!  there)     certain, clause by                                    dropped when the player
+//!             clause)                                               moves on)
+//! ```
+
+mod area;
+mod character;
+mod look;
+mod picture;
+mod profile;
+mod settings;
+mod time;
+mod utterance;
+mod voice;
+
+pub use area::{Area, AreaError, PixelArea};
+pub use character::{AgeGroup, Basis, Character, CharacterId, Fact, Gender};
+pub use look::{Look, SeenLine, SeenWord};
+pub use picture::{PIXEL, Picture};
+pub use profile::{Areas, Profile, Pronunciation, Source, VoiceActing};
+pub use settings::{
+    Describe, Describer, OnNext, PACES, Reading, Scene, Settings, Shortcuts, Speech, Theme, WindowSettings,
+};
+pub use time::Moment;
+pub use utterance::{Happening, Kind, PassageId, Speaker, Utterance};
+pub use voice::{Accent, VoiceCard, VoiceChoice};

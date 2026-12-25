@@ -1,0 +1,18 @@
+[package]
+name = "locutura-protocol"
+description = "What the reader, the window and the command line say to each other."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+locutura-core.workspace = true
+locutura-platform.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

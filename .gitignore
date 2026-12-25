@@ -1,0 +1,6 @@
+/target
+/dist
+*.wav
+*.onnx
+.vscode/
+.idea/

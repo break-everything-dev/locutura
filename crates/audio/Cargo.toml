@@ -1,0 +1,12 @@
+[package]
+name = "locutura-audio"
+description = "Loudspeakers, a pace that can be changed at once, and fading out."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true

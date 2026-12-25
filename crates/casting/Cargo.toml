@@ -1,0 +1,12 @@
+[package]
+name = "locutura-casting"
+description = "Who is in a game, how they sound, and which voice suits whom."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true

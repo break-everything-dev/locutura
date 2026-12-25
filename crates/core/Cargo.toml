@@ -1,0 +1,16 @@
+[package]
+name = "locutura-core"
+description = "What Locutura knows about text that is being typed, who speaks it and how fast to say it. No input or output."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true
