@@ -109,6 +109,22 @@ impl From<Voices> for Vec<VoiceChoice> {
     }
 }
 
+/// What a voice should be instead of what it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Wanted {
+    /// Just another one that suits as well.
+    Another,
+    /// A woman's or a girl's.
+    Woman,
+    /// A man's or a boy's.
+    Man,
+    /// One age group younger.
+    Younger,
+    /// One age group older.
+    Older,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
