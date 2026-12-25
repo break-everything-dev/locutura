@@ -1,0 +1,44 @@
+[package]
+name = "locutura-window"
+description = "The panel over the game, and the window with the cast, the voices and the settings."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[features]
+# A pretend reader and Qt's own test programme, for the tests and for looking at the window without a game.
+testing = ["dep:locutura-platform"]
+
+[dependencies]
+locutura-core.workspace = true
+locutura-protocol.workspace = true
+cxx = "1"
+cxx-qt = "0.10"
+cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
+interprocess = "2.4"
+serde.workspace = true
+serde_json.workspace = true
+# Only for the pretend reader, which has to hang up like the real one.
+locutura-platform = { workspace = true, optional = true }
+
+[dev-dependencies]
+# Itself, with what the tests and the examples need.
+locutura-window = { path = ".", features = ["testing"] }
+
+[build-dependencies]
+cxx-qt-build = { version = "0.10", features = ["link_qt_object_files"] }
+winresource = "0.1"
+
+[[test]]
+name = "window"
+harness = false
+
+[[test]]
+name = "program"
+harness = false
+
+[lints]
+workspace = true

@@ -6,3 +6,5 @@
 !/crates/speech/data/chotu/chotu.onnx
 .vscode/
 .idea/
+# CXX-Qt writes it for the language server of QML, with paths of this computer.
+.qmlls.ini
