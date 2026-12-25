@@ -19,7 +19,7 @@ grows. The network reads **every word once, as soon as it is complete**.
 | Is it the same page? | `page/turn.rs` | compares ink with the ink that is known | nothing |
 | What is complete? | `page/line.rs` | a piece ends at a sure blank with more ink behind it, at the end of its line, or when the text rests | nothing |
 | What does it say? | `networks/recogniser.rs` | reads the piece | 8 to 25 ms |
-| Is anything missing? | `box_reader/lessons.rs` | the detector looks at a page that is complete, 0.2 s after it has come to rest | 40 to 100 ms |
+| Is anything missing? | `box_reader/lessons.rs` | the detector looks at a page that is complete, 0.3 s after it has come to rest | 40 to 100 ms |
 
 (Of one core, on a two-core test machine without a graphics card, for a box of 1180 x 190 pixels.)
 

@@ -380,3 +380,24 @@ fn a_name_that_could_be_two_people_is_nobodys() {
     let names: Vec<_> = profile.cast.iter().map(|somebody| somebody.name.as_str()).collect();
     assert_eq!(names, ["Vale", "Mira Vale", "Tomas Vale"]);
 }
+
+#[test]
+fn an_assistant_describes_a_picture() {
+    let said = r#"{"message": {"content": "\"A girl stands at a harbour in the evening.\"\n"}}"#;
+    let http = Recorded::new(vec![("/api/chat", answer(said))]);
+    let research = with_assistant(&http, AssistantKind::Ollama, "http://localhost:11434", None);
+    assert_eq!(research.describe(b"picture").unwrap(), "A girl stands at a harbour in the evening.");
+    let asked = http.asked.lock().unwrap()[0].body().unwrap().to_owned();
+    assert!(asked.contains(r#""images":["cGljdHVyZQ=="]"#), "{asked}");
+    assert!(!asked.contains("format"), "a sentence is no object");
+}
+
+#[test]
+fn a_picture_goes_to_a_compatible_server_as_an_address() {
+    let http =
+        Recorded::new(vec![("/chat/completions", answer(r#"{"choices": [{"message": {"content": ""}}]}"#))]);
+    let research = with_assistant(&http, AssistantKind::Compatible, "https://models.example/v1", None);
+    assert_eq!(research.describe(b"picture"), Err(ResearchError::NoDescription));
+    let asked = http.asked.lock().unwrap()[0].body().unwrap().to_owned();
+    assert!(asked.contains("data:image/png;base64,cGljdHVyZQ=="), "{asked}");
+}

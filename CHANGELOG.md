@@ -18,3 +18,11 @@ The first version.
   without a name plate.
 - When you go on, the line stops, finishes its sentence or is said to the end. In auto-play the voice speeds up
   gently when lines are waiting, and Locutura can press "next" for you.
+- 42 voices that sound like people, young and old, start to speak within a tenth of a second on an ordinary
+  processor, without a graphics card. Eight light ones are part of the program, so there is always a voice.
+- Stammering, words drawn out and noises are said and not spelt out: "W-w-what?!", "Nooooo!", "Hmph.", "*sigh*".
+- Everything can be done from a terminal: `locutura play` reads the game in front, and `locutura --help` tells the
+  rest. The reader itself runs in the background and has no window.
+- Files that are needed are fetched when you ask for it, from where and under which licence is said before, and a
+  connection that breaks costs nothing.
+- `locutura uninstall` leaves nothing behind.

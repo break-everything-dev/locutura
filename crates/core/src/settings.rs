@@ -144,11 +144,14 @@ pub struct Shortcuts {
 }
 
 /// How the window looks.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WindowSettings {
     /// Light or dark.
     pub theme: Theme,
+    /// How large the letters are, 1 being usual. It counts for the panel over the game as well, which is
+    /// often read from further away.
+    pub letters: f32,
     /// Keep the movements of the window to a minimum.
     pub less_motion: bool,
 }
@@ -199,6 +202,12 @@ impl Default for Assistant {
     }
 }
 
+impl Default for WindowSettings {
+    fn default() -> Self {
+        Self { theme: Theme::System, letters: 1.0, less_motion: false }
+    }
+}
+
 impl Default for Shortcuts {
     fn default() -> Self {
         Self {
@@ -215,3 +224,6 @@ impl Default for Shortcuts {
 
 /// The slowest and the fastest pace that can be set.
 pub const PACES: std::ops::RangeInclusive<f32> = 0.5..=3.0;
+
+/// The smallest and the largest letters of the window.
+pub const LETTERS: std::ops::RangeInclusive<f32> = 1.0..=2.0;
