@@ -90,6 +90,13 @@ fn phonon_keeps_the_contract() {
 }
 
 #[test]
+#[cfg(windows)]
+#[ignore = "needs the voices of Windows and ONNX Runtime"]
+fn windows_keeps_the_contract() {
+    keeps_the_contract("system");
+}
+
+#[test]
 #[ignore = "needs ONNX Runtime"]
 fn whatever_a_game_writes_can_be_said() {
     let mut engine = engine("chotu");
