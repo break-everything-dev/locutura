@@ -25,6 +25,18 @@ fn main() -> io::Result<()> {
         builder = builder.qt_module("QuickTest");
     }
 
+    if env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|kind| kind == "msvc") {
+        // Qt turns QML into C++ in UTF-8, which Microsoft's compiler would take for Windows-1252: every symbol
+        // and every curly quote in an expression would become two or three wrong letters.
+        // SAFETY: this only says how the source is written; it neither removes nor replaces anything.
+        #[allow(unsafe_code)]
+        unsafe {
+            builder = builder.cc_builder(|compiler| {
+                compiler.flag("/utf-8");
+            });
+        }
+    }
+
     let mut assets = Vec::new();
     collect(Path::new("assets"), "ttf", &mut assets)?;
     collect(Path::new("assets"), "png", &mut assets)?;
