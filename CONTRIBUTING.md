@@ -2,7 +2,7 @@
 
 ```bash
 scripts/check.sh            # everything that has to pass, except the window
-scripts/check.sh window     # the window as well; needs Qt 6.8 or newer and `qmake` in the PATH
+scripts/check.sh window     # the window; needs Qt 6.8 or newer and `qmake` in the PATH
 scripts/check-screen.sh     # opens windows, presses keys and measures; for changes in `platform`
 ```
 
