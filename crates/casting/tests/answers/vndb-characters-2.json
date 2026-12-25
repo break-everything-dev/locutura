@@ -1,0 +1,107 @@
+{
+ "more": false,
+ "results": [
+  {
+   "id": "c900005",
+   "name": "Harbour Master",
+   "original": null,
+   "aliases": [],
+   "age": null,
+   "sex": null,
+   "gender": null,
+   "vns": [
+    {
+     "id": "v900001",
+     "role": "appears",
+     "spoiler": 0
+    }
+   ],
+   "traits": [
+    {
+     "group_name": "Body",
+     "id": "i900",
+     "lie": false,
+     "name": "Old",
+     "sexual": false,
+     "spoiler": 0
+    },
+    {
+     "group_name": "Personality",
+     "id": "i900",
+     "lie": false,
+     "name": "Grumbler",
+     "sexual": false,
+     "spoiler": 0
+    }
+   ]
+  },
+  {
+   "id": "c900006",
+   "name": "Mori Sayo",
+   "original": "森 小夜",
+   "aliases": [],
+   "age": null,
+   "sex": [
+    "f",
+    "f"
+   ],
+   "gender": null,
+   "vns": [
+    {
+     "id": "v900001",
+     "role": "side",
+     "spoiler": 0
+    }
+   ],
+   "traits": [
+    {
+     "group_name": "Role",
+     "id": "i900",
+     "lie": false,
+     "name": "University Student",
+     "sexual": false,
+     "spoiler": 0
+    },
+    {
+     "group_name": "Personality",
+     "id": "i900",
+     "lie": false,
+     "name": "Energetic",
+     "sexual": false,
+     "spoiler": 0
+    },
+    {
+     "group_name": "Personality",
+     "id": "i900",
+     "lie": false,
+     "name": "Energetic",
+     "sexual": false,
+     "spoiler": 0
+    }
+   ]
+  },
+  {
+   "id": "c900007",
+   "name": "Shirabe",
+   "original": "調",
+   "aliases": [],
+   "age": null,
+   "sex": [
+    null,
+    "m"
+   ],
+   "gender": [
+    "o",
+    "m"
+   ],
+   "vns": [
+    {
+     "id": "v900001",
+     "role": "appears",
+     "spoiler": 0
+    }
+   ],
+   "traits": []
+  }
+ ]
+}
