@@ -20,7 +20,7 @@ Item {
             see("The Lantern House");
             see("Dr. Ottoline Quill");
             press("Mirelle Ashdown");
-            see("The game also writes ??? and Miss Ashdown.");
+            see("The game also writes Mira and Miss Ashdown.");
             find("Documented");
             see("the youngest lamplighter in forty years");
         }

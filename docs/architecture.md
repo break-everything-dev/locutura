@@ -39,7 +39,7 @@ certain since the last look, works out who says them, and speaks them, while the
 | `casting` | profiles on disk, research on the internet, which voice suits whom | the game that is running |
 | `protocol` | what reader, window and command line say to each other | how any of it is done |
 | `reader` | puts these together: threads, the service, downloads | drawing |
-| `cli` | the program `locutura` | anything but the protocol, and how to start the reader |
+| `cli` | the program `locutura` ([cli.md](cli.md)) | anything but the protocol, how to run the reader and what it leaves on the disk |
 | `window` | the program `locutura-window`: the panel over the game, the settings. Needs Qt | anything but the protocol |
 | `testkit` | a made-up game for tests and for trying things out | |
 
@@ -48,14 +48,17 @@ Arrows are dependencies in `Cargo.toml`; Cargo sees to it that nobody takes a sh
 ## From a pixel to a sound
 
 ```
- camera thread        eyes thread             voice thread          sound card
-┌──────────────┐    ┌───────────────────┐    ┌──────────────┐     ┌──────────────┐
-│ a new frame? │───►│ ink that is new?  │───►│ pronounce    │────►│ pace, volume,│
-│ copy the box │    │ read those lines  │    │ synthesise   │     │ fade, play   │
-└──────────────┘    │ follow, attribute │    └──────────────┘     └──────────────┘
-                    └───────────────────┘
- scene thread: whole picture, only while the threads above have nothing to do
+ eyes                  desk                    voice                sound card
+┌───────────────────┐ ┌─────────────────────┐ ┌──────────────┐     ┌──────────────┐
+│ a new frame?      │►│ which words are     │►│ pronounce    │────►│ pace, volume,│
+│ copy the box      │ │ certain, who says   │ │ synthesise   │     │ fade, play   │
+│ ink that is new?  │ │ them, are they      │ └──────────────┘     └──────────────┘
+│ read those lines  │ │ still worth saying? │
+└───────────────────┘ └─────────────────────┘
+ scene: the whole picture, only while the text box is at rest
 ```
+
+Each of these is a thread. [reader.md](reader.md) tells what wakes whom.
 
 Between threads there is always the *newest* picture, never a queue of old ones: a reader that has
 fallen behind has to skip looks, not to catch up with them. Texts to be spoken do queue, and

@@ -9,6 +9,7 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+base64 = "0.23"
 locutura-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true

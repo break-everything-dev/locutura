@@ -28,7 +28,7 @@ pub use credentials::{Key, KeyError, assistant_key, save_assistant_key};
 pub use hosts::{HOSTS, Host};
 pub use http::{Address, Http, Request, Response};
 pub use merge::merge;
-pub use web::Web;
+pub use web::{Web, connection};
 
 use vndb::age_group;
 
@@ -130,6 +130,9 @@ pub enum ResearchError {
     /// The language model has not done what it was asked for.
     #[error("There is no list of characters in this answer. {0}")]
     NoAnswer(String),
+    /// The language model has said nothing about a picture.
+    #[error("The assistant did not say anything about the picture. Its model may not be able to see.")]
+    NoDescription,
 }
 
 /// The word in front of a title that is a question for the assistant.
@@ -189,6 +192,15 @@ impl Research {
             }
         }
         Ok(found)
+    }
+
+    /// What can be seen on a picture, in one sentence. `png` should be small: it is sent to the assistant, and
+    /// more pixels take longer without telling more.
+    pub fn describe(&self, png: &[u8]) -> Result<String, ResearchError> {
+        if self.settings.offline {
+            return Err(ResearchError::Offline);
+        }
+        self.assistant().describe(png)
     }
 
     fn sources(&self) -> Result<Vec<Box<dyn Source + '_>>, ResearchError> {

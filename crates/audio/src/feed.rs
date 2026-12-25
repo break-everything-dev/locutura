@@ -1,6 +1,7 @@
 //! The end of the stream at which the voice puts its sound in.
 
-use std::ops::ControlFlow;
+use std::collections::VecDeque;
+use std::ops::{ControlFlow, Range};
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -15,6 +16,8 @@ use crate::shift::Shifter;
 const PATIENCE: Duration = Duration::from_millis(15);
 /// The silence after each piece, at least: the pace changer looks this far ahead.
 const REST: Duration = Duration::from_millis(80);
+/// So many pieces can be unwanted before they are begun. Nobody orders that many in advance.
+const REFUSED: usize = 64;
 
 /// Takes in the sound of one piece of text after the other. Cheap to clone: the thread that makes the
 /// sound has one, and whoever decides that nobody wants to hear it any more has another.
@@ -28,15 +31,25 @@ pub struct Feed {
 struct Inside {
     samples: Producer<f32>,
     marks: Producer<Mark>,
-    /// Goes up with each cut. Sound that was begun before the last one is refused.
-    cuts: u64,
+    skips: Producer<Range<u64>>,
+    /// The pieces in the stream that have not been heard to their end, in order.
+    places: VecDeque<Place>,
+    /// Pieces that were cut before they had begun.
+    refused: VecDeque<u64>,
+}
+
+/// Where in the stream a piece lies.
+struct Place {
+    tag: u64,
+    samples: Range<u64>,
+    /// Whether nothing will be added to it.
+    complete: bool,
 }
 
 /// The sound of one piece of text.
 pub struct Piece<'a> {
     feed: &'a Feed,
     tag: u64,
-    cuts: u64,
     shifter: Shifter,
     converted: Vec<f32>,
     begun: bool,
@@ -47,9 +60,11 @@ impl Feed {
         controls: Arc<Controls>,
         samples: Producer<f32>,
         marks: Producer<Mark>,
+        skips: Producer<Range<u64>>,
         rate: u32,
     ) -> Self {
-        Self { controls, inside: Arc::new(Mutex::new(Inside { samples, marks, cuts: 0 })), rate }
+        let inside = Inside { samples, marks, skips, places: VecDeque::new(), refused: VecDeque::new() };
+        Self { controls, inside: Arc::new(Mutex::new(inside)), rate }
     }
 
     /// The pace, the volume, and whether there is a pause.
@@ -57,20 +72,48 @@ impl Feed {
         &self.controls
     }
 
-    /// Begins a piece whose sound comes with `rate` samples a second. `tag` comes back when it is heard.
-    /// `shift` moves the voice up or down by that many semitones, and does not change how long it takes.
+    /// Begins a piece whose sound comes with `rate` samples a second. `tag` comes back when it is heard,
+    /// and no two pieces may have the same. `shift` moves the voice up or down by that many semitones,
+    /// and does not change how long it takes.
     pub fn begin(&self, tag: u64, rate: u32, shift: f32) -> Piece<'_> {
-        let cuts = self.inside().cuts;
+        let mut inside = self.inside();
+        let read = self.controls.read.load(Relaxed);
+        inside.places.retain(|place| !place.complete || place.samples.end > read);
+        if let Some(refused) = inside.refused.iter().position(|&refused| refused == tag) {
+            inside.refused.remove(refused);
+        } else {
+            let here = self.controls.written.load(Relaxed);
+            inside.places.push_back(Place { tag, samples: here..here, complete: false });
+        }
         let shifter = Shifter::new(rate, self.rate, shift);
-        Piece { feed: self, tag, cuts, shifter, converted: Vec::new(), begun: false }
+        Piece { feed: self, tag, shifter, converted: Vec::new(), begun: false }
     }
 
-    /// Fades out what is being heard and forgets everything that is waiting, including the pieces that
-    /// have been begun and are still being made.
-    pub fn cut(&self) {
+    /// Takes a piece out of the stream, whether it is being heard, waiting, being made or yet to begin.
+    /// What is being heard fades out. All others stay.
+    pub fn cut(&self, tag: u64) {
         let mut inside = self.inside();
-        inside.cuts += 1;
-        self.controls.cut.store(self.controls.written.load(Relaxed), Relaxed);
+        let Some(place) = inside.places.iter().position(|place| place.tag == tag) else {
+            if inside.refused.len() == REFUSED {
+                inside.refused.pop_front();
+            }
+            return inside.refused.push_back(tag);
+        };
+        if let Some(place) = inside.places.remove(place)
+            && !place.samples.is_empty()
+        {
+            // There is room: the mixer takes them out a hundred times a second.
+            let _ = inside.skips.push(place.samples);
+        }
+    }
+
+    /// The piece that is being heard, and how much of it has been, at the pace at which it was made.
+    pub fn heard(&self) -> Option<(u64, Duration)> {
+        let read = self.controls.read.load(Relaxed);
+        let inside = self.inside();
+        let place = inside.places.iter().find(|place| place.samples.contains(&read))?;
+        let samples = read - place.samples.start;
+        Some((place.tag, Duration::from_secs_f64(samples as f64 / f64::from(self.rate))))
     }
 
     fn inside(&self) -> MutexGuard<'_, Inside> {
@@ -78,34 +121,42 @@ impl Feed {
         self.inside.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Puts samples into the stream, and waits if it is full. Breaks if there was a cut.
-    fn put(&self, cuts: u64, mut samples: &[f32], mut before: Option<Sounding>) -> ControlFlow<()> {
+    /// Puts samples into the stream, and waits if it is full. Breaks if the piece was cut.
+    fn put(&self, tag: u64, mut samples: &[f32], mut before: Option<Sounding>) -> ControlFlow<()> {
         loop {
             {
                 let mut inside = self.inside();
-                if inside.cuts != cuts {
+                let Inside { places, samples: stream, marks, .. } = &mut *inside;
+                let Some(place) = places.iter_mut().find(|place| place.tag == tag) else {
                     return ControlFlow::Break(());
-                }
+                };
+                let here = self.controls.written.load(Relaxed);
                 if let Some(what) = before.take() {
-                    self.mark(&mut inside, what);
+                    // If there is no room, hundreds of pieces are waiting; one report less does no harm.
+                    let _ = marks.push(Mark { at: here, what });
                 }
-                let length = samples.len().min(inside.samples.slots());
+                if place.samples.is_empty() {
+                    place.samples.start = here;
+                }
+                let length = samples.len().min(stream.slots());
                 for sample in &samples[..length] {
-                    let _ = inside.samples.push(*sample);
+                    let _ = stream.push(*sample);
                 }
-                self.controls.written.fetch_add(length as u64, Relaxed);
+                place.samples.end = here + length as u64;
+                self.controls.written.store(place.samples.end, Relaxed);
                 samples = &samples[length..];
-            }
-            if samples.is_empty() {
-                return ControlFlow::Continue(());
+                if samples.is_empty() {
+                    return ControlFlow::Continue(());
+                }
             }
             thread::sleep(PATIENCE);
         }
     }
 
-    fn mark(&self, inside: &mut Inside, what: Sounding) {
-        // If there is no room, hundreds of pieces are waiting; one report less does no harm.
-        let _ = inside.marks.push(Mark { at: self.controls.written.load(Relaxed), what });
+    fn complete(&self, tag: u64) {
+        if let Some(place) = self.inside().places.iter_mut().find(|place| place.tag == tag) {
+            place.complete = true;
+        }
     }
 }
 
@@ -129,16 +180,22 @@ impl Piece<'_> {
     }
 
     fn pass_on(&mut self, ended: Option<Sounding>) -> ControlFlow<()> {
-        if self.converted.is_empty() {
-            return ControlFlow::Continue(());
-        }
-        let started = (!std::mem::replace(&mut self.begun, true)).then_some(Sounding::Started(self.tag));
+        // Even without sound: that is how an engine learns early that nobody listens.
+        let started = (!self.converted.is_empty() && !std::mem::replace(&mut self.begun, true))
+            .then_some(Sounding::Started(self.tag));
         if started.is_some() && ended.is_some() {
             // Nothing was ever said. Both are reported all the same, so that nobody waits for ever.
-            self.feed.put(self.cuts, &[], started)?;
-            return self.feed.put(self.cuts, &self.converted, ended);
+            self.feed.put(self.tag, &[], started)?;
+            return self.feed.put(self.tag, &self.converted, ended);
         }
-        self.feed.put(self.cuts, &self.converted, started.or(ended))
+        self.feed.put(self.tag, &self.converted, started.or(ended))
+    }
+}
+
+/// An engine that gave up in the middle leaves a piece that nobody would ever hear the end of.
+impl Drop for Piece<'_> {
+    fn drop(&mut self) {
+        self.feed.complete(self.tag);
     }
 }
 
@@ -174,6 +231,11 @@ mod tests {
         assert!(piece.finish(Duration::from_millis(100)).is_continue());
     }
 
+    /// Seconds in which there is something to be heard.
+    fn sounding(sound: &[f32]) -> f32 {
+        sound.chunks(480).filter(|part| loudest(part) > 0.05).count() as f32 / 100.0
+    }
+
     fn loudest(sound: &[f32]) -> f32 {
         sound.iter().fold(0.0, |loudest, sample| sample.abs().max(loudest))
     }
@@ -197,7 +259,8 @@ mod tests {
         say(&feed, 1, 2.0);
         say(&feed, 2, 2.0);
         let before = hear(&mut mixer, 0.3);
-        feed.cut();
+        feed.cut(1);
+        feed.cut(2);
         let after = hear(&mut mixer, 0.5);
         assert!(loudest(&before) > 0.4);
         assert_eq!(loudest(&after[2_400..]), 0.0);
@@ -211,7 +274,7 @@ mod tests {
         let (feed, mut mixer, news) = stream();
         say(&feed, 1, 2.0);
         hear(&mut mixer, 0.2);
-        feed.cut();
+        feed.cut(1);
         say(&feed, 2, 0.5);
         let heard = hear(&mut mixer, 0.8);
         assert!(loudest(&heard[4_800..]) > 0.4);
@@ -226,8 +289,68 @@ mod tests {
         let (feed, _mixer, _news) = stream();
         let mut piece = feed.begin(1, RATE, 0.0);
         assert!(piece.push(&hum(0.1)).is_continue());
-        feed.cut();
+        feed.cut(1);
         assert!(piece.push(&hum(0.1)).is_break());
+    }
+
+    #[test]
+    fn a_piece_can_be_unwanted_before_it_has_begun() {
+        let (feed, _mixer, _news) = stream();
+        feed.cut(7);
+        assert!(feed.begin(7, RATE, 0.0).push(&hum(0.1)).is_break());
+        assert!(feed.begin(8, RATE, 0.0).push(&hum(0.1)).is_continue());
+    }
+
+    #[test]
+    fn whoever_is_heard_goes_on_when_a_later_piece_is_cut() {
+        for pace in [1.0, 1.4] {
+            let (feed, mut mixer, news) = stream();
+            feed.controls().set_pace(pace);
+            for tag in 1..=4 {
+                say(&feed, tag, 0.5);
+            }
+            // So late that the beginning of the second piece has been looked at already.
+            hear(&mut mixer, 0.55 / pace);
+            feed.cut(2);
+            feed.cut(3);
+            let heard = hear(&mut mixer, 1.0);
+            assert!((0.45..0.55).contains(&(pace * sounding(&heard))), "{} s", sounding(&heard));
+            assert_eq!(
+                news.try_iter().collect::<Vec<_>>(),
+                [Sounding::Started(1), Sounding::Ended(1), Sounding::Started(4), Sounding::Ended(4)]
+            );
+        }
+    }
+
+    #[test]
+    fn what_waits_behind_a_piece_that_is_cut_comes_at_once() {
+        let (feed, mut mixer, news) = stream();
+        say(&feed, 1, 2.0);
+        say(&feed, 2, 0.5);
+        hear(&mut mixer, 0.3);
+        feed.cut(1);
+        let heard = hear(&mut mixer, 0.7);
+        assert!(loudest(&heard[4_800..5_280]) > 0.4, "it has begun after a tenth of a second");
+        assert_eq!(
+            news.try_iter().collect::<Vec<_>>(),
+            [Sounding::Started(1), Sounding::Started(2), Sounding::Ended(2)]
+        );
+    }
+
+    #[test]
+    fn how_far_a_piece_is_can_be_asked() {
+        let (feed, mut mixer, _news) = stream();
+        say(&feed, 1, 0.5);
+        say(&feed, 2, 0.5);
+        hear(&mut mixer, 0.3);
+        let (tag, so_far) = feed.heard().unwrap();
+        assert_eq!(tag, 1);
+        assert!((0.28..0.32).contains(&so_far.as_secs_f32()), "{so_far:?}");
+        hear(&mut mixer, 0.4);
+        assert_eq!(feed.heard().map(|(tag, _)| tag), Some(2));
+        feed.cut(2);
+        hear(&mut mixer, 0.1);
+        assert_eq!(feed.heard(), None);
     }
 
     #[test]

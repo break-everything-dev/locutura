@@ -456,7 +456,7 @@ mod tests {
                 "narrator": [{"engine": "e", "voice": "george"}],
                 "cast": [
                     {"id": "tobias", "name": "Tobias", "weight": 1},
-                    {"id": "mirelle", "name": "Mirelle", "weight": 9, "aliases": ["???", "Mum"],
+                    {"id": "mirelle", "name": "Mirelle", "weight": 9, "aliases": ["Mira", "Mum"],
                      "gender": {"value": "female", "basis": "documented", "why": "vndb.org"},
                      "voices": [{"engine": "e", "voice": "emma"}, {"engine": "other", "voice": "bella"}]}
                 ]
@@ -485,7 +485,7 @@ mod tests {
         assert_eq!((person.gender.key, person.gender.origin), ("female", "Documented"));
         assert_eq!(person.gender.why, "vndb.org");
         assert_eq!(person.age.origin, "Not known");
-        assert_eq!(person.also, "The game also writes ??? and Mum.");
+        assert_eq!(person.also, "The game also writes Mira and Mum.");
     }
 
     #[test]

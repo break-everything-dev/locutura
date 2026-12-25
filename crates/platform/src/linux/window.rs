@@ -7,7 +7,7 @@ use x11rb::{
 };
 
 use super::Desk;
-use crate::{PlatformError, Target, ranking::Candidate};
+use crate::{OnScreen, PlatformError, Target, ranking::Candidate};
 
 /// Nobody plays a game in a window that is smaller than this.
 const SMALLEST: (u16, u16) = (200, 150);
@@ -93,6 +93,20 @@ impl Desktop {
             }
             window = parent;
         }
+    }
+
+    /// Where on the screen a window is, or nothing if it cannot be seen.
+    pub fn place(&self, window: Window) -> Result<Option<OnScreen>, ReplyError> {
+        let about = self.link().get_window_attributes(window)?;
+        let shape = self.link().get_geometry(window)?;
+        let corner = self.link().translate_coordinates(window, self.desk.root, 0, 0)?;
+        let (about, shape, corner) = (about.reply()?, shape.reply()?, corner.reply()?);
+        Ok((about.map_state == MapState::VIEWABLE).then(|| OnScreen {
+            left: corner.dst_x.into(),
+            top: corner.dst_y.into(),
+            width: shape.width.into(),
+            height: shape.height.into(),
+        }))
     }
 
     fn link(&self) -> &RustConnection {

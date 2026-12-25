@@ -148,7 +148,7 @@ fn cast() -> Vec<Character> {
         fact("soft-spoken".to_owned(), Documented, database),
         fact("a little tired".to_owned(), Player, "You have said so."),
     ];
-    mirelle.aliases = vec!["???".into(), "Miss Ashdown".into()];
+    mirelle.aliases = vec!["Mira".into(), "Miss Ashdown".into()];
     mirelle.voices.give(voice("isla", true));
 
     let mut tobias = character("tobias", "Tobias Renn", 70, (Gender::Male, Documented, database));

@@ -54,7 +54,7 @@ pub trait Engine: Send {
 pub enum SpeechError {
     /// Its files have not been fetched.
     #[error(
-        "The voices of {0} are not on this computer yet. Fetch them in the settings or with `locutura download`."
+        "The voices of {0} are not on this computer yet. Fetch them in the settings or with `locutura fetch {0}`."
     )]
     NotFetched(String),
     /// A voice of another version or of somebody else's profile.
