@@ -273,3 +273,41 @@ fn next_is_pressed_only_if_the_game_has_the_keyboard() {
     bring_to_front(&mut other);
     assert!(!press_next(&target).unwrap());
 }
+
+#[test]
+#[ignore = "needs a screen"]
+fn lab_delay() {
+    let mut game = Puppet::open(1280, 720);
+    let mut camera = open(&game.target()).unwrap();
+    let mut picture = Picture::default();
+    for pause in [0_u64, 5, 40] {
+        let mut took = Vec::new();
+        for n in 1..=60 {
+            let (wanted, _) = game.show(3, n * 25 + pause);
+            let part = wanted.part(text_box().in_pixels(1280, 720));
+            let begun = std::time::Instant::now();
+            loop {
+                camera.shoot(text_box(), &mut picture).unwrap();
+                if same_colours(&picture, &part) { break; }
+                sleep(Duration::from_millis(1));
+            }
+            took.push(begun.elapsed().as_micros());
+            sleep(Duration::from_millis(pause));
+        }
+        took.sort_unstable();
+        println!("LAB delay after pause {pause}: median {} p90 {} max {}", took[30], took[54], took[59]);
+    }
+}
+
+#[test]
+#[ignore = "needs a screen"]
+fn lab_hold() {
+    let mut game = Puppet::open(1280, 720);
+    let mut camera = open(&game.target()).unwrap();
+    bring_to_front(&mut game);
+    let mut picture = Picture::default();
+    for _ in 0..200 {
+        camera.shoot(text_box(), &mut picture).unwrap();
+        sleep(Duration::from_millis(50));
+    }
+}

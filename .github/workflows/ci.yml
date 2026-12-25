@@ -1,60 +1,52 @@
-name: CI
+name: Lab
 on:
   push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+    branches: [platform-lab]
 permissions:
   contents: read
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
-  check:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+  lab:
+    runs-on: windows-latest
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev
-      - run: scripts/check.sh
-
-  # Opens real windows. Windows runners have a desktop and a graphics card made of software.
-  screen:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb openbox libxkbcommon-x11-0 libxcursor1 libxi6
-      - if: runner.os == 'Windows'
-        name: Make the screen as large as people have it
-        shell: pwsh
-        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
-      - run: scripts/check-screen.sh
-
-  licences:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa  # v2.1.5
+        with:
+          shared-key: lab
+      - shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Get-CimInstance Win32_VideoController | Format-List Name, CurrentHorizontalResolution, CurrentVerticalResolution, DriverVersion
+          [System.Environment]::OSVersion.Version
+      - run: cargo test -p locutura-testkit --test on_screen --no-run
+      - shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory -Force lab | Out-Null
+          function Look($name) {
+            $test = Start-Process cargo -ArgumentList "test","-q","-p","locutura-testkit","--test","on_screen","--","--ignored","--nocapture","lab_hold" -PassThru -NoNewWindow
+            Start-Sleep 6
+            $picture = New-Object System.Drawing.Bitmap 1920, 1080
+            [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+            $picture.Save("$PWD/lab/$name.png")
+            $test.WaitForExit()
+          }
+          $key = "Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\graphicsCaptureWithoutBorder"
+          foreach ($hive in "HKCU:", "HKLM:") { Get-ChildItem "$hive\$key" -Recurse -ErrorAction SilentlyContinue | Format-List | Out-String | Write-Host; Get-ItemProperty "$hive\$key" -ErrorAction SilentlyContinue | Format-List | Out-String | Write-Host }
+          Write-Host "== nothing asked"; Look "1-not-asked"
+          Write-Host "== asked"; $env:LAB_ASK = 1; Look "2-asked"
+          Write-Host "== asked and after"; $env:LAB_AFTER = 1; Look "3-after"
+          foreach ($hive in "HKCU:", "HKLM:") { Get-ChildItem "$hive\$key" -Recurse -ErrorAction SilentlyContinue | Format-List | Out-String | Write-Host }
+          foreach ($hive in "HKCU:", "HKLM:") { New-Item "$hive\$key\NonPackaged" -Force | Out-Null; Set-ItemProperty "$hive\$key" Value Allow; Set-ItemProperty "$hive\$key\NonPackaged" Value Allow }
+          $env:LAB_AFTER = $null
+          Write-Host "== allowed"; Look "4-allowed"
+      - run: ls lab crates/testkit/lab || true
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: lab
+          path: |
+            lab
+            crates/testkit/lab

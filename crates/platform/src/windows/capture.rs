@@ -118,6 +118,10 @@ impl Stream {
             Ok(())
         }))?;
         session.StartCapture()?;
+        if std::env::var_os("LAB_AFTER").is_some() {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            eprintln!("LAB after start {:?} {:?} {:?}", session.IsBorderRequired(), session.SetIsBorderRequired(true), session.SetIsBorderRequired(false));
+        }
         Ok(Self { pool, session, _item: item, size, newest })
     }
 }
@@ -223,6 +227,11 @@ fn be_discreet(session: &GraphicsCaptureSession) {
 
 fn without_border(session: &GraphicsCaptureSession) -> Result<()> {
     // Programs that are not from the store are always allowed to, but they have to ask.
-    GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless)?.join()?;
-    session.SetIsBorderRequired(false)
+    if std::env::var_os("LAB_ASK").is_some() {
+        let status = GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless)?.join()?;
+        eprintln!("LAB access {status:?}");
+    }
+    let result = session.SetIsBorderRequired(false);
+    eprintln!("LAB set {result:?} now {:?}", session.IsBorderRequired());
+    result
 }
