@@ -1,0 +1,41 @@
+//! Windows 10, version 1903 and newer.
+
+mod camera;
+mod capture;
+mod graphics;
+mod keys;
+mod shortcuts;
+mod threads;
+mod window;
+
+use window::Window;
+
+use crate::{Camera, PlatformError, Target, ranking::Candidate};
+
+pub use keys::press_next;
+#[cfg(test)]
+pub use shortcuts::press;
+pub use shortcuts::{Listening, listen};
+pub use threads::{processor_time, set_up_process, step_back};
+
+/// Turns what Windows says into one of our errors.
+fn failed(what: &'static str) -> impl Fn(windows::core::Error) -> PlatformError {
+    move |error| PlatformError::System { what, why: error.message() }
+}
+
+/// All windows that could be read, the one in front first.
+pub fn candidates() -> Result<Vec<Candidate>, PlatformError> {
+    let windows = window::all().map_err(failed("Looking for windows"))?;
+    Ok(windows.into_iter().filter_map(Window::as_candidate).collect())
+}
+
+/// The window that has the keyboard.
+#[expect(clippy::unnecessary_wraps, reason = "every system has the same functions, and others can fail")]
+pub fn foreground() -> Result<Option<Candidate>, PlatformError> {
+    Ok(Window::in_front().and_then(Window::as_candidate))
+}
+
+/// Opens a camera on a window.
+pub fn open(target: &Target) -> Result<Box<dyn Camera>, PlatformError> {
+    Ok(Box::new(camera::WindowCamera::open(target)?))
+}
