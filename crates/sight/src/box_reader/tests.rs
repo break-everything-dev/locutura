@@ -135,6 +135,18 @@ fn words_come_while_the_game_types_and_never_by_halves() {
 }
 
 #[test]
+fn a_word_knows_when_its_last_letter_came() {
+    let mut play = Play::known();
+    let begin = play.now;
+    play.type_text("Two of us");
+    play.show("Two of us", 1000);
+    let words = play.looks.last().unwrap().words();
+    let since: Vec<_> =
+        words.map(|word| (word.since.unwrap().0.as_millis() as u64 - begin) / FRAME).collect();
+    assert_eq!(since, [2, 5, 8], "in pictures of one letter each");
+}
+
+#[test]
 fn every_letter_is_read_about_once() {
     let mut play = Play::known();
     let text = "Nobody had been up there for forty years";

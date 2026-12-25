@@ -9,6 +9,8 @@ pub(super) struct Word {
     pub(super) confidence: f32,
     /// Whether nothing can be added to it. In a script without blanks that is so behind a full stop.
     pub(super) ends: bool,
+    /// Where its last letter ends on the picture.
+    pub(super) right: u32,
 }
 
 /// Puts letters together to words. Where a blank is, the ink says better than the recogniser, which
@@ -121,7 +123,12 @@ fn finished(word: &[Part]) -> Option<Word> {
     let text: String = word.iter().map(|part| part.text.as_str()).collect();
     let sure: f32 = word.iter().map(|part| part.confidence).sum();
     let confidence = sure / text.chars().count().max(1) as f32;
-    (!text.is_empty()).then(|| Word { text: tidy(text), confidence, ends: true })
+    (!text.is_empty()).then(|| Word {
+        text: tidy(text),
+        confidence,
+        ends: true,
+        right: word.last().map_or(0, |part| part.stretch.right),
+    })
 }
 
 /// Words of a script without blanks: everything up to the next mark.
@@ -134,9 +141,14 @@ fn sentences(parts: Vec<Part>) -> Vec<Word> {
                 Some(word) if !word.ends || is_mark(letter) => {
                     word.text.push(letter);
                     word.confidence = word.confidence.min(each);
-                    word.ends = is_mark(letter);
+                    (word.ends, word.right) = (is_mark(letter), part.stretch.right);
                 }
-                _ => words.push(Word { text: letter.into(), confidence: each, ends: is_mark(letter) }),
+                _ => words.push(Word {
+                    text: letter.into(),
+                    confidence: each,
+                    ends: is_mark(letter),
+                    right: part.stretch.right,
+                }),
             }
         }
     }

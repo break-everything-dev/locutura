@@ -35,6 +35,7 @@ tracing = "0.1"
 crossbeam-channel = "0.5"
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "ndarray", "load-dynamic"] }
 ndarray = "0.17"
+proptest = { version = "1", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny" # `platform` and `window` lift this where the system leaves no choice, and say why at each place.
