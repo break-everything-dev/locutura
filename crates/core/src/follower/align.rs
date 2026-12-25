@@ -92,10 +92,12 @@ fn words_meet_again(known: &[Word], seen: &[Token<'_>], from: Pair) -> Option<Pa
 
 fn meet_at(known: &[Word], seen: &[Token<'_>], at: Pair, distance: usize) -> bool {
     // Farther away, only equal words count: comparing letters there would cost more than it is worth. The
-    // word that is being typed is never equal, but there is only one of them.
+    // word that is being typed is never equal, and may have been read as anything at all.
     let same = |ahead: usize| match (known.get(at.known + ahead), seen.get(at.seen + ahead)) {
         (Some(word), Some(token)) => {
-            word.text == token.text || ((distance <= 2 || !word.is_whole()) && word.may_be(token))
+            word.text == token.text
+                || ((distance <= 2 || !word.is_whole()) && word.may_be(token))
+                || (ahead == 1 && !word.is_whole() && !word.is_sure())
         }
         _ => false,
     };

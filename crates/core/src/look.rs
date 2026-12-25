@@ -12,9 +12,9 @@ pub struct Look {
     pub lines: Vec<SeenLine>,
     /// What the name plate says, if the game has one and it could be read.
     pub name: Option<String>,
-    /// Whether the text has stopped growing: no letter has come for longer than letters take. If it has
-    /// not, more is on its way even if the words are those of the look before, because the letters of a
-    /// word are not read before all of them are there.
+    /// Whether the text has stopped growing: no letter has come for longer than letters take, and for
+    /// 120 ms at least. If it has not, more is on its way even if the words are those of the look before,
+    /// because the letters of a word are not read before all of them are there.
     pub still: bool,
     /// Whether a new page begins here: the text of the look before has been taken away. The ink shows
     /// that more surely than the words do, which may be the same again. `false` promises nothing.

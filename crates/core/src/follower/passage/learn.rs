@@ -1,7 +1,9 @@
 //! What a look adds to what is known about a passage.
 
+use std::time::Duration;
+
 use super::Passage;
-use crate::Moment;
+use crate::Look;
 use crate::follower::align::Pair;
 use crate::follower::tokens::Token;
 use crate::follower::word::Word;
@@ -14,16 +16,16 @@ const REMEMBERED: usize = 600;
 
 impl Passage {
     /// Learns from a look that shows this passage. `pairs` are those of [`Self::is_shown_by`].
-    /// Returns how many letters are new.
+    /// Returns how long the game has taken for each new letter, if there are any.
     pub(in crate::follower) fn learn(
         &mut self,
-        at: Moment,
-        name: Option<&str>,
+        look: &Look,
         seen: &[Token<'_>],
         pairs: &[Pair],
-    ) -> usize {
+    ) -> Option<Duration> {
         self.looks += 1;
-        self.plate.read(name);
+        self.top = pairs.first().map_or(0, |first| first.known);
+        self.plate.read(look.name.as_deref());
         self.learn_end(seen, pairs);
         for index in (0..pairs.len()).rev() {
             let pair = pairs[index];
@@ -37,13 +39,18 @@ impl Passage {
                 self.learn_between(seen, from, pair);
             }
         }
-        let letters = letters(&self.words);
+        let (letters, read_before) = (letters(&self.words), self.read_at);
         let new = letters.saturating_sub(self.letters);
         if new > 0 {
-            (self.letters, self.grown_at, self.grew, self.finished) = (letters, at, true, false);
+            (self.letters, self.grew, self.finished) = (letters, true, false);
+            self.grow(look);
+        } else if look.still {
+            self.comes_to_rest(look.at);
+        } else {
+            self.gets_ink(look.at);
         }
         self.forget();
-        new
+        (new > 0).then(|| self.grown_at.since(read_before) / new as u32)
     }
 
     /// What has been said cannot be changed. Only the last word may still grow.
@@ -128,15 +135,8 @@ impl Passage {
             let gone = (self.words.len() - REMEMBERED / 2).min(self.said);
             self.words.drain(..gone);
             self.said -= gone;
+            self.top = self.top.saturating_sub(gone);
             self.letters = letters(&self.words);
-        }
-    }
-
-    /// The picture is the same as at the last look.
-    pub(in crate::follower) fn stands(&mut self) {
-        self.looks += 1;
-        for word in &mut self.words[self.said..] {
-            word.stands();
         }
     }
 }

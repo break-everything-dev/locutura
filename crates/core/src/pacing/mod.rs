@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use self::catching_up::CatchingUp;
 use self::passage::Passage;
+use crate::text::space_between;
 use crate::{Happening, Kind, Moment, OnNext, PACES, PassageId, Reading, Utterance};
 
 /// The next line is ordered when what has been ordered lasts for no longer than this. It has to be
@@ -292,9 +293,13 @@ impl Pacing {
             let lines = passage.next..passage.next + count;
             passage.next = lines.end;
             let pieces = &passage.lines[lines.clone()];
-            let texts: Vec<_> = pieces.iter().map(|line| line.utterance.text.as_str()).collect();
-            let last = &pieces[count - 1].utterance;
-            let utterance = Utterance { text: texts.join(" "), ..last.clone() };
+            let text = pieces.iter().fold(String::new(), |mut text, line| {
+                if !text.is_empty() && space_between(&text, &line.utterance.text) {
+                    text.push(' ');
+                }
+                text + &line.utterance.text
+            });
+            let utterance = Utterance { text, ..pieces[count - 1].utterance.clone() };
             let length = pieces.iter().map(|line| line.length).sum();
             self.tickets += 1;
             let ticket = Ticket(self.tickets);
