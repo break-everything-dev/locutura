@@ -112,6 +112,7 @@ struct Shown {
     name: Option<String>,
     /// With those of the pages before, if this one was added to them.
     lines: Vec<Vec<Letter>>,
+    added: bool,
     begins: f64,
     /// When the last letter has come.
     complete: f64,
@@ -171,7 +172,15 @@ impl Game {
             }
             let complete = now + self.fade;
             let ends = complete + hold(page.text.chars().count());
-            shown.push(Shown { page: number, name: page.name.clone(), lines, begins, complete, ends });
+            shown.push(Shown {
+                page: number,
+                added: page.added,
+                name: page.name.clone(),
+                lines,
+                begins,
+                complete,
+                ends,
+            });
             now = ends + if pages.get(number + 1).is_some_and(|next| next.added) { 0.0 } else { self.gap };
         }
         Performance { shown, game: self, words, ends: now + 2000.0 }
@@ -282,6 +291,58 @@ impl Performance {
         (!words.is_empty() && !chance.happens(eyes.lost)).then_some(SeenLine { words })
     }
 
+    /// The page that is shown at that moment, if the box is not empty.
+    fn shown(&self, now: f64) -> Option<&Shown> {
+        let shown = self.shown.iter().rfind(|shown| shown.begins <= now)?;
+        (now < shown.ends || self.game.gap <= 0.0).then_some(shown)
+    }
+
+    /// What [`Look::still`] promises: no letter for as long as three of them take, and for 120 ms.
+    fn is_still(&self, now: f64) -> bool {
+        let Some(shown) = self.shown(now) else { return true };
+        let letters = shown.lines.iter().flatten().filter(|letter| letter.at <= now && letter.letter != ' ');
+        let last = letters.map(|letter| letter.at).fold(0.0, f64::max) + self.game.fade;
+        let three = self.game.letters_a_second.map_or(0.0, |speed| 3000.0 / speed);
+        now - last >= f64::max(120.0, three)
+    }
+
+    /// Looks like those of a reader that knows the ink. It reads a word when more ink follows it, or when
+    /// the typing rests; it never reads the same word again; and it says when a page begins. Where it has
+    /// nothing to add, there is no look.
+    pub fn ink_looks(&self, looks_a_second: f64, seed: u64) -> Vec<(f64, Option<Look>)> {
+        let mut chance = Chance(seed);
+        let mut looks: Vec<(f64, Option<Look>)> = Vec::new();
+        let (mut told, mut page, mut now) = (Look::default(), None, 0.0);
+        while now < self.ends {
+            let mut look =
+                Look { at: Moment::from_millis(now as u64), still: self.is_still(now), ..Look::default() };
+            if let Some(shown) = self.shown(now) {
+                look.name.clone_from(&shown.name);
+                look.fresh_page = page.is_some_and(|page| page != shown.page) && !shown.added;
+                page = Some(shown.page);
+                let lines =
+                    shown.lines.iter().filter_map(|line| self.line(line, now, Eyes::PERFECT, &mut chance));
+                look.lines = lines.collect();
+                let last = look.lines.last().map_or(0, |line| line.words.len());
+                if let Some(line) = look.lines.last_mut().filter(|_| !look.still) {
+                    line.words.truncate(last - 1);
+                }
+                let count = look.words().count();
+                for (index, word) in look.lines.iter_mut().flat_map(|line| &mut line.words).enumerate() {
+                    word.whole = index + 1 < count || !look.still;
+                }
+                look.lines.retain(|line| !line.words.is_empty());
+            }
+            let texts =
+                |look: &Look| look.words().map(|word| (word.text.clone(), word.whole)).collect::<Vec<_>>();
+            let news = look.fresh_page || look.still != told.still || texts(&look) != texts(&told);
+            looks.push((now, news.then(|| look.clone())));
+            told = look;
+            now += 1000.0 / looks_a_second * (1.0 + 0.4 * (chance.number() * 2.0 - 1.0));
+        }
+        looks
+    }
+
     /// Every look at the performance, from the beginning to the end.
     pub fn looks(&self, eyes: Eyes, seed: u64) -> Vec<Look> {
         let mut chance = Chance(seed);
@@ -289,9 +350,7 @@ impl Performance {
         let mut now = 0.0;
         while now < self.ends {
             let mut look = self.look(now, eyes, &mut chance);
-            look.still = looks.last().is_some_and(|before| {
-                before.words().map(|word| &word.text).eq(look.words().map(|word| &word.text))
-            });
+            look.still = self.is_still(now);
             looks.push(look);
             let stray = 1.0 + eyes.irregular * (chance.number() * 2.0 - 1.0);
             now += 1000.0 / eyes.looks_a_second * stray;
@@ -340,7 +399,7 @@ pub struct Said {
     pub happening: Happening,
 }
 
-/// Lets a follower see all looks. `asks` also calls it when it wants to be called.
+/// Lets a follower see all looks.
 pub fn follow(looks: &[Look]) -> Vec<Said> {
     let mut follower = Follower::default();
     let mut said = Vec::new();
@@ -348,6 +407,23 @@ pub fn follow(looks: &[Look]) -> Vec<Said> {
         let news = follower.look(look);
         let at = look.at.0.as_secs_f64() * 1000.0;
         said.extend(news.into_iter().map(|happening| Said { at, look: number, happening }));
+    }
+    said
+}
+
+/// The same for looks that come only when there is something new. In between, the follower is asked when
+/// it wants to be.
+pub fn follow_ink(looks: &[(f64, Option<Look>)]) -> Vec<Said> {
+    let mut follower = Follower::default();
+    let mut said = Vec::new();
+    for (number, (at, look)) in looks.iter().enumerate() {
+        let now = Moment::from_millis(*at as u64);
+        let news = match look {
+            Some(look) => follower.look(look),
+            None if follower.due().is_some_and(|due| due <= now) => follower.unchanged(now),
+            None => Vec::new(),
+        };
+        said.extend(news.into_iter().map(|happening| Said { at: *at, look: number, happening }));
     }
     said
 }
@@ -433,7 +509,8 @@ pub fn compare(script: &str, said: &str) -> Verdict {
     verdict
 }
 
-fn distance(one: &str, other: &str) -> usize {
+/// How many letters have to be changed to get from one word to the other.
+pub fn distance(one: &str, other: &str) -> usize {
     let other: Vec<char> = other.chars().collect();
     let mut row: Vec<usize> = (0..=other.len()).collect();
     for (above, a) in one.chars().enumerate() {
@@ -462,9 +539,14 @@ pub fn written(pages: &[Page]) -> String {
     pages.iter().map(|page| page.text.replace('\n', " ")).collect::<Vec<_>>().join(" ")
 }
 
+/// The times of looks.
+pub fn times(looks: &[Look]) -> Vec<f64> {
+    looks.iter().map(|look| look.at.0.as_secs_f64() * 1000.0).collect()
+}
+
 /// For each clause how long it has been complete on the screen when it is handed out: in looks that
 /// show it, that one included, and in milliseconds.
-pub fn delays(performance: &Performance, looks: &[Look], said: &[Said]) -> Vec<(usize, f64)> {
+pub fn delays(performance: &Performance, looks: &[f64], said: &[Said]) -> Vec<(usize, f64)> {
     let times =
         performance.words.iter().flat_map(|(word, _, at)| bare_words(word).into_iter().map(move |_| *at));
     let times: Vec<f64> = times.collect();
@@ -479,10 +561,7 @@ pub fn delays(performance: &Performance, looks: &[Look], said: &[Said]) -> Vec<(
                 continue;
             };
             let complete = complete + performance.game.fade;
-            let seen = looks[..=said.look]
-                .iter()
-                .filter(|look| look.at.0.as_secs_f64() * 1000.0 >= complete)
-                .count();
+            let seen = looks[..=said.look].iter().filter(|&&at| at >= complete).count();
             delays.push((seen, said.at - complete));
         }
     }

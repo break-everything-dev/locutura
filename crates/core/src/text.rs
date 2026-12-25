@@ -13,6 +13,17 @@ pub(crate) const fn opens(c: char) -> bool {
     matches!(c, '"' | '\'' | '“' | '„' | '‘' | '«' | '「' | '『' | '(' | '[' | '（' | '【')
 }
 
+/// Whether a sentence could end with this word.
+pub(crate) fn ends_sentence(word: &str) -> bool {
+    word.trim_end_matches(closes).ends_with(['.', '!', '?', '…', '。', '！', '？'])
+}
+
+/// Whether a space belongs between two pieces of text. Japanese and Chinese are written without.
+pub(crate) fn space_between(before: &str, after: &str) -> bool {
+    let is_dense = |c: char| matches!(c, '\u{3000}'..='\u{30FF}' | '\u{3400}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{FF00}'..='\u{FFEF}');
+    !(before.ends_with(is_dense) && after.starts_with(is_dense))
+}
+
 /// Whether there is anything in it that can be spoken.
 pub(crate) fn has_words(text: &str) -> bool {
     text.chars().any(char::is_alphanumeric)

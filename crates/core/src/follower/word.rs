@@ -1,7 +1,7 @@
 //! What is known about one word after several looks at it.
 
 use super::tokens::Token;
-use crate::text::{Letters, has_words};
+use crate::text::{Letters, ends_sentence, has_words};
 
 /// So sure is a recogniser of a reading that need not be seen twice.
 const SURE: f32 = 0.95;
@@ -46,13 +46,19 @@ impl Word {
         self.seen_whole > 0
     }
 
-    /// Whether it can be said: finished, and read the same twice, or once without any doubt. Where the
-    /// looks cannot agree, the third decides.
+    /// Whether it can be said: finished, and read reliably. Where the looks cannot agree, the third
+    /// decides.
     pub(super) fn is_certain(&self) -> bool {
-        self.is_whole() && (self.agreed >= 2 || self.sure >= SURE || self.seen_whole >= 3)
+        self.is_whole() && (self.is_trusted() || self.seen_whole >= 3)
     }
 
-    /// Whether two looks have read the same, even if letters may still be added.
+    /// Whether these are the right letters, although more may follow: read the same twice, or once
+    /// without any doubt.
+    pub(super) fn is_trusted(&self) -> bool {
+        self.is_agreed() || self.sure >= SURE
+    }
+
+    /// Whether two looks have read the same.
     pub(super) const fn is_agreed(&self) -> bool {
         self.agreed >= 2
     }
@@ -118,6 +124,13 @@ impl Word {
             || (!self.is_whole() && begins_alike(token.text, &self.text))
     }
 
+    /// Whether nothing of the word is missing in the token.
+    pub(super) fn is_all_in(&self, token: &Token<'_>) -> bool {
+        let letters = |text: &str| Letters::of(text).count();
+        letters(token.text) >= letters(&self.text)
+            && (ends_sentence(token.text) || !ends_sentence(&self.text))
+    }
+
     /// Whether it is a word of up to three letters that differs in one. That proves nothing by itself, but
     /// next to a word that fits it is a misreading: "to" and "te".
     pub(super) fn is_near(&self, token: &Token<'_>) -> bool {
@@ -148,8 +161,7 @@ fn is_alike(one: &str, other: &str) -> bool {
         && one_letters.distance(&other_letters) <= forgiven
 }
 
-/// Whether `longer` begins like `shorter`, with the last letter of the latter in doubt: it is the one
-/// that is fading in.
+/// Whether `longer` begins like `shorter`, with the last letter of the latter in doubt.
 fn begins_alike(longer: &str, shorter: &str) -> bool {
     let without_last = shorter.char_indices().next_back().map_or(0, |(at, _)| at);
     longer.starts_with(shorter) || (without_last > 0 && longer.starts_with(&shorter[..without_last])) || {

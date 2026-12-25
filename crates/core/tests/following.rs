@@ -4,7 +4,10 @@ mod typist;
 
 use locutura_core::{Follower, Happening, Look, Moment, PassageId, SeenLine};
 use proptest::prelude::*;
-use typist::{Eyes, Game, Page, Verdict, bare_words, compare, delays, follow, scripts, spoken, written};
+use typist::{
+    Eyes, Game, Page, Verdict, bare_words, compare, delays, distance, follow, follow_ink, scripts, spoken,
+    written,
+};
 
 /// Slow, usual, fast and immediate, with and without pauses, fading, a marker and an empty box.
 fn games() -> Vec<Game> {
@@ -56,16 +59,18 @@ fn hardly_a_word_suffers_from_misread_words_and_lost_lines() {
 }
 
 #[test]
-fn a_clause_is_handed_out_at_the_first_or_second_look() {
-    let game = Game { marker: Some("▼"), ..Game::default() };
+fn a_clause_is_handed_out_a_moment_after_it_is_complete() {
     let mut all = Vec::new();
     for (_, pages) in scripts::all() {
-        let performance = game.perform(&pages);
-        let looks = performance.looks(Eyes::PERFECT, 1);
-        all.extend(delays(&performance, &looks, &follow(&looks)));
+        let performance = Game::default().perform(&pages);
+        let looks = performance.ink_looks(20.0, 1);
+        let times: Vec<_> = looks.iter().map(|(at, _)| *at).collect();
+        all.extend(delays(&performance, &times, &follow_ink(&looks)).iter().map(|(_, millis)| *millis));
     }
-    let soon = all.iter().filter(|(looks, _)| *looks <= 2).count();
-    assert!(soon * 10 >= all.len() * 8, "{soon} of {}: {all:?}", all.len());
+    // It takes 120 ms until the last word counts as finished. What takes longer has no full stop.
+    let soon = all.iter().filter(|&&millis| millis <= 200.0).count();
+    assert!(soon * 10 >= all.len() * 9, "{soon} of {}: {all:?}", all.len());
+    assert!(all.iter().all(|&millis| millis <= 900.0), "{all:?}");
 }
 
 #[test]
@@ -82,41 +87,49 @@ fn a_box_that_scrolls_says_every_line_once() {
 }
 
 #[test]
-fn nothing_has_to_be_read_again_while_the_picture_stands_still() {
-    let pages = scripts::harbour();
-    let looks = Game { hold: 2000.0, ..Game::default() }.perform(&pages).looks(Eyes::PERFECT, 1);
-    let mut follower = Follower::default();
-    let (mut said, mut read) = (String::new(), 0);
-    let mut take = |news: Vec<Happening>| {
-        for happening in news {
-            if let Happening::Clause { text, .. } = happening {
-                said = format!("{said} {text}");
+fn a_reader_that_looks_only_when_there_is_new_ink_misses_nothing() {
+    for game in games() {
+        for (name, pages) in scripts::all() {
+            for looks_a_second in [10.0, 17.0, 30.0] {
+                let said = follow_ink(&game.perform(&pages).ink_looks(looks_a_second, 1));
+                let verdict = compare(&written(&pages), &spoken(&said));
+                assert!(verdict.is_perfect(), "{name}, {game:?}, {looks_a_second} looks: {verdict:?}");
             }
-        }
-    };
-    for look in &looks {
-        if look.still {
-            if follower.due().is_some_and(|due| due <= look.at) {
-                take(follower.unchanged(look.at));
-            }
-        } else {
-            read += 1;
-            take(follower.look(look));
         }
     }
-    let verdict = compare(&written(&pages), &said);
-    assert!(verdict.is_perfect(), "{verdict:?}");
-    assert!(read * 2 < looks.len(), "{read} of {} pictures were read", looks.len());
+}
+
+#[test]
+fn the_ink_shows_that_the_same_line_comes_again() {
+    let pages = ["No!", "No!", "...", "...", "No!"].map(|text| Page { text: text.into(), ..Page::default() });
+    for letters_a_second in [Some(150.0), None] {
+        let game = Game { letters_a_second, ..Game::default() };
+        let said = follow_ink(&game.perform(&pages).ink_looks(15.0, 1));
+        let finished =
+            said.iter().filter(|said| matches!(said.happening, Happening::Finished { .. })).count();
+        assert_eq!((spoken(&said).as_str(), finished), ("No! No! ... ... No!", 5));
+    }
+}
+
+#[test]
+fn a_long_word_in_a_slow_game_is_no_pause() {
+    let page = Page { text: "It is, unquestionably, incomprehensible to me".into(), ..Page::default() };
+    let game = Game { letters_a_second: Some(9.0), ..Game::default() };
+    let said = follow_ink(&game.perform(&[page]).ink_looks(20.0, 1));
+    assert_eq!(said.iter().filter(|said| matches!(said.happening, Happening::Finished { .. })).count(), 1);
+    assert_eq!(spoken(&said), "It is, unquestionably, incomprehensible to me");
 }
 
 /// Lets a follower see whole lines at the given times, in milliseconds.
 fn see(looks: &[(u64, &str, &[&str])]) -> Vec<Happening> {
     let mut follower = Follower::default();
-    let look = |&(at, name, lines): &(u64, &str, &[&str])| Look {
-        at: Moment::from_millis(at),
-        name: (!name.is_empty()).then(|| name.to_owned()),
-        lines: lines.iter().map(|line| SeenLine::of(line)).collect(),
-        ..Look::default()
+    let mut before = Vec::new();
+    let mut look = |&(at, name, lines): &(u64, &str, &[&str])| {
+        let lines: Vec<_> = lines.iter().map(|line| SeenLine::of(line)).collect();
+        let still = lines == before;
+        before.clone_from(&lines);
+        let name = (!name.is_empty()).then(|| name.to_owned());
+        Look { at: Moment::from_millis(at), name, lines, still, ..Look::default() }
     };
     looks.iter().flat_map(|each| follower.look(&look(each))).collect()
 }
@@ -206,18 +219,16 @@ fn a_name_that_was_misread_once_is_corrected() {
 #[test]
 fn a_quotation_mark_that_comes_after_its_sentence_is_not_lost() {
     let mut follower = Follower::default();
-    let mut look = |at, text: &str| {
+    let mut look = |at, text: &str, still| {
         let mut line = SeenLine::of(text);
         line.words.last_mut().unwrap().whole = false;
-        follower.look(&Look { at: Moment::from_millis(at), lines: vec![line], ..Look::default() })
+        follower.look(&Look { at: Moment::from_millis(at), lines: vec![line], still, ..Look::default() })
     };
-    look(0, "\"Go away.");
-    look(100, "\"Go away.");
-    let late = look(200, "\"Go away.\"");
-    assert_eq!(clauses(&late), [(1, "\"")]);
-    look(300, "\"Go away.\" He l");
-    look(400, "\"Go away.\" He left.");
-    assert_eq!(clauses(&look(500, "\"Go away.\" He left.")), [(1, "He left.")]);
+    look(0, "\"Go", false);
+    assert_eq!(clauses(&look(100, "\"Go away.", true)), [(1, "\"Go away.")]);
+    assert_eq!(clauses(&look(200, "\"Go away.\"", false)), [(1, "\"")]);
+    look(300, "\"Go away.\" He l", false);
+    assert_eq!(clauses(&look(500, "\"Go away.\" He left.", true)), [(1, "He left.")]);
 }
 
 #[test]
@@ -259,11 +270,16 @@ fn page() -> impl Strategy<Value = Page> {
         .prop_map(|sentences| Page { text: sentences.join(" "), ..Page::default() })
 }
 
-/// Nobody can see that a line has been replaced if the next one looks the same as the end of it. If it
-/// begins with the same words, somebody has to look while it is still short.
+/// Nobody can see that a line has been replaced if the next one looks the same. If the next one begins
+/// with all of it, or with a word that could be a misreading, somebody has to look while it is still
+/// short.
 fn can_be_told_apart(page: &Page, next: &Page, letters_a_look: f64) -> bool {
-    let same_beginning = page.text.split(' ').next() == next.text.split(' ').next();
-    !page.text.ends_with(&next.text) && (!same_beginning || next.text.len() as f64 > 3.0 * letters_a_look)
+    let (words, next_words) = (bare_words(&page.text), bare_words(&next.text));
+    let is_near = |(one, other): (&String, &String)| distance(one, other) <= 1;
+    let goes_on = next_words.len() >= words.len() && words.iter().zip(&next_words).all(is_near);
+    let common = if goes_on { page.text.len() } else { next.text.len() };
+    let same_beginning = is_near((&words[0], &next_words[0]));
+    words != next_words && (!same_beginning || common as f64 > 3.0 * letters_a_look)
 }
 
 proptest! {

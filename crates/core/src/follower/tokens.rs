@@ -1,7 +1,7 @@
 //! From what a recogniser reports to the words that are worth comparing.
 
 use crate::Look;
-use crate::text::{closes, has_words};
+use crate::text::{closes, ends_sentence, has_words};
 
 /// Pointers and boxes that games draw behind a finished text, and cursors that run ahead of it.
 const POINTERS: &[char] = &[
@@ -127,10 +127,6 @@ fn without_attached_marker(text: &str, quotes: bool) -> &str {
         Some(without) if ends_sentence(without) && has_words(without) => without,
         _ => bare,
     }
-}
-
-fn ends_sentence(text: &str) -> bool {
-    text.trim_end_matches(closes).ends_with(['.', '!', '?', '…', '。', '！', '？'])
 }
 
 #[cfg(test)]
