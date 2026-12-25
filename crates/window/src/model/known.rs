@@ -219,7 +219,7 @@ mod tests {
         assert_eq!(asked, [Request::Profile { id: "lantern-house".into() }]);
         let profile = Profile { id: "lantern-house".into(), ..Profile::default() };
         known.learn(&Answer::Profile { profile: Box::new(profile) });
-        assert!(known.hear(News::Status { status: Box::new(status) }).is_empty());
+        assert_eq!(known.hear(News::Status { status: Box::new(status) }), []);
         assert!(known.playing().is_some());
     }
 
@@ -232,10 +232,10 @@ mod tests {
             total: 10,
             trouble: trouble.into(),
         };
-        assert!(known.hear(news(4, "")).is_empty());
+        assert_eq!(known.hear(news(4, "")), []);
         assert_eq!(known.fetching["voices"].done, 4);
-        assert!(known.hear(news(4, "The connection broke off.")).is_empty());
-        assert!(!known.fetching["voices"].trouble.is_empty());
+        assert_eq!(known.hear(news(4, "The connection broke off.")), []);
+        assert_ne!(known.fetching["voices"].trouble, "");
         assert_eq!(known.hear(news(10, "")), [Request::Downloads, Request::Engines]);
         assert!(known.fetching.is_empty());
     }

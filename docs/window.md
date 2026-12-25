@@ -49,7 +49,7 @@ reason for each new one.
 | `src/hub.rs` | what all pages share: what the reader has told us, and asking it | `model`, `client` |
 | `src/client.rs`, `src/start.rs` | the socket; starting the reader | `protocol` |
 | `src/bridge/` | the objects that QML uses | `hub`, `model` |
-| `src/remembered.rs`, `src/single.rs` | `window.json`; one window for each home | |
+| `src/remembered.rs`, `src/single.rs`, `src/desktop.rs` | `window.json`; one window for each home; Linux desktops | |
 | `src/testing/` | the pretend reader. Only with the feature `testing` | everything |
 | `qml/controls/` | buttons, fields, name plates, footlights | `Theme` |
 | `qml/panel/`, `qml/marking/`, `qml/pages/` | the panel, the marking of the text box, the window | controls, one bridge each |
@@ -116,6 +116,22 @@ spoke line after line:
 | the panel open | 48 MB | 0.4 % |
 | the panel closed again | 49 MB, of which 14 MB are only ours | 0.05 % |
 | the window open on the page *Play* | 54 MB | 0.6 % |
+
+## On Linux
+
+Wayland lets no program put a window above the others, and with KWin a game in full screen lies even above
+windows that are kept on top. The games that can be read are X11 programs anyway. So on Wayland with an X
+server we start with Qt's `xcb`, and the panel is a window that no window manager touches
+(`Qt.X11BypassWindowManagerHint`): it places and moves itself and never gets the keyboard. All of it is in
+`src/desktop.rs` and at the top of `Panel.qml`.
+
+**This has not been tried on a real desktop yet**, only its rules are tested. If a desktop differs:
+
+- `QT_QPA_PLATFORM=wayland` turns the detour off, `QT_QPA_PLATFORM=xcb` insists on it. Whatever is set there
+  is left alone.
+- Qt's `xcb` needs the library `libxcb-cursor`: the package `libxcb-cursor0` on Debian and Ubuntu,
+  `xcb-util-cursor` on Fedora, Arch and openSUSE. Without it we go on with Wayland, and the window says which
+  package is missing. On a desktop that has only X11, Qt itself says so in the terminal and ends.
 
 ## Design
 

@@ -37,6 +37,8 @@ Window {
         height = rect.height;
     }
     onClosing: finished()
+    // The arrow keys are for the frames now, not for the game.
+    Component.onCompleted: requestActivate()
 
     Marking {
         id: marking

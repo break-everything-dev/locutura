@@ -8,6 +8,7 @@
 #[allow(unsafe_code, clippy::unused_self, clippy::unnecessary_box_returns)]
 mod bridge;
 mod client;
+mod desktop;
 mod hub;
 pub mod model;
 mod remembered;
@@ -26,6 +27,9 @@ pub fn run() -> i32 {
         return 0;
     }
     draw_with_the_processor();
+    if let Some(platform) = desktop::platform() {
+        tell_qt(desktop::PLATFORM, platform);
+    }
     let mut app = QGuiApplication::new();
     let mut engine = QQmlApplicationEngine::new();
     let (Some(mut app), Some(mut engine)) = (app.as_mut(), engine.as_mut()) else { return 1 };
@@ -42,14 +46,21 @@ pub fn run() -> i32 {
 ///
 /// The card belongs to the game. What we show is small and stands still nearly all the time, so nobody
 /// notices the difference, and a driver that crashes under a game does not take the panel with it.
+///
+/// To be called at the very start, while there is only one thread.
 pub fn draw_with_the_processor() {
     const BACKEND: &str = "QT_QUICK_BACKEND";
     if env::var_os(BACKEND).is_none() {
-        // SAFETY: this is called at the very start, while there is only one thread.
-        #[allow(unsafe_code)]
-        unsafe {
-            env::set_var(BACKEND, "software");
-        }
+        tell_qt(BACKEND, "software");
+    }
+}
+
+/// Sets a variable that Qt reads when it starts.
+fn tell_qt(variable: &str, value: &str) {
+    // SAFETY: only called from `run` and `draw_with_the_processor`, before any other thread exists.
+    #[allow(unsafe_code)]
+    unsafe {
+        env::set_var(variable, value);
     }
 }
 

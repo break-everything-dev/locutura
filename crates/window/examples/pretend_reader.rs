@@ -31,9 +31,9 @@ fn main() -> ExitCode {
         }
     });
     if scene == Scene::Playing {
-        stage.play()
+        stage.play();
     } else {
-        stage.wait()
+        stage.wait();
     }
     ExitCode::SUCCESS
 }
