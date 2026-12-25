@@ -10,7 +10,7 @@ use locutura_core::{Moment, Picture, PixelArea};
 use tracing::debug;
 
 use crate::SightError;
-use crate::ink::{Finder, Ink, Style, Typing, USUAL_BLANK};
+use crate::ink::{Finder, Ink, Stretch, Style, Typing, USUAL_BLANK};
 use crate::layout::{InBox, Kind, Row};
 use crate::networks::{Networks, Region};
 use crate::page::is_blankless;
@@ -97,20 +97,26 @@ impl Lessons {
         let regions = networks.find(picture, LONGEST)?;
         let Some((em, lines)) = learn_size(&regions) else { return Ok(Checked::Fine) };
         if !(0.75..1.34).contains(&(em / style.em)) {
-            debug!(em, known = style.em, "the letters have another size");
-            return Ok(Checked::Strange);
+            // The detector sometimes takes two lines for one.
+            finder.find(picture, style, Typing::Rests);
+            let runs_together = lines.iter().map(Row::from).any(|line| {
+                finder.bands().iter().filter(|band| shares(band.top, band.bottom, &line)).count() > 1
+            });
+            debug!(em, known = style.em, runs_together, "the letters have another size");
+            return Ok(if runs_together { Checked::Fine } else { Checked::Strange });
         }
+        let rows: Vec<Row> = lines.iter().map(Row::from).collect();
+        let mut learnt = self.pages == 1 && learn_again(picture, &regions, &rows, style, finder);
         layout.follow(&regions);
         finder.find(picture, style, Typing::Rests);
         let lines: Vec<Row> =
-            lines.iter().map(Row::from).filter(|line| layout.kind(line, style.em) == Kind::Text).collect();
+            rows.into_iter().filter(|line| layout.kind(line, style.em) == Kind::Text).collect();
         let missed: Vec<Row> = lines.iter().flat_map(|line| missed(line, finder, style.em)).collect();
         let width = |rows: &[Row]| rows.iter().map(Row::width).sum::<f32>();
         if width(&missed) > 0.6 * width(&lines) {
             debug!(?missed, "most of the text cannot be seen");
             return Ok(Checked::Strange);
         }
-        let mut learnt = false;
         for place in missed {
             let Some(ink) = learn_marked_words(picture, place, style, finder, networks)? else { continue };
             // With a colour of the box or of a shadow, less would be seen than before, not more.
@@ -182,14 +188,42 @@ fn learn(picture: &Picture, regions: &[Region], finder: &mut Finder) -> Option<S
     Some(Style { em, inks: vec![ink], blank: USUAL_BLANK, blankless: false })
 }
 
+/// Letters that were still fading in when they were learnt have another colour now. Then the new one
+/// shows much more of them.
+fn learn_again(
+    picture: &Picture,
+    regions: &[Region],
+    lines: &[Row],
+    style: &mut Style,
+    finder: &mut Finder,
+) -> bool {
+    let Some(now) = learn(picture, regions, finder) else { return false };
+    if !now.inks[0].is_other_than(style.inks[0]) {
+        return false;
+    }
+    let mut seen_with = |style: &Style| {
+        finder.find(picture, style, Typing::Rests);
+        in_lines(lines, finder).map(|stretch| stretch.ink).sum::<u32>()
+    };
+    let is_better = seen_with(style) * 3 < seen_with(&now) * 2;
+    if is_better {
+        debug!(ink = ?now.inks[0], "the letters were still fading in when they were learnt");
+        (style.em, style.inks) = (now.em, now.inks);
+    }
+    is_better
+}
+
 /// How many columns of some lines have ink. Lines that have run together do not count.
 fn ink_in(lines: &[Row], finder: &Finder) -> u32 {
-    let of = |line: &Row| -> u32 {
+    in_lines(lines, finder).map(Stretch::width).sum()
+}
+
+fn in_lines<'a>(lines: &'a [Row], finder: &'a Finder) -> impl Iterator<Item = Stretch> + 'a {
+    lines.iter().flat_map(|line| {
         let bands = finder.bands().iter().filter(|band| shares(band.top, band.bottom, line));
         let bands = bands.filter(|band| ((band.bottom - band.top) as f32) < 1.3 * line.height());
-        bands.flat_map(|band| finder.stretches(band)).map(|stretch| stretch.width()).sum()
-    };
-    lines.iter().map(of).sum()
+        bands.flat_map(|band| finder.stretches(band)).copied()
+    })
 }
 
 /// Learns the colour of words that the finder does not see, if they are words.

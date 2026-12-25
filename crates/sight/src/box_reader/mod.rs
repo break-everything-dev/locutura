@@ -14,7 +14,7 @@ mod watch;
 
 use std::time::Duration;
 
-use locutura_core::{Look, Moment, Picture, PixelArea};
+use locutura_core::{Area, Look, Moment, Picture, PixelArea};
 use locutura_onnx::Runtime;
 use thiserror::Error;
 
@@ -71,6 +71,12 @@ impl BoxReader {
         self.0.due
     }
 
+    /// The box to look at from now on, if the last complete page ran over the edges of the one that is
+    /// looked at now. It may have to grow more than once.
+    pub fn wider(&self, now: Area) -> Option<Area> {
+        self.0.wider(now)
+    }
+
     /// What is wrong, if nothing can be read.
     pub fn trouble(&self) -> Option<Trouble> {
         self.0.trouble
@@ -101,6 +107,8 @@ struct Reader<N> {
     said_still: bool,
     /// Pages in a row that could hardly be read.
     illegible: u8,
+    /// By which part of its size the box should grow at the left, the top, the right and the bottom.
+    cramped: Option<[f32; 4]>,
 }
 
 /// So long a name may stand in the box without any text before it counts as text itself.
@@ -124,6 +132,7 @@ impl<N: Networks> Reader<N> {
             turned: false,
             said_still: false,
             illegible: 0,
+            cramped: None,
         }
     }
 
@@ -229,6 +238,8 @@ impl<N: Networks> Reader<N> {
         const TELLING: usize = 8;
 
         let Some((style, layout)) = &mut self.known else { return Ok(false) };
+        let (found, _) = sorted(&self.finder, style, layout);
+        self.cramped = cramped(&found, picture, style.em);
         let checked = self.lessons.check(picture, style, layout, &mut self.finder, &mut self.networks)?;
         let (confidence, letters) = self.page.confidence();
         let is_illegible = letters >= TELLING && confidence < LEGIBLE;
@@ -244,6 +255,15 @@ impl<N: Networks> Reader<N> {
         let (found, _) = sorted(&self.finder, style, layout);
         self.page.see_again(&found, style, at);
         self.read(picture, at)
+    }
+
+    fn wider(&self, now: Area) -> Option<Area> {
+        let [left, top, right, bottom] = self.cramped?;
+        let (width, height) = (now.width(), now.height());
+        let (left, top) = ((now.left() - left * width).max(0.0), (now.top() - top * height).max(0.0));
+        let right = (now.left() + width + right * width).min(1.0);
+        let bottom = (now.top() + height + bottom * height).min(1.0);
+        Area::new(left, top, right - left, bottom - top).ok().filter(|wider| *wider != now)
     }
 
     /// Reads the name from its plate, or from the box if it stands there.
@@ -297,6 +317,29 @@ fn sorted<'a>(finder: &'a Finder, style: &Style, layout: &InBox) -> (Vec<Found<'
         }
     }
     (lines, name)
+}
+
+/// By which part of its size a box should grow on each side because letters touch its edge there.
+fn cramped(lines: &[Found<'_>], picture: &Picture, em: f32) -> Option<[f32; 4]> {
+    /// Lines that end this close to the edge, in em, go on behind it or soon will.
+    const BESIDE: f32 = 0.4;
+    /// Letters that begin or end this close to it are cut off.
+    const ABOVE: f32 = 0.08;
+    /// By how much to go on, in em: by a word, or by a line.
+    const WORD: f32 = 3.0;
+    const LINE: f32 = 1.4;
+
+    let (width, height) = (picture.width() as f32, picture.height() as f32);
+    let beside = |distance: f32| if distance <= BESIDE * em { WORD * em / width } else { 0.0 };
+    let above = |distance: f32| if distance <= ABOVE * em { LINE * em / height } else { 0.0 };
+    let ends =
+        lines.iter().filter_map(|line| Some((line.stretches.first()?.left, line.stretches.last()?.right)));
+    let (left, right) = ends.fold((f32::MAX, 0.0_f32), |(left, right), (begin, end)| {
+        (left.min(begin as f32), right.max(end as f32))
+    });
+    let (top, bottom) = (lines.first()?.top as f32, lines.last()?.bottom as f32);
+    let more = [beside(left), above(top), beside(width - right), above(height - bottom)];
+    more.iter().any(|&more| more > 0.0).then_some(more)
 }
 
 /// Leaves out ink that stands far away from the text of its line: a marker in the corner of the box, or
