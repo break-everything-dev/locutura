@@ -28,7 +28,7 @@ pub(crate) fn learn_ink(
         .iter()
         .take(TRIED)
         .filter_map(|&(_, colour)| line.purest(colour, &colours))
-        .flat_map(|colour| line.inks(colour))
+        .flat_map(|colour| line.inks(colour, &colours))
         .map(|(ink, inside)| (line.grade(ink, inside, finder), ink))
         .max_by(|one, other| one.0.total_cmp(&other.0))
         .map(|(_, ink)| ink)
@@ -99,15 +99,19 @@ impl Lines<'_> {
 
     /// The colour as an ink, once without and, if something surrounds it, once with an outline. Also how
     /// much of it is surrounded, from 0 to 1.
-    fn inks(&self, colour: Colour) -> impl Iterator<Item = (Ink, f32)> {
+    fn inks(&self, colour: Colour, frequent: &[Colour]) -> impl Iterator<Item = (Ink, f32)> {
         let beside = self.beside(colour);
         let inside = beside.map_or(0.0, |beside| self.inside(colour, beside));
         let contrast = beside.map_or(255, |beside| distance(colour, beside));
         let loose = (0.55 * f32::from(contrast)).min(140.0) as u8;
         let outlines = [None, beside.filter(|_| inside > 0.75)];
         let count = if outlines[1].is_some() { 2 } else { 1 };
-        // Behind letters with an outline may be anything, also what is nearly as bright as they are.
-        let loose = move |outline: Option<Colour>| if outline.is_some() { TOLERANCE } else { loose };
+        // Behind letters with an outline may be anything, also what is nearly as bright as they are. What
+        // surrounds the letters but is rare in the box is an outline, too.
+        let on_box =
+            beside.is_none_or(|beside| frequent.first().is_none_or(|&ground| distance(ground, beside) <= 60));
+        let loose =
+            move |outline: Option<Colour>| if outline.is_some() || !on_box { TOLERANCE } else { loose };
         let ink = move |outline| Ink { colour, loose: loose(outline), outline };
         outlines.into_iter().take(count).map(move |outline| (ink(outline), inside))
     }

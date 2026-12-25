@@ -30,7 +30,7 @@ pub(super) fn fit(known: &[Line], found: &[Found<'_>], em: f32) -> Option<Fit> {
     for line in found {
         let shares = |known: &Line| {
             let rows = known.bottom.min(line.bottom).saturating_sub(known.top.max(line.top));
-            rows * 2 > line.bottom - line.top
+            rows * 2 > (line.bottom - line.top).min(known.bottom - known.top)
         };
         // After a page has scrolled, a line may look a little like the one that stood there before. But a
         // few letters look like the beginning of any line.
@@ -138,6 +138,17 @@ mod tests {
     fn a_line_whose_first_letters_look_different_now_is_still_the_same_line() {
         let known = [line(0, FIRST), line(30, &[(10, 13), (16, 25)])];
         assert_eq!(fitted(&known, &[(0, FIRST), (28, &[(10, 60)])]), Some((vec![Some(0), Some(1)], 0)));
+    }
+
+    #[test]
+    fn a_line_that_was_only_a_faint_stroke_at_first_is_still_the_same_line() {
+        let known = [line(0, FIRST), line(40, &[(10, 14)])];
+        let ink = [stretches(FIRST), stretches(&[(9, 60)])];
+        let found = [
+            Found { top: 0, bottom: 20, stretches: &ink[0] },
+            Found { top: 30, bottom: 71, stretches: &ink[1] },
+        ];
+        assert_eq!(fit(&known, &found, EM).map(|fit| fit.lines), Some(vec![Some(0), Some(1)]));
     }
 
     #[test]

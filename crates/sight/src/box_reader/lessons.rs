@@ -119,12 +119,18 @@ impl Lessons {
         }
         for place in missed {
             let Some(ink) = learn_marked_words(picture, place, style, finder, networks)? else { continue };
-            // With a colour of the box or of a shadow, less would be seen than before, not more.
-            finder.find(picture, style, Typing::Rests);
+            // With a colour of the box, of a shadow or of the picture behind it, less would be seen than
+            // before, or the words would run together.
+            let line = lines.iter().find(|line| line.shared(&place) > 0.5 * place.height());
+            let Some((line, area)) = line.and_then(|line| Some((line, line.area(picture)?))) else {
+                continue;
+            };
+            let blanks = networks.read(picture, area)?.text().trim().matches(' ').count();
+            let errors = gaps_against(blanks, line, picture, style, finder);
             let before = ink_in(&lines, finder);
             style.inks.push(ink);
-            finder.find(picture, style, Typing::Rests);
-            if ink_in(&lines, finder) > before {
+            let fits = gaps_against(blanks, line, picture, style, finder) <= errors;
+            if fits && ink_in(&lines, finder) > before {
                 debug!(?ink, "learnt the colour of marked words");
                 learnt = true;
             } else {
@@ -204,19 +210,23 @@ fn learn_again(
     let Some(line) = longest.filter(|_| now.inks[0].is_other_than(style.inks[0])) else { return Ok(false) };
     let Some(area) = line.area(picture) else { return Ok(false) };
     let blanks = networks.read(picture, area)?.text().trim().matches(' ').count();
-    let mut errors = |style: &Style| {
-        finder.find(picture, style, Typing::Rests);
-        let mut bands = finder.bands().iter().filter(|band| shares(band.top, band.bottom, line));
-        let Some(band) = bands.next() else { return usize::MAX };
-        let gaps = finder.stretches(band).windows(2).map(|two| (two[1].left - two[0].right) as f32);
-        gaps.filter(|&gap| gap > 0.9 * USUAL_BLANK * style.em).count().abs_diff(blanks)
-    };
+    let mut errors = |style: &Style| gaps_against(blanks, line, picture, style, finder);
     let is_better = errors(&now) < errors(style);
     if is_better {
         debug!(ink = ?now.inks[0], "the letters have another colour than it seemed at first");
         (style.em, style.inks) = (now.em, now.inks);
     }
     Ok(is_better)
+}
+
+/// By how many the wide gaps in a line differ from the blanks that the recogniser has read in it.
+fn gaps_against(blanks: usize, line: &Row, picture: &Picture, style: &Style, finder: &mut Finder) -> usize {
+    finder.find(picture, style, Typing::Rests);
+    let Some(band) = finder.bands().iter().find(|band| shares(band.top, band.bottom, line)) else {
+        return usize::MAX;
+    };
+    let gaps = finder.stretches(band).windows(2).map(|two| (two[1].left - two[0].right) as f32);
+    gaps.filter(|&gap| gap > 0.9 * USUAL_BLANK * style.em).count().abs_diff(blanks)
 }
 
 /// How many columns of some lines have ink. Lines that have run together do not count.

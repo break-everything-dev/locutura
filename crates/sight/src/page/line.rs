@@ -127,6 +127,11 @@ impl Line {
         changed.map(|(_, stretch)| stretch.left - left).or_else(all_there)
     }
 
+    /// Whatever has changed lately was not typed. It can be read at once.
+    pub(super) fn settle(&mut self) {
+        self.changes.clear();
+    }
+
     /// Up to where the ink has stood still long enough to be read.
     fn settled(&self, at: Moment) -> u32 {
         let recent = self.changes.iter().filter(|(changed, _)| at.since(*changed) < SETTLED);

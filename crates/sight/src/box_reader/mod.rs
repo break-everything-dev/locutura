@@ -113,7 +113,7 @@ struct Reader<N> {
 
 /// So long after the text has come to rest the page is checked for text that was missed. By then the last
 /// letters have faded in, and many a pause is over.
-const SETTLED: Duration = Duration::from_millis(200);
+const SETTLED: Duration = Duration::from_millis(300);
 /// So long a name may stand in the box without any text before it counts as text itself.
 const ALONE: Duration = Duration::from_millis(600);
 
