@@ -1,60 +1,24 @@
-name: CI
+name: Lab
 on:
   push:
-    branches: [main]
-  pull_request:
-  workflow_dispatch:
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+    branches: [platform-lab2]
 permissions:
   contents: read
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
-  check:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    defaults:
-      run:
-        shell: bash
+  lab:
+    runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev
-      - run: scripts/check.sh
-
-  # Opens real windows. Windows runners have a desktop and a graphics card made of software.
-  screen:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb openbox libxkbcommon-x11-0 libxcursor1 libxi6
-      - if: runner.os == 'Windows'
-        name: Make the screen as large as people have it
-        shell: pwsh
-        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
-      - run: scripts/check-screen.sh
-
-  licences:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa  # v2.1.5
+        with:
+          shared-key: lab2
+      - shell: pwsh
+        run: |
+          cargo test -p locutura-platform --lib --no-run
+          $exe = Get-ChildItem target -Recurse -Filter "locutura_platform-*.exe" | Select-Object -First 1
+          $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
+          Test-Path $cdb
+          foreach ($i in 1..2) {
+            & $cdb -g -G -y "srv*C:\sym*https://msdl.microsoft.com/download/symbols" -c "sxe av; g; .lastevent; r; kn 40; ~*kn 25; q" $exe.FullName --ignored --test-threads 1 --nocapture a_capture 2>&1 | Select-Object -Last 220
+          }
