@@ -72,6 +72,24 @@ impl Lessons {
         Ok(style.map(|style| (style, InBox::of(&regions))))
     }
 
+    /// Looks whether the letters are those that are known, because they make no page. Returns how they
+    /// really look if they are others.
+    pub(super) fn doubt(
+        &mut self,
+        picture: &Picture,
+        style: &Style,
+        finder: &mut Finder,
+        networks: &mut impl Networks,
+    ) -> Result<Option<(Style, InBox)>, SightError> {
+        let regions = networks.find(picture, LONGEST)?;
+        let now = learn(picture, &regions, finder).filter(|now| !looks_like(now, style));
+        if now.is_some() {
+            debug!(?now, "the letters look different than they seemed at first");
+            *self = Self::default();
+        }
+        Ok(now.map(|now| (now, InBox::of(&regions))))
+    }
+
     /// When the next attempt is due.
     pub(super) const fn next(&self) -> Moment {
         self.next
@@ -96,17 +114,25 @@ impl Lessons {
         }
         let regions = networks.find(picture, LONGEST)?;
         let Some((em, lines)) = learn_size(&regions) else { return Ok(Checked::Fine) };
+        let rows: Vec<Row> = lines.iter().map(Row::from).collect();
+        let mut learnt = false;
+        // The first time there were only a few letters, and perhaps they were still fading in. A complete
+        // page is far better evidence.
+        if self.pages == 1
+            && let Some(now) = learn(picture, &regions, finder).filter(|now| !looks_like(now, style))
+        {
+            debug!(?now, "the letters look different than they seemed at first");
+            (style.em, style.inks, learnt) = (now.em, now.inks, true);
+        }
         if !(0.75..1.34).contains(&(em / style.em)) {
             // The detector sometimes takes two lines for one.
             finder.find(picture, style, Typing::Rests);
-            let runs_together = lines.iter().map(Row::from).any(|line| {
-                finder.bands().iter().filter(|band| shares(band.top, band.bottom, &line)).count() > 1
+            let runs_together = rows.iter().any(|line| {
+                finder.bands().iter().filter(|band| shares(band.top, band.bottom, line)).count() > 1
             });
             debug!(em, known = style.em, runs_together, "the letters have another size");
             return Ok(if runs_together { Checked::Fine } else { Checked::Strange });
         }
-        let rows: Vec<Row> = lines.iter().map(Row::from).collect();
-        let mut learnt = self.pages == 1 && learn_again(picture, &regions, &rows, style, finder, networks)?;
         layout.follow(&regions);
         finder.find(picture, style, Typing::Rests);
         let lines: Vec<Row> =
@@ -130,9 +156,18 @@ impl Lessons {
             let before = ink_in(&lines, finder);
             style.inks.push(ink);
             let fits = gaps_against(blanks, line, picture, style, finder) <= errors;
-            if fits && ink_in(&lines, finder) > before {
+            let together = ink_in(&lines, finder);
+            if fits && together > before {
                 debug!(?ink, "learnt the colour of marked words");
                 learnt = true;
+                // If it shows nearly everything alone, the one before was that of a shadow.
+                let alone = Style { inks: vec![ink], ..style.clone() };
+                if gaps_against(blanks, line, picture, &alone, finder) <= errors
+                    && ink_in(&lines, finder) * 10 > together * 9
+                {
+                    debug!("and it is the colour of all others as well");
+                    style.inks = alone.inks;
+                }
             } else {
                 style.inks.pop();
             }
@@ -194,29 +229,9 @@ fn learn(picture: &Picture, regions: &[Region], finder: &mut Finder) -> Option<S
     Some(Style { em, inks: vec![ink], blank: USUAL_BLANK, blankless: false })
 }
 
-/// Looks at the letters again now that all of them are there. If they seem to have another colour, they
-/// were still fading in the first time, or it was that of their outline. The right one is the one that
-/// leaves as many wide gaps between the words as the recogniser reads blanks.
-fn learn_again(
-    picture: &Picture,
-    regions: &[Region],
-    lines: &[Row],
-    style: &mut Style,
-    finder: &mut Finder,
-    networks: &mut impl Networks,
-) -> Result<bool, SightError> {
-    let Some(now) = learn(picture, regions, finder) else { return Ok(false) };
-    let longest = lines.iter().max_by(|one, other| one.width().total_cmp(&other.width()));
-    let Some(line) = longest.filter(|_| now.inks[0].is_other_than(style.inks[0])) else { return Ok(false) };
-    let Some(area) = line.area(picture) else { return Ok(false) };
-    let blanks = networks.read(picture, area)?.text().trim().matches(' ').count();
-    let mut errors = |style: &Style| gaps_against(blanks, line, picture, style, finder);
-    let is_better = errors(&now) < errors(style);
-    if is_better {
-        debug!(ink = ?now.inks[0], "the letters have another colour than it seemed at first");
-        (style.em, style.inks) = (now.em, now.inks);
-    }
-    Ok(is_better)
+/// Whether letters of one style can be found with the other one.
+fn looks_like(one: &Style, other: &Style) -> bool {
+    !one.inks[0].is_other_than(other.inks[0]) && (0.9..1.1).contains(&(one.em / other.em))
 }
 
 /// By how many the wide gaps in a line differ from the blanks that the recogniser has read in it.
