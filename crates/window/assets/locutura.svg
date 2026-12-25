@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>Locutura: a caret on the edge of a stage, and the light that comes out of it</title>
+  <rect width="32" height="32" rx="7" fill="#123a3f"/>
+  <path fill="#f4f6ef" d="M5.500 6h9v3h-3v13h15v4h-21v-4h3V9h-3z"/>
+  <path fill="#ffcf5c" d="M13.500 20V9.500A10.500 10.500 0 0 1 24 20z"/>
+</svg>

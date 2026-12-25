@@ -1,0 +1,221 @@
+//! The first start: four steps at most, and each can be left out.
+
+use serde::Serialize;
+
+use super::engines::{Row, needed_first};
+use super::known::Known;
+use super::words::{list, size};
+
+/// The steps, in this order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// Fetch the voices.
+    Voices,
+    /// Choose the game.
+    Game,
+    /// Mark the text box.
+    Box,
+    /// Hear the first line.
+    Listen,
+}
+
+const STEPS: [Step; 4] = [Step::Voices, Step::Game, Step::Box, Step::Listen];
+
+/// What the page shows.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct View {
+    /// The steps on the left.
+    pub steps: Vec<Entry>,
+    /// The one that is open.
+    pub step: &'static str,
+    /// Its title.
+    pub title: &'static str,
+    /// What to do.
+    pub words: String,
+    /// Whether it is done, so that one can go on instead of leaving it out.
+    pub done: bool,
+    /// Whether it is the last one.
+    pub last: bool,
+    /// What has to be fetched, for the first step.
+    pub downloads: Vec<Row>,
+    /// "Fetch 118 MB", for all of them at once. Empty if there is nothing left to press.
+    pub fetch: String,
+}
+
+/// A step on the left.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Entry {
+    /// Its name.
+    pub key: &'static str,
+    /// Its title.
+    pub title: &'static str,
+    /// Whether it is done.
+    pub done: bool,
+    /// Whether it is open.
+    pub open: bool,
+}
+
+impl Step {
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Voices => "voices",
+            Self::Game => "game",
+            Self::Box => "box",
+            Self::Listen => "listen",
+        }
+    }
+
+    const fn title(self) -> &'static str {
+        match self {
+            Self::Voices => "Fetch the voices",
+            Self::Game => "Choose the game",
+            Self::Box => "Mark the text box",
+            Self::Listen => "Listen",
+        }
+    }
+
+    fn done(self, known: &Known) -> bool {
+        match self {
+            Self::Voices => known.can_speak() && needed_first(known).is_empty(),
+            Self::Game => known.status.target.is_some(),
+            Self::Box => known.status.has_text_box,
+            Self::Listen => known.status.line.is_some(),
+        }
+    }
+
+    fn words(self, known: &Known) -> String {
+        match self {
+            Self::Voices if self.done(known) => {
+                "The voices are here. They stay on this computer, and so does \
+                                                 everything they read."
+                    .into()
+            }
+            Self::Voices => format!(
+                "Locutura reads with voices that live on your computer. They have to be fetched once, from {}.",
+                origins(known)
+            ),
+            Self::Game => {
+                "Start the game, then choose it here. Locutura only looks at its window; it changes \
+                           nothing in the game."
+                    .into()
+            }
+            Self::Box => {
+                "Go to a place in the game where somebody is talking, so that a line can be seen. Then \
+                          show Locutura where the text is, or let it look by itself."
+                    .into()
+            }
+            Self::Listen => {
+                let panel = &known.settings.shortcuts.panel;
+                let panel = if panel.is_empty() { "a click on the icon next to the clock" } else { panel };
+                format!(
+                    "Go on in the game. The next line is read aloud. While you play, {panel} shows a small panel."
+                )
+            }
+        }
+    }
+}
+
+fn origins(known: &Known) -> String {
+    let mut hosts: Vec<String> = Vec::new();
+    for download in &known.downloads {
+        let needed = needed_first(known).iter().any(|row| row.key == download.id);
+        if needed && !hosts.contains(&download.from) {
+            hosts.push(download.from.clone());
+        }
+    }
+    if hosts.is_empty() { "the internet".into() } else { list(&hosts) }
+}
+
+/// What the page shows while somebody is at a step, counted from 0.
+pub fn view(known: &Known, at: usize) -> View {
+    let step = STEPS[at.min(STEPS.len() - 1)];
+    let entry =
+        |one: &Step| Entry { key: one.key(), title: one.title(), done: one.done(known), open: *one == step };
+    let downloads = if step == Step::Voices { needed_first(known) } else { Vec::new() };
+    let waiting: u64 = known
+        .downloads
+        .iter()
+        .filter(|download| downloads.iter().any(|row| row.key == download.id && !row.coming))
+        .map(|download| download.bytes)
+        .sum();
+    View {
+        steps: STEPS.iter().map(entry).collect(),
+        step: step.key(),
+        title: step.title(),
+        words: step.words(known),
+        done: step.done(known),
+        last: step == Step::Listen,
+        fetch: if waiting == 0 { String::new() } else { format!("Fetch {}", size(waiting)) },
+        downloads,
+    }
+}
+
+/// How many steps there are.
+pub const fn length() -> usize {
+    STEPS.len()
+}
+
+/// Whether there is nothing left to be shown to somebody who opens the window for the first time, for
+/// instance because they have set up everything on the command line.
+pub fn needless(known: &Known) -> bool {
+    STEPS.iter().take(3).all(|step| step.done(known))
+}
+
+#[cfg(test)]
+mod tests {
+    use locutura_protocol::{Download, EngineEntry, Target};
+
+    use super::*;
+
+    fn known() -> Known {
+        Known {
+            engines: vec![EngineEntry {
+                id: "e".into(),
+                name: "E".into(),
+                summary: String::new(),
+                ready: false,
+                needs: Some("voices".into()),
+            }],
+            downloads: vec![Download {
+                id: "voices".into(),
+                name: "Voices".into(),
+                purpose: String::new(),
+                from: "example.org".into(),
+                bytes: 86_000_000,
+                licence: "MIT".into(),
+                here: false,
+                essential: false,
+            }],
+            ..Known::default()
+        }
+    }
+
+    #[test]
+    fn nothing_is_fetched_before_people_know_how_much_and_from_whom() {
+        let view = view(&known(), 0);
+        assert!(view.words.contains("example.org"), "{}", view.words);
+        assert_eq!(view.fetch, "Fetch 86 MB");
+        assert!(!view.done);
+    }
+
+    #[test]
+    fn steps_tick_themselves_off() {
+        let mut known = known();
+        known.engines[0].ready = true;
+        known.downloads[0].here = true;
+        known.status.target =
+            Some(Target { id: 1, title: String::new(), program: String::new(), process: 1 });
+        let view = view(&known, 2);
+        assert_eq!(view.steps.iter().map(|one| one.done).collect::<Vec<_>>(), [true, true, false, false]);
+        assert!(view.steps[2].open && !needless(&known));
+        known.status.has_text_box = true;
+        assert!(needless(&known));
+    }
+
+    #[test]
+    fn a_player_who_has_switched_the_shortcut_off_is_not_told_to_press_it() {
+        let mut known = known();
+        known.settings.shortcuts.panel.clear();
+        assert!(view(&known, 3).words.contains("next to the clock"));
+    }
+}
