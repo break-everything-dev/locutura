@@ -74,7 +74,7 @@ impl Play {
         self.look(sheet, self.now);
         let end = self.now + millis;
         while let Some(due) = self.reader.due.filter(|due| due.0.as_millis() < u128::from(end)) {
-            let at = (due.0.as_micros().div_ceil(1000) as u64).max(self.now);
+            let at = (due.0.as_nanos().div_ceil(1_000_000) as u64).max(self.now);
             self.look(sheet, at);
             self.now = at;
         }
@@ -137,6 +137,28 @@ fn words_come_while_the_game_types_and_never_by_halves() {
     let first = play.looks.iter().find(|look| !look.is_empty()).unwrap();
     assert_eq!(said(first), "Somebody has", "two words are read together");
     assert!(!first.still);
+}
+
+#[test]
+fn the_last_word_of_a_clause_waits_for_no_other_one() {
+    let mut play = Play::known();
+    for (text, clause) in [("It was late, and we", "It was late,"), ("Now sit down! It is", "Now sit down!")]
+    {
+        play.type_text(text);
+        assert!(play.looks.iter().any(|look| said(look) == clause), "{clause}");
+        play.show("", 200);
+    }
+    let texts: Vec<_> = play.looks.iter().map(said).collect();
+    assert!(!texts.contains(&"It".to_owned()), "others are still read in pairs: {texts:?}");
+}
+
+#[test]
+fn a_word_that_was_only_shown_as_context_is_not_said_again() {
+    let mut play = Play::known();
+    let text = "Not now, I will not go.";
+    play.type_text(text);
+    play.show(text, 900);
+    assert_eq!(play.said(), "Not now, I will not go.~");
 }
 
 #[test]
