@@ -1,0 +1,140 @@
+//! Starting everything, and ending it.
+
+use std::fs::{self, File, TryLockError};
+use std::io;
+use std::path::PathBuf;
+use std::thread;
+use std::time::Duration;
+
+use crossbeam_channel::{bounded, unbounded};
+use locutura_casting::{Folders, LoadedSettings, SettingsFile, StoreError};
+use locutura_core::Settings;
+use thiserror::Error;
+
+use crate::clock::Clock;
+use crate::desk::{Desk, Inbox, Ways};
+use crate::eyes::Eyes;
+use crate::runner::Runner;
+use crate::scene::Scene;
+use crate::service::{self, Guests};
+use crate::voice::Voice;
+use crate::world::World;
+use crate::{log, real, sound};
+
+/// Reports from the sound card that may wait. The desk takes them out at once.
+const SOUNDINGS: usize = 256;
+/// How long the last files may take to be written.
+const LAST_FILES: Duration = Duration::from_secs(3);
+
+/// Why the reader does not start.
+#[derive(Debug, Error)]
+pub enum StartError {
+    /// One is enough.
+    #[error("Locutura is running already.")]
+    Running,
+    /// Nowhere to keep anything.
+    #[error(transparent)]
+    Folders(#[from] StoreError),
+    /// The folder for its files cannot be used.
+    #[error("The folder {} cannot be used: {why}.", .folder.display())]
+    Folder {
+        /// Which one.
+        folder: PathBuf,
+        /// What the system says.
+        why: io::Error,
+    },
+    /// Clients could not come in.
+    #[error("Nobody could connect to the reader: {0}.")]
+    Door(io::Error),
+}
+
+/// Runs the reader until a client asks it to end. If it is `silent`, it plays nothing, but takes as long as if it did.
+pub fn run(silent: bool) -> Result<(), StartError> {
+    let folders = Folders::usual()?;
+    log::begin(folders.data(), std::env::var(log::VARIABLE).ok().as_deref());
+    if let Err(error) = locutura_platform::set_up_process() {
+        tracing::warn!(%error, "sizes may be wrong on screens that are scaled");
+    }
+    let world = real::world(models(&folders), silent);
+    run_in(world, &folders)
+}
+
+/// Where fetched files lie.
+fn models(folders: &Folders) -> PathBuf {
+    folders.data().join("models")
+}
+
+/// Runs the reader in some world, until a client asks it to end.
+pub fn run_in(world: World, folders: &Folders) -> Result<(), StartError> {
+    let _lock = lock(folders)?;
+    let address = locutura_protocol::address();
+    let door = service::open(&address).map_err(StartError::Door)?;
+
+    let clock = Clock::start();
+    let (eyes, eyes_orders) = unbounded();
+    let (voice, voice_orders) = unbounded();
+    let (sound, sound_orders) = unbounded();
+    let (scene, scene_orders) = unbounded();
+    let (desk, messages) = unbounded();
+    let (keys, pressed) = unbounded();
+    let (soundings_in, soundings) = bounded(SOUNDINGS);
+    let clerk = Runner::clerk();
+    let ways = Ways {
+        eyes,
+        voice,
+        sound,
+        scene,
+        desk: desk.clone(),
+        keys,
+        errands: Runner::errands(),
+        clerk: clerk.clone(),
+        world: world.clone(),
+        folders: folders.clone(),
+    };
+    thread::spawn({
+        let eyes = Eyes::new(world.sight.clone(), desk.clone());
+        move || eyes.run(&eyes_orders, clock)
+    });
+    thread::spawn({
+        let voice = Voice::new(world.speech.clone(), desk.clone());
+        move || voice.run(&voice_orders)
+    });
+    thread::spawn({
+        let scene = Scene::new(world.sight.clone(), desk.clone());
+        move || scene.run(&scene_orders)
+    });
+    thread::spawn({
+        let news = desk.clone();
+        move || sound::run(&world.sound, &sound_orders, &news, &soundings_in)
+    });
+    let guests = Guests::default();
+    guests.receive(door, desk);
+
+    let (settings, remarks) = match SettingsFile::at(folders.settings()).load() {
+        Ok(LoadedSettings { settings, remarks }) => (settings, remarks.join(" ")),
+        Err(error) => (Settings::default(), error.to_string()),
+    };
+    let inbox = Inbox { messages, soundings, keys: pressed };
+    Desk::new(ways, settings, &remarks).run(&inbox, clock);
+
+    clerk.finish(LAST_FILES);
+    guests.say_goodbye();
+    if cfg!(unix) {
+        // The next one would overwrite it, but nobody likes leftovers.
+        let _ = fs::remove_file(address);
+    }
+    Ok(())
+}
+
+/// Makes sure that there is only one reader for these files.
+fn lock(folders: &Folders) -> Result<File, StartError> {
+    let folder = folders.data();
+    let failed = |why| StartError::Folder { folder: folder.to_owned(), why };
+    fs::create_dir_all(folder).map_err(failed)?;
+    let file = File::create(folder.join("reader.lock")).map_err(failed)?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(TryLockError::WouldBlock) => Err(StartError::Running),
+        Err(TryLockError::Error(why)) => Err(failed(why)),
+    }
+}

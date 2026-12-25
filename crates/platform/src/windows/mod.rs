@@ -6,17 +6,19 @@ mod graphics;
 mod keys;
 mod shortcuts;
 mod threads;
+mod user;
 mod window;
 
 use window::Window;
 
-use crate::{Camera, PlatformError, Target, ranking::Candidate};
+use crate::{Camera, OnScreen, PlatformError, Target, ranking::Candidate};
 
 pub use keys::press_next;
 #[cfg(test)]
 pub use shortcuts::press;
 pub use shortcuts::{Listening, listen};
 pub use threads::{processor_time, set_up_process, step_back};
+pub use user::only_this_user;
 
 /// Turns what Windows says into one of our errors.
 fn failed(what: &'static str) -> impl Fn(windows::core::Error) -> PlatformError {
@@ -38,4 +40,13 @@ pub fn foreground() -> Result<Option<Candidate>, PlatformError> {
 /// Opens a camera on a window.
 pub fn open(target: &Target) -> Result<Box<dyn Camera>, PlatformError> {
     Ok(Box::new(camera::WindowCamera::open(target)?))
+}
+
+/// Where on the screen the picture of a window is.
+pub fn place(target: &Target) -> Result<OnScreen, PlatformError> {
+    let window = Window::of(target);
+    if window.process().is_none() {
+        return Err(PlatformError::Closed);
+    }
+    window.on_screen().ok_or_else(super::hidden)
 }

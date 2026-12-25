@@ -22,7 +22,7 @@ use windows::{
     core::{BOOL, PWSTR, Result},
 };
 
-use crate::{Target, ranking::Candidate};
+use crate::{OnScreen, Target, ranking::Candidate};
 
 /// Nobody plays a game in a window that is smaller than this.
 const SMALLEST: (u32, u32) = (200, 150);
@@ -115,15 +115,22 @@ impl Window {
     /// All numbers are real pixels, because `set_up_process` has asked for them.
     pub fn inside(self) -> Option<Inside> {
         let bounds: RECT = self.attribute(DWMWA_EXTENDED_FRAME_BOUNDS)?;
+        let OnScreen { left, top, width, height } = self.on_screen()?;
+        let from = |edge: i32, frame: i32| (edge - frame).max(0) as u32;
+        Some(Inside { left: from(left, bounds.left), top: from(top, bounds.top), width, height })
+    }
+
+    /// The same as a place on the screen.
+    pub fn on_screen(self) -> Option<OnScreen> {
         let (mut inner, mut corner) = (RECT::default(), POINT::default());
         // SAFETY: as in `process`; both pointers are to local variables.
         let known = unsafe {
             GetClientRect(self.0, &raw mut inner).is_ok() && ClientToScreen(self.0, &raw mut corner).as_bool()
         };
         // A minimised window has an inside without size.
-        (known && inner.right > 0 && inner.bottom > 0).then(|| Inside {
-            left: (corner.x - bounds.left).max(0) as u32,
-            top: (corner.y - bounds.top).max(0) as u32,
+        (known && inner.right > 0 && inner.bottom > 0).then_some(OnScreen {
+            left: corner.x,
+            top: corner.y,
             width: inner.right as u32,
             height: inner.bottom as u32,
         })

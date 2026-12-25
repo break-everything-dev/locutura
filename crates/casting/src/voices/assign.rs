@@ -24,11 +24,7 @@ pub fn cast(profile: &mut Profile, engine: &str, cards: &[VoiceCard]) -> bool {
     let ensemble = Ensemble::of(cards);
     let keeps =
         |choice: &VoiceChoice| choice.chosen_by_player || cards.iter().any(|card| card.id == choice.voice);
-    let mut heard: Vec<Heard> = Vec::new();
-    let everybody = profile.cast.iter().map(|somebody| (&somebody.voices, somebody.weight));
-    for (voices, weight) in everybody.chain([(&profile.narrator, weight::NARRATOR)]) {
-        heard.extend(voices.on(engine).and_then(|choice| hear(&ensemble, choice, weight)));
-    }
+    let mut heard = heard_by_now(profile, engine, &ensemble);
 
     let mut waiting: Vec<usize> = (0..profile.cast.len())
         .filter(|&place| !profile.cast[place].voices.on(engine).is_some_and(keeps))
@@ -82,8 +78,15 @@ pub fn welcome(profile: &mut Profile, newcomer: Character, engine: &str, cards: 
     true
 }
 
+/// Everybody who has a voice on that engine.
+pub(super) fn heard_by_now<'a>(profile: &Profile, engine: &str, ensemble: &Ensemble<'a>) -> Vec<Heard<'a>> {
+    let everybody = profile.cast.iter().map(|somebody| (&somebody.voices, somebody.weight));
+    let everybody = everybody.chain([(&profile.narrator, weight::NARRATOR)]);
+    everybody.filter_map(|(voices, weight)| hear(ensemble, voices.on(engine)?, weight)).collect()
+}
+
 /// The voice that misses the wish least and is mistaken least for others. Nothing if there are no voices.
-fn choose(
+pub(super) fn choose(
     ensemble: &Ensemble,
     wish: &Wish,
     weight: u32,
