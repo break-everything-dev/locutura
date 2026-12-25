@@ -10,9 +10,13 @@
 //! reader ◄ {"news": {"is": "speaking", ...}}      (only after `follow`)
 //! ```
 
+mod place;
+
 use locutura_core::{Areas, Kind, OnNext, Profile, Settings, VoiceCard, VoiceChoice};
 use locutura_platform::Target;
 use serde::{Deserialize, Serialize};
+
+pub use place::{address, home};
 
 /// Raised whenever an old client would misunderstand a new reader, or the other way round.
 pub const VERSION: u32 = 1;
