@@ -24,6 +24,7 @@ use locutura_onnx::Runtime;
 use super::trim::Trim;
 use crate::{
     Engine, EngineInfo, Line, ModelFile, SpeechError,
+    sounds::warm_up,
     spoken::{Taught, spoken, written},
     voices::{Measured, cards, table},
 };
@@ -114,6 +115,7 @@ impl Phonon {
         if FILES.iter().any(|(name, ..)| !folder.join(name).is_file()) {
             return Err(SpeechError::NotFetched(NAME.to_owned()));
         }
+        warm_up();
         // The networks need a little more memory for a moment, and give it back.
         let runtime = runtime.clone().frugal();
         Ok(Self {
