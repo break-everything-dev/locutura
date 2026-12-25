@@ -5,8 +5,8 @@
 
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -81,26 +81,28 @@ fn deliver(
     tell: &(impl Fn(Event) + Clone + Send + 'static),
     waiting: &Receiver<Order>,
 ) {
-    let mut line: Option<Arc<Stream>> = None;
+    // Whoever listens owns the line, so that nothing is left of it when the reader has gone.
+    let mut line: Weak<Stream> = Weak::new();
     for order in waiting {
         match order {
             Order::Connect => match reach(address, start) {
                 Ok(stream) => {
                     let stream = Arc::new(stream);
                     tell(Event::Connected);
-                    let (ear, tell) = (Arc::clone(&stream), tell.clone());
+                    line = Arc::downgrade(&stream);
+                    let tell = tell.clone();
                     thread::spawn(move || {
-                        listen(&ear, &tell);
+                        listen(&stream, &tell);
+                        drop(stream);
                         tell(Event::Lost);
                     });
-                    line = Some(stream);
                 }
                 Err(why) => tell(Event::Unreachable(why)),
             },
             // If this fails, the thread that listens notices as well and says so.
             Order::Send(letter) => {
-                if line.as_ref().is_some_and(|stream| post(stream, &letter).is_err()) {
-                    line = None;
+                if let Some(stream) = line.upgrade() {
+                    let _ = post(&stream, &letter);
                 }
             }
         }

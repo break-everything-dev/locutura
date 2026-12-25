@@ -1678,6 +1678,7 @@ dependencies = [
  "cxx-qt-lib",
  "interprocess",
  "locutura-core",
+ "locutura-platform",
  "locutura-protocol",
  "locutura-window",
  "serde",
