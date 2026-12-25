@@ -932,6 +932,12 @@ version = "0.1.0"
 [[package]]
 name = "locutura-sight"
 version = "0.1.0"
+dependencies = [
+ "locutura-core",
+ "locutura-onnx",
+ "thiserror 2.0.24",
+ "tracing",
+]
 
 [[package]]
 name = "locutura-speech"
