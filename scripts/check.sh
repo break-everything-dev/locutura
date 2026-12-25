@@ -11,6 +11,8 @@ if [[ "${1:-}" == window ]]; then
     crates=(-p locutura-window --all-features)
     # The window is tested without a screen.
     export QT_QPA_PLATFORM=offscreen
+    # On Windows Qt would tell the results to a debugger only.
+    export QT_FORCE_STDERR_LOGGING=1
 fi
 
 cargo fmt --all --check

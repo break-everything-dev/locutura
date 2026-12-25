@@ -64,12 +64,13 @@ impl Stage {
         Ok(stage)
     }
 
-    /// Ends it without a word, as a crash would. Clients notice when they next want something: no system
-    /// lets go of a connection on which another thread is still listening.
+    /// Ends it without a word, as a crash would.
     pub fn close(&self) {
         self.inside.closed.store(true, Ordering::SeqCst);
         lock(&self.inside.followers).clear();
-        lock(&self.inside.clients).clear();
+        for client in lock(&self.inside.clients).drain(..) {
+            hang_up(&client);
+        }
         // The doorman sleeps until somebody knocks.
         if let Ok(name) = address().to_fs_name::<GenericFilePath>() {
             drop(Stream::connect(name));
@@ -194,6 +195,24 @@ impl Stage {
             }
         }
     }
+}
+
+/// Closes the line for both sides, although another thread is still listening on it.
+#[cfg(unix)]
+fn hang_up(client: &Stream) {
+    let Stream::UdSocket(socket) = client;
+    // If it is closed already, all the better.
+    let _ = socket.inner().shutdown(std::net::Shutdown::Both);
+}
+
+/// The same for a pipe, whose name Windows does not give away again before everybody has let go of it.
+#[cfg(windows)]
+fn hang_up(client: &Stream) {
+    use std::os::windows::io::AsHandle as _;
+    let Stream::NamedPipe(pipe) = client;
+    // If either fails, the client has gone already. The first waits until it has taken what was said last.
+    let _ = pipe.inner().flush();
+    let _ = locutura_platform::hang_up(pipe.as_handle());
 }
 
 fn line(reply: &Reply) -> Vec<u8> {

@@ -75,7 +75,6 @@ Item {
         function test_a_reader_that_crashes_is_missed_and_found_again() {
             begin("playing", true);
             reader.stop();
-            press("Say again");
             // We start it again ourselves, but here there is no program next to the tests.
             see("The reader is missing");
             verify(!main.shell.view.connected);

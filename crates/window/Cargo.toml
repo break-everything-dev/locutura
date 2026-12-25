@@ -10,7 +10,7 @@ authors.workspace = true
 
 [features]
 # A pretend reader and Qt's own test programme, for the tests and for looking at the window without a game.
-testing = []
+testing = ["dep:locutura-platform"]
 
 [dependencies]
 locutura-core.workspace = true
@@ -21,6 +21,8 @@ cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
 interprocess = "2.4"
 serde.workspace = true
 serde_json.workspace = true
+# Only for the pretend reader, which has to hang up like the real one.
+locutura-platform = { workspace = true, optional = true }
 
 [dev-dependencies]
 # Itself, with what the tests and the examples need.
