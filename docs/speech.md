@@ -112,7 +112,8 @@ child, a boy with a low voice; casting uses young women for children.
   line, and none of 150 clauses was cut off.
 - **One thread.** With two, neither engine needed less computing, and the game has the other cores.
 - **Voices are kept** after Phonon has listened to them, 3 MB each and 48 MB at most.
-- **The same line sounds the same** when it is said again: chance comes from the voice and the text.
+- **The same line sounds the same** when it is said again: chance comes from the voice and the text. Only Windows
+  makes a slightly different sound each time.
 - The pace that the player wants is made by [playback](playback.md), not here. Engines get only what belongs to a
   character.
 
