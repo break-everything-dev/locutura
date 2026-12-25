@@ -173,6 +173,12 @@ pub fn only_this_user() -> Result<String, PlatformError> {
     system::only_this_user()
 }
 
+/// Closes the line to a client of a pipe, for both sides. Elsewhere a socket can do that itself.
+#[cfg(windows)]
+pub fn hang_up(pipe: std::os::windows::io::BorrowedHandle<'_>) -> Result<(), PlatformError> {
+    system::hang_up(pipe)
+}
+
 /// Presses "next" (Enter) for the player. Returns whether it was pressed: it is not if another window has
 /// the keyboard, because then the key would go there.
 ///

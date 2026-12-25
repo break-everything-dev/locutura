@@ -4,9 +4,9 @@ mod camera;
 mod capture;
 mod graphics;
 mod keys;
+mod pipes;
 mod shortcuts;
 mod threads;
-mod user;
 mod window;
 
 use window::Window;
@@ -14,11 +14,11 @@ use window::Window;
 use crate::{Camera, OnScreen, PlatformError, Target, ranking::Candidate};
 
 pub use keys::press_next;
+pub use pipes::{hang_up, only_this_user};
 #[cfg(test)]
 pub use shortcuts::press;
 pub use shortcuts::{Listening, listen};
 pub use threads::{processor_time, set_up_process, step_back};
-pub use user::only_this_user;
 
 /// Turns what Windows says into one of our errors.
 fn failed(what: &'static str) -> impl Fn(windows::core::Error) -> PlatformError {
