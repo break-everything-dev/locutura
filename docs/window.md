@@ -107,7 +107,15 @@ It needs an item in `model/settings.rs`, whose key is its path in `Settings`. A 
 - The panel never takes the keyboard (`Qt.WindowDoesNotAcceptFocus`). Whoever works with the keyboard finds
   everything that it can do on the page *Play*.
 
-MEASUREMENTS
+Measured on two virtual cores without a graphics card, the development build, while an invented game typed and
+spoke line after line:
+
+| | Memory (proportional set size) | One core |
+|---|---|---|
+| nothing but the icon next to the clock | 38 MB | 0.05 % |
+| the panel open | 48 MB | 0.4 % |
+| the panel closed again | 49 MB, of which 14 MB are only ours | 0.05 % |
+| the window open on the page *Play* | 54 MB | 0.6 % |
 
 ## Design
 

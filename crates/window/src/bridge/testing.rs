@@ -147,12 +147,12 @@ impl qobject::PretendReader {
     }
 }
 
-/// Runs the tests in a folder, as `qmltestrunner` would, and returns the exit code. The arguments of the
-/// program go to Qt, so `-input` with a file and the name of a test pick out one.
-pub fn run_qml_tests(folder: &Path) -> i32 {
+/// Runs the tests in a folder, as `qmltestrunner` would, and returns the exit code. The arguments are Qt's:
+/// after the name of the program for instance the name of a test, to run only that.
+pub fn run_qml_tests(folder: &Path, arguments: impl Iterator<Item = String>) -> i32 {
     crate::draw_with_the_processor();
     crate::use_our_module();
-    let words = std::env::args().filter_map(|word| CString::new(word).ok());
+    let words = arguments.filter_map(|word| CString::new(word).ok());
     let mut arguments: Vec<*mut c_char> = words.map(CString::into_raw).collect();
     let count = i32::try_from(arguments.len()).unwrap_or_default();
     arguments.push(std::ptr::null_mut());

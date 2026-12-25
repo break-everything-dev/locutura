@@ -242,7 +242,7 @@ Item {
 
             Button {
                 look: welcome.view.done ? "solid" : "outline"
-                text: welcome.view.last ? "Finish" : welcome.view.done ? "Go on" : "Leave this out"
+                text: welcome.view.next
                 onClicked: welcome.next()
             }
 

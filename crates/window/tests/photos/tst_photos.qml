@@ -167,6 +167,7 @@ Item {
             table.card.open = "";
             take("panel-narrator-" + look.tag, table);
             table.destroy();
+            wait(20);
         }
 
         Component {
@@ -209,6 +210,7 @@ Item {
             see("You came back.", item);
             take("marking-game-" + look.tag, item);
             item.destroy();
+            wait(20);
         }
 
         Component {
