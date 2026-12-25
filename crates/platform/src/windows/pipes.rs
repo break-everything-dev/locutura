@@ -1,4 +1,6 @@
-//! Who we are, for Windows to know whom to keep out.
+//! Pipes: who may open ours, and how a line is closed.
+
+use std::os::windows::io::{AsRawHandle as _, BorrowedHandle};
 
 use windows::{
     Win32::{
@@ -6,7 +8,10 @@ use windows::{
         Security::{
             Authorization::ConvertSidToStringSidW, GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser,
         },
-        System::Threading::{GetCurrentProcess, OpenProcessToken},
+        System::{
+            Pipes::DisconnectNamedPipe,
+            Threading::{GetCurrentProcess, OpenProcessToken},
+        },
     },
     core::{PWSTR, Result},
 };
@@ -19,6 +24,14 @@ pub fn only_this_user() -> std::result::Result<String, PlatformError> {
     let user = user_id().map_err(failed("Asking who uses this computer"))?;
     // Protected from what a parent would add, and one entry: this user may do everything.
     Ok(format!("D:P(A;;GA;;;{user})"))
+}
+
+/// Closes the line to a client for both sides, also for a thread of ours that is waiting for its next words.
+/// What the client has not taken out by now is lost to it.
+pub fn hang_up(pipe: BorrowedHandle<'_>) -> std::result::Result<(), PlatformError> {
+    // SAFETY: the handle is borrowed, so it is open. If it is no pipe, or the client has gone, the call fails.
+    unsafe { DisconnectNamedPipe(HANDLE(pipe.as_raw_handle())) }
+        .map_err(failed("Closing the line to a client"))
 }
 
 /// The number that Windows has given to the current user, such as `S-1-5-21-…`.
