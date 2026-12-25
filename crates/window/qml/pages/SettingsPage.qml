@@ -68,7 +68,7 @@ Page {
 
     Words {
         width: page.room
-        text: "Locutura " + Application.version + ", under the MIT licence. Set in Atkinson Hyperlegible Next and Grenze, with symbols from Lucide."
+        text: preferences.view.about
         font: Theme.small
         color: Theme.soft
     }

@@ -32,8 +32,10 @@ pub struct View {
     pub title: &'static str,
     /// What to do.
     pub words: String,
-    /// Whether it is done, so that one can go on instead of leaving it out.
+    /// Whether it is done.
     pub done: bool,
+    /// What the button says that leads on.
+    pub next: &'static str,
     /// Whether it is the last one.
     pub last: bool,
     /// What has to be fetched, for the first step.
@@ -144,6 +146,14 @@ pub fn view(known: &Known, at: usize) -> View {
         title: step.title(),
         words: step.words(known),
         done: step.done(known),
+        next: match step {
+            Step::Listen => "Finish",
+            _ if step.done(known) => "Go on",
+            Step::Voices if !downloads.is_empty() && downloads.iter().all(|row| row.coming) => {
+                "Go on meanwhile"
+            }
+            _ => "Leave this out",
+        },
         last: step == Step::Listen,
         fetch: if waiting == 0 { String::new() } else { format!("Fetch {}", size(waiting)) },
         downloads,
@@ -165,6 +175,7 @@ pub fn needless(known: &Known) -> bool {
 mod tests {
     use locutura_protocol::{Download, EngineEntry, Target};
 
+    use super::super::known::Fetching;
     use super::*;
 
     fn known() -> Known {
@@ -196,6 +207,18 @@ mod tests {
         assert!(view.words.contains("example.org"), "{}", view.words);
         assert_eq!(view.fetch, "Fetch 86 MB");
         assert!(!view.done);
+    }
+
+    #[test]
+    fn nobody_has_to_wait_for_a_download() {
+        let mut known = known();
+        assert_eq!(view(&known, 0).next, "Leave this out");
+        let fetching = Fetching { done: 1, total: 86_000_000, trouble: String::new() };
+        known.fetching.insert("voices".into(), fetching);
+        assert_eq!(view(&known, 0).next, "Go on meanwhile");
+        known.engines[0].ready = true;
+        known.downloads[0].here = true;
+        assert_eq!(view(&known, 0).next, "Go on");
     }
 
     #[test]

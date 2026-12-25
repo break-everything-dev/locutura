@@ -14,7 +14,7 @@ fn main() -> ExitCode {
         env::set_var("LOCUTURA_HOME", &home);
     }
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/qml");
-    let code = locutura_window::testing::run_qml_tests(&folder);
+    let code = locutura_window::testing::run_qml_tests(&folder, env::args());
     let _ = fs::remove_dir_all(home);
     ExitCode::from(u8::try_from(code).unwrap_or(1))
 }

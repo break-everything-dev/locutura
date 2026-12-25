@@ -20,7 +20,15 @@ pub struct View {
     pub hosts: Vec<Contact>,
     /// Whether a key for the assistant is kept.
     pub has_key: bool,
+    /// The last line: which version this is, and whom to thank.
+    pub about: &'static str,
 }
+
+const ABOUT: &str = concat!(
+    "Locutura ",
+    env!("CARGO_PKG_VERSION"),
+    ", under the MIT licence. Set in Atkinson Hyperlegible Next and Grenze, with symbols from Lucide."
+);
 
 /// Settings that belong together.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -91,6 +99,7 @@ pub fn view(known: &Known) -> View {
         ],
         hosts: hosts.map(|host| Contact { key: host.name.clone(), purpose: host.purpose.clone() }).collect(),
         has_key: known.has_key,
+        about: ABOUT,
     }
 }
 
