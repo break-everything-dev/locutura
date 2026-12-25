@@ -5,8 +5,8 @@ mod typist;
 use locutura_core::{Follower, Happening, Look, Moment, PassageId, SeenLine};
 use proptest::prelude::*;
 use typist::{
-    Eyes, Game, Page, Verdict, bare_words, compare, delays, distance, follow, follow_ink, scripts, spoken,
-    written,
+    Eyes, Game, Page, Said, Verdict, bare_words, compare, delays, distance, follow, follow_ink, scripts,
+    spoken, written,
 };
 
 /// Slow, usual, fast and immediate, with and without pauses, fading, a marker and an empty box.
@@ -71,6 +71,26 @@ fn a_clause_is_handed_out_a_moment_after_it_is_complete() {
     let soon = all.iter().filter(|&&millis| millis <= 200.0).count();
     assert!(soon * 10 >= all.len() * 9, "{soon} of {}: {all:?}", all.len());
     assert!(all.iter().all(|&millis| millis <= 900.0), "{all:?}");
+}
+
+#[test]
+fn a_clause_knows_since_when_it_has_been_on_the_screen() {
+    let performance = Game { letters_a_second: Some(20.0), ..Game::default() }.perform(&scripts::harbour());
+    let complete: Vec<u64> = performance.words.iter().map(|(_, _, at)| *at as u64).collect();
+    let since = |said: &Said| match &said.happening {
+        Happening::Clause { since, .. } => Some(since.0.as_millis() as u64),
+        _ => None,
+    };
+    // Whoever knows the ink says so exactly.
+    let said = follow_ink(&performance.ink_looks(20.0, 1));
+    let known: Vec<_> = said.iter().filter_map(since).collect();
+    assert!(known.len() > 20 && known.iter().all(|since| complete.contains(since)), "{known:?}");
+    // Otherwise it is the first look that shows the last letter: no more than one look later.
+    for said in follow(&performance.looks(Eyes::PERFECT, 1)) {
+        let Some(since) = since(&said) else { continue };
+        let last = complete.iter().rev().find(|&&at| at <= since).copied().unwrap_or_default();
+        assert!(since - last <= 50 && since as f64 <= said.at, "{since} for {last}");
+    }
 }
 
 #[test]

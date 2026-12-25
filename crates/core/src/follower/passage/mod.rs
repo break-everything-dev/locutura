@@ -202,11 +202,13 @@ impl Passage {
     fn say_until(&mut self, until: usize, typing: Typing, out: &mut Vec<Happening>) {
         while let Some(cut) = cut(&self.words, self.said, until, self.fresh, typing) {
             self.announce(out);
+            let words = &self.words[self.said..cut.end];
             out.push(Happening::Clause {
                 passage: self.id,
-                text: joined(&self.words[self.said..cut.end]),
+                text: joined(words),
                 ends_sentence: cut.ends_sentence,
                 own_line: cut.own_line,
+                since: words.iter().map(|word| word.since).max().unwrap_or_default(),
             });
             (self.said, self.fresh) = (cut.end, false);
             self.said_of_last = self.words[cut.end - 1].text.len();
@@ -223,9 +225,9 @@ impl Passage {
         if text.is_empty() || (has_words(text) && !(complete && last.is_agreed())) {
             return;
         }
-        let text = text.to_owned();
+        let (text, since) = (text.to_owned(), last.since);
         self.said_of_last = last.text.len();
-        out.push(Happening::Clause { passage: self.id, text, ends_sentence: true, own_line: false });
+        out.push(Happening::Clause { passage: self.id, text, ends_sentence: true, own_line: false, since });
     }
 
     fn announce(&mut self, out: &mut Vec<Happening>) {
