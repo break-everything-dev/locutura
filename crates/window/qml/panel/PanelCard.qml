@@ -16,8 +16,9 @@ Rectangle {
     signal closed
     signal windowWanted(string page)
     signal markingWanted
-    // The panel is being carried away.
+    // The panel is being carried away, and this far since the last time.
     signal carried
+    signal pulled(real across, real down)
 
     width: Theme.sized(468)
     implicitHeight: parts.implicitHeight + 2 * border.width
@@ -63,6 +64,9 @@ Rectangle {
                 cursorShape: active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                 onActiveChanged: if (active)
                     card.carried()
+                // Measured on the panel, which moves along: what is left is what it still has to go.
+                onCentroidChanged: if (active)
+                    card.pulled(centroid.position.x - centroid.pressPosition.x, centroid.position.y - centroid.pressPosition.y)
             }
 
             Mark {

@@ -8,6 +8,7 @@ use locutura_protocol::Request;
 
 use super::value::to_qml;
 use crate::client::Client;
+use crate::desktop;
 use crate::hub::{self, Happening, hub};
 use crate::model::shell::{View, view};
 use crate::remembered::Remembered;
@@ -51,6 +52,12 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "connectAgain"]
         fn connect_again(self: &Shell);
+
+        /// What is wrong with the way in which Qt talks to the desktop, by the name of its plugin. Empty if
+        /// nothing is.
+        #[qinvokable]
+        #[cxx_name = "desktopTrouble"]
+        fn desktop_trouble(self: &Shell, plugin: &QString) -> QString;
 
         /// Whether anybody can see the pages.
         #[qinvokable]
@@ -158,6 +165,10 @@ impl qobject::Shell {
 
     fn connect_again(&self) {
         hub().connect_again();
+    }
+
+    fn desktop_trouble(&self, plugin: &QString) -> QString {
+        QString::from(desktop::trouble(&plugin.to_string()))
     }
 
     fn set_looking(&self, looking: bool) {

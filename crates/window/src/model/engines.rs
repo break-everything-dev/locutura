@@ -208,7 +208,7 @@ mod tests {
         let keys = |known: &Known| needed_first(known).into_iter().map(|row| row.key).collect::<Vec<_>>();
         assert_eq!(keys(&known), ["fine-voices"]);
         known.engines[1].ready = true;
-        assert!(keys(&known).is_empty());
+        assert_eq!(keys(&known), [""; 0]);
         known.downloads[0].here = false;
         assert_eq!(keys(&known), ["eyes"]);
     }

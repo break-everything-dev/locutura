@@ -13,7 +13,11 @@ Window {
     signal windowWanted(string page)
     signal markingWanted
 
-    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
+    // On Linux a game in full screen lies above whatever only wants to stay on top. So there the window
+    // manager gets nothing to do with the panel, and moving it is up to us. src/desktop.rs has the rest.
+    readonly property bool unmanaged: Qt.platform.os === "linux"
+
+    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | (unmanaged ? Qt.X11BypassWindowManagerHint : 0)
     color: "transparent"
     title: "Locutura, panel"
     width: card.width
@@ -62,7 +66,14 @@ Window {
             onClosed: panel.closed()
             onWindowWanted: page => panel.windowWanted(page)
             onMarkingWanted: panel.markingWanted()
-            onCarried: panel.startSystemMove()
+            onCarried: if (!panel.unmanaged)
+                panel.startSystemMove()
+            onPulled: (across, down) => {
+                if (panel.unmanaged) {
+                    panel.x += across;
+                    panel.y += down;
+                }
+            }
         }
     }
 }

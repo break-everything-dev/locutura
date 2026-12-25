@@ -101,6 +101,7 @@ impl State {
             }
             Request::Follow
             | Request::Describe
+            | Request::ExportProfile { .. }
             | Request::Repeat
             | Request::Hear { .. }
             | Request::Fetch { .. } => done(Vec::new()),
@@ -161,7 +162,6 @@ impl State {
             Request::ImportProfile { path } => {
                 (Err(format!("{} is not a profile of Locutura.", path.display())), Vec::new())
             }
-            Request::ExportProfile { .. } => done(Vec::new()),
             Request::DeleteProfile { id } => {
                 self.profiles.remove(&id);
                 done(Vec::new())

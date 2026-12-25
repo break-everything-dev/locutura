@@ -58,7 +58,7 @@ pub struct Person {
     pub name: String,
     /// Their colour.
     pub colour: i32,
-    /// "Also shown as Mum and ???". Empty if there is only one name.
+    /// "The game also writes Mum." Empty if there is only one name.
     pub also: String,
     /// The other names, as they are written into the field.
     pub aliases: String,
@@ -524,7 +524,7 @@ mod tests {
         assert_eq!(profile.words.len(), 1);
         assert_eq!(profile.words[0].sounds, "shiv-AWN");
         pronounce(&mut profile, "Siobhan", "");
-        assert!(profile.words.is_empty());
+        assert_eq!(profile.words, []);
     }
 
     #[test]

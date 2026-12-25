@@ -37,7 +37,12 @@ Window {
         farewell.open();
     }
 
-    Component.onCompleted: shell.setLooking(true)
+    Component.onCompleted: {
+        shell.setLooking(true);
+        const trouble = shell.desktopTrouble(Qt.platform.pluginName);
+        if (trouble !== "")
+            say(trouble);
+    }
     Component.onDestruction: shell.setLooking(false)
 
     Rail {

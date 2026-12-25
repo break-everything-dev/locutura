@@ -18,6 +18,8 @@ Item {
             tryVerify(() => main.panel !== null);
             verify(main.panel.flags & Qt.WindowDoesNotAcceptFocus, "The keyboard stays with the game.");
             verify(main.panel.flags & Qt.WindowStaysOnTopHint);
+            if (Qt.platform.os === "linux")
+                verify(main.panel.flags & Qt.X11BypassWindowManagerHint, "No game in full screen lies above it.");
             see("Mirelle Ashdown", card());
             reader.pressShortcut();
             tryVerify(() => main.panel === null);
