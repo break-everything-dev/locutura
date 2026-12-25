@@ -10,9 +10,16 @@
 //! reader ◄ {"news": {"is": "speaking", ...}}      (only after `follow`)
 //! ```
 
-use locutura_core::{Areas, Kind, OnNext, Profile, Settings, VoiceCard, VoiceChoice};
-use locutura_platform::Target;
+mod place;
+
+use std::path::PathBuf;
+
+pub use locutura_core::Wanted;
+use locutura_core::{Areas, CharacterId, Kind, OnNext, Profile, Settings, VoiceCard, VoiceChoice};
+pub use locutura_platform::Target;
 use serde::{Deserialize, Serialize};
+
+pub use place::{address, home};
 
 /// Raised whenever an old client would misunderstand a new reader, or the other way round.
 pub const VERSION: u32 = 1;
@@ -119,8 +126,15 @@ pub enum Request {
         /// Made smaller until it is no wider than this.
         widest: u32,
     },
+    /// Where on the screen that picture is, to draw areas on the game itself.
+    Place,
     /// Look for the text box and the name plate. The game should be typing meanwhile.
     FindAreas,
+    /// What would be read in these areas now. Nothing is said, kept or remembered.
+    TryAreas {
+        /// Where to look.
+        areas: Areas,
+    },
     /// Use these areas and remember them.
     SetAreas {
         /// Where to look.
@@ -143,6 +157,20 @@ pub enum Request {
     DeleteProfile {
         /// [`Profile::id`].
         id: String,
+    },
+
+    /// Take over a profile from a file, for instance one that somebody else has made. It gets an id that
+    /// is still free.
+    ImportProfile {
+        /// The complete path of the file.
+        path: PathBuf,
+    },
+    /// Copy a profile to a file, to pass it on. What is there is replaced.
+    ExportProfile {
+        /// [`Profile::id`].
+        id: String,
+        /// The complete path of the file.
+        path: PathBuf,
     },
 
     /// Games with that title, from the sources on the internet.
@@ -180,6 +208,8 @@ pub enum Request {
         /// The key, or nothing to forget it. It is never sent back.
         key: Option<String>,
     },
+    /// Whether there is such a key.
+    HasKey,
 
     /// The engines and whether they can speak.
     Engines,
@@ -187,6 +217,17 @@ pub enum Request {
     Voices {
         /// The engine.
         engine: String,
+    },
+    /// Give somebody another voice, because this one does not suit them. What the player says about them
+    /// becomes a fact that nothing overrules, and the reader finds the next best voice for it.
+    Recast {
+        /// [`Profile::id`].
+        profile: String,
+        /// Who, or nobody for the narrator.
+        #[serde(default)]
+        character: Option<CharacterId>,
+        /// What the voice should be instead.
+        wanted: Wanted,
     },
     /// Say something in a voice to hear what it is like.
     Hear {
@@ -204,11 +245,16 @@ pub enum Request {
         /// [`Download::id`].
         id: String,
     },
-    /// Delete one of them.
+    /// Delete one of them, or stop fetching it.
     Discard {
         /// [`Download::id`].
         id: String,
     },
+
+    /// The loudspeakers that there are.
+    Devices,
+    /// Everybody on the internet whom the reader might ever contact.
+    Hosts,
 }
 
 /// What comes back.
@@ -244,6 +290,24 @@ pub enum Answer {
         /// A PNG in Base64.
         png: String,
     },
+    /// To `Place`: in pixels of the screen, whatever scale the system applies to them.
+    Place {
+        /// Distance from the left edge of the first screen; screens to the left of it are below zero.
+        left: i32,
+        /// Distance from its top edge.
+        top: i32,
+        /// Width.
+        width: u32,
+        /// Height.
+        height: u32,
+    },
+    /// To `TryAreas`.
+    Read {
+        /// The words in the text box, empty if there are none.
+        text: String,
+        /// What the name plate says, if there is one and it says something.
+        name: Option<String>,
+    },
     /// To `FindAreas`.
     Areas {
         /// What was found.
@@ -256,7 +320,7 @@ pub enum Answer {
         /// Their ids and titles.
         profiles: Vec<ProfileEntry>,
     },
-    /// To `Profile`, `SaveProfile` and `Research`.
+    /// To `Profile`, `SaveProfile`, `ImportProfile`, `Recast`, `Research` and `ResearchAnswer`.
     Profile {
         /// As it is now stored.
         profile: Box<Profile>,
@@ -286,6 +350,21 @@ pub enum Answer {
         /// All of them.
         downloads: Vec<Download>,
     },
+    /// To `HasKey`.
+    Key {
+        /// Whether one is kept.
+        kept: bool,
+    },
+    /// To `Devices`.
+    Devices {
+        /// Their names, the one that the system uses first.
+        devices: Vec<String>,
+    },
+    /// To `Hosts`.
+    Hosts {
+        /// All of them.
+        hosts: Vec<Host>,
+    },
 }
 
 /// How things are.
@@ -299,6 +378,8 @@ pub struct Status {
     pub paused: bool,
     /// Whether there is a text box to look at.
     pub has_text_box: bool,
+    /// Whether somebody is speaking at the moment.
+    pub speaking: bool,
     /// What is being said, or was said last.
     pub line: Option<SpokenLine>,
     /// The pace that is heard at the moment: what is set, times what catching up adds.
@@ -331,6 +412,14 @@ pub enum News {
     Status {
         /// How they are now.
         status: Box<Status>,
+    },
+    /// These words of the line are being said now. An estimate from how long the sound is: no engine says
+    /// where in it a word begins.
+    Saying {
+        /// Where they begin in [`SpokenLine::text`], in letters.
+        from: usize,
+        /// Where they end.
+        to: usize,
     },
     /// Settings have changed, whoever has changed them.
     Settings {
@@ -417,6 +506,15 @@ pub struct Download {
     pub here: bool,
     /// Whether Locutura cannot do without it.
     pub essential: bool,
+}
+
+/// Somebody on the internet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Host {
+    /// The name, such as `api.vndb.org`.
+    pub name: String,
+    /// What is asked there and when, in a sentence.
+    pub purpose: String,
 }
 
 #[cfg(test)]

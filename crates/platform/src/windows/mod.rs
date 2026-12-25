@@ -4,15 +4,17 @@ mod camera;
 mod capture;
 mod graphics;
 mod keys;
+mod pipes;
 mod shortcuts;
 mod threads;
 mod window;
 
 use window::Window;
 
-use crate::{Camera, PlatformError, Target, ranking::Candidate};
+use crate::{Camera, OnScreen, PlatformError, Target, ranking::Candidate};
 
 pub use keys::press_next;
+pub use pipes::{hang_up, only_this_user};
 #[cfg(test)]
 pub use shortcuts::press;
 pub use shortcuts::{Listening, listen};
@@ -38,4 +40,13 @@ pub fn foreground() -> Result<Option<Candidate>, PlatformError> {
 /// Opens a camera on a window.
 pub fn open(target: &Target) -> Result<Box<dyn Camera>, PlatformError> {
     Ok(Box::new(camera::WindowCamera::open(target)?))
+}
+
+/// Where on the screen the picture of a window is.
+pub fn place(target: &Target) -> Result<OnScreen, PlatformError> {
+    let window = Window::of(target);
+    if window.process().is_none() {
+        return Err(PlatformError::Closed);
+    }
+    window.on_screen().ok_or_else(super::hidden)
 }

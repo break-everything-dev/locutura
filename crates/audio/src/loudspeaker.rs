@@ -11,6 +11,7 @@ use crossbeam_channel::Sender;
 use thiserror::Error;
 use tracing::warn;
 
+use crate::Output;
 use crate::feed::Feed;
 use crate::mixer::{Mixer, Sounding, mixer};
 
@@ -79,24 +80,22 @@ impl Loudspeaker {
         stream.play()?;
         Ok(Self { stream, feed, broken })
     }
+}
 
-    /// Where the sound goes in.
-    pub fn feed(&self) -> &Feed {
+impl Output for Loudspeaker {
+    fn feed(&self) -> &Feed {
         &self.feed
     }
 
-    /// Whether the device has gone, for instance because headphones were unplugged. Open another one.
-    pub fn is_broken(&self) -> bool {
+    fn is_broken(&self) -> bool {
         self.broken.load(Relaxed)
     }
 
-    /// Lets the sound card sleep while there is nothing to say for a longer time.
-    pub fn rest(&self) -> Result<(), AudioError> {
+    fn rest(&self) -> Result<(), AudioError> {
         Ok(self.stream.pause()?)
     }
 
-    /// Wakes it up again. Costs a few hundredths of a second, so do it when a line begins to appear.
-    pub fn wake(&self) -> Result<(), AudioError> {
+    fn wake(&self) -> Result<(), AudioError> {
         Ok(self.stream.play()?)
     }
 }

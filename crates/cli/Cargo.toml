@@ -8,5 +8,17 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[dependencies]
+locutura-core.workspace = true
+locutura-protocol.workspace = true
+locutura-reader.workspace = true
+base64 = "0.23"
+clap = { version = "4.6", features = ["derive", "wrap_help"] }
+interprocess = "2.4"
+serde.workspace = true
+serde_json.workspace = true
+tempfile = "3"
+toml.workspace = true
+
 [lints]
 workspace = true
