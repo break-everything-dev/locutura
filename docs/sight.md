@@ -15,7 +15,7 @@ grows. The network reads **every word once, as soon as it is complete**.
 | Step | Where | What it does | Cost |
 |---|---|---|---|
 | Is anything different? | `box_reader/watch.rs` | compares some rows with the picture before | 0.02 ms |
-| Where is ink? | `ink/` | marks strokes in the colour of the letters, finds lines, and gaps in them | 0.3 ms |
+| Where is ink? | `ink/` | marks strokes in the colour of the letters, finds lines, and gaps in them | 0.3 to 1.1 ms |
 | Is it the same page? | `page/turn.rs` | compares ink with the ink that is known | nothing |
 | What is complete? | `page/line.rs` | a piece ends at a sure blank with more ink behind it, at the end of its line, or when the text rests | nothing |
 | What does it say? | `networks/recogniser.rs` | reads the piece | 8 to 25 ms |
@@ -98,6 +98,9 @@ when the reader corrected the colour it had learnt).
 Finding the box takes the detector about 0.1 s, once. A look at the whole scene takes about 0.14 s of one
 core, so it has its own networks and belongs on a thread of its own with a low priority. The text box never
 waits for it.
+
+**Load.** The made-up game with a pause of 1.5 s after each page keeps one core busy for 8.5 % of the time with the
+small network and for 4 % with the tiny one. That includes what is learnt on the first pages.
 
 **Memory**: the process of the example below holds about 190 MB with the small network and 150 MB with the tiny one,
 the detector and the program itself included.
