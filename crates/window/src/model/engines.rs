@@ -140,13 +140,16 @@ pub fn row(known: &Known, download: &Download) -> Row {
     }
 }
 
-/// What has to be fetched before anything can be read, for the first start: what is essential, and
-/// whatever the best engine needs. Empty once something can speak.
+/// Whether something that Locutura cannot do without is missing.
+pub fn lacks_essentials(known: &Known) -> bool {
+    known.downloads.iter().any(|download| download.essential && !download.here)
+}
+
+/// What the first start offers to fetch: what is essential, and whatever the best engine still needs, even
+/// if a plainer one can speak already. First impressions count.
 pub fn needed_first(known: &Known) -> Vec<Row> {
-    let best = known.engines.first().and_then(|engine| engine.needs.as_ref());
-    let needed = |download: &&Download| {
-        !download.here && (download.essential || (!known.can_speak() && best == Some(&download.id)))
-    };
+    let best = known.engines.first().filter(|engine| !engine.ready).and_then(|engine| engine.needs.as_ref());
+    let needed = |download: &&Download| !download.here && (download.essential || best == Some(&download.id));
     known.downloads.iter().filter(needed).map(|download| row(known, download)).collect()
 }
 
@@ -208,6 +211,8 @@ mod tests {
         let keys = |known: &Known| needed_first(known).into_iter().map(|row| row.key).collect::<Vec<_>>();
         assert_eq!(keys(&known), ["fine-voices"]);
         known.engines[1].ready = true;
+        assert_eq!(keys(&known), ["fine-voices"], "somebody can speak, but the best one cannot");
+        known.engines[0].ready = true;
         assert_eq!(keys(&known), [""; 0]);
         known.downloads[0].here = false;
         assert_eq!(keys(&known), ["eyes"]);

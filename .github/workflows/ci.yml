@@ -87,7 +87,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
       - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06  # v4.5.0
         with:
-          version: 6.11.3
+          # aqt 3.3.0 cannot find Qt 6.11 for Windows, whose folders have moved. The window needs 6.8.
+          version: ${{ runner.os == 'Windows' && '6.10.3' || '6.11.3' }}
           archives: qtbase qtdeclarative ${{ runner.os == 'Linux' && 'icu' || '' }}
           cache: true
       - if: runner.os == 'Linux'

@@ -16,4 +16,9 @@ for file in "${files[@]}"; do
 done
 # The build has left a note where it has put the types of our own module.
 modules=$(sed -n 's/^buildDir="\(.*\)"/\1/p' crates/window/.qmlls.ini)
+# Builds with and without the pretend reader leave it in the same place, and the tests need the one with it.
+if ! grep -q PretendReader "$modules/Locutura/plugin.qmltypes"; then
+    touch crates/window/build.rs
+    cargo build -p locutura-window --all-features --locked --quiet
+fi
 qmllint --max-warnings 0 -I "$modules" "${files[@]}"
