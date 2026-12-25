@@ -102,7 +102,9 @@ mod tests {
     const EM: f32 = 20.0;
 
     fn stretches(ink: &[(u32, u32)]) -> Vec<Stretch> {
-        ink.iter().map(|&(left, right)| Stretch { left, right, ink: 6 * (right - left) }).collect()
+        ink.iter()
+            .map(|&(left, right)| Stretch { left, right, ink: 6 * (right - left), ends_clause: false })
+            .collect()
     }
 
     fn line(top: u32, ink: &[(u32, u32)]) -> Line {
@@ -173,7 +175,7 @@ mod tests {
     #[test]
     fn a_word_of_the_same_length_with_less_ink_is_another_one() {
         let known = [line(0, &[(10, 60)])];
-        let found = [Stretch { left: 10, right: 60, ink: 200 }];
+        let found = [Stretch { left: 10, right: 60, ink: 200, ends_clause: false }];
         assert_eq!(fit(&known, &[Found { top: 0, bottom: 20, stretches: &found }], EM), None);
     }
 

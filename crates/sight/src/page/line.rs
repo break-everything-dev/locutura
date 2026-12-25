@@ -6,7 +6,7 @@ use super::turn::Found;
 use super::words::{Word, words_in};
 use crate::SightError;
 use crate::ink::{Stretch, Style};
-use crate::networks::Reading;
+use crate::networks::{Letter, Reading};
 
 /// One line of the page: where its ink stands and what has been read of it.
 #[derive(Debug, Clone, Default)]
@@ -172,6 +172,28 @@ impl Line {
         pieces
     }
 
+    /// From which stretch on the recogniser should look to read those from `begin` to `end`. An "I" at the
+    /// beginning looks like a "1" or a bracket, so it is shown with the word before it.
+    fn with_context(&self, begin: usize, end: usize, style: &Style) -> usize {
+        /// In em. A letter that is wider can be told from others.
+        const NARROW: f32 = 0.5;
+
+        let is_blank = |at: usize| {
+            (self.stretches[at].left - self.stretches[at - 1].right) as f32 >= style.surely_blank()
+        };
+        let word = (begin + 1..end).find(|&at| is_blank(at)).unwrap_or(end);
+        let width = (self.stretches[word - 1].right - self.stretches[begin].left) as f32;
+        if begin == 0 || style.blankless || width > NARROW * style.em {
+            return begin;
+        }
+        (1..begin).rev().find(|&at| is_blank(at)).unwrap_or(0)
+    }
+
+    /// Whether a clause ends with these stretches.
+    pub(super) fn ends_clause(&self, piece: &std::ops::Range<usize>) -> bool {
+        self.stretches[piece.end - 1].ends_clause
+    }
+
     /// Whether all that is new is one small mark behind a sure blank.
     pub(super) fn has_new_mark(&self, style: &Style) -> bool {
         let left = self.left();
@@ -242,7 +264,15 @@ impl Line {
     ) -> Result<(), SightError> {
         let (Some(first), Some(last)) = (pieces.first(), pieces.last()) else { return Ok(()) };
         let mut range = first.start..last.end;
-        let mut reading = recognise(self.area(&range, style))?;
+        let context = self.with_context(range.start, range.end, style);
+        let mut reading = recognise(self.area(&(context..range.end), style))?;
+        if context < range.start {
+            let border =
+                u32::midpoint(self.stretches[range.start - 1].right, self.stretches[range.start].left);
+            let is_new = |letter: &Letter| letter.column > border as f32 && letter.glyph != ' ';
+            let known = reading.letters.iter().position(is_new).unwrap_or(reading.letters.len());
+            reading.letters.drain(..known);
+        }
         if style.blankless && until == Until::LastBlank {
             range.end = self.keep_whole_letters(&mut reading, range.clone(), style);
         }

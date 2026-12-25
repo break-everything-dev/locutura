@@ -99,6 +99,8 @@ pub(crate) struct Stretch {
     /// How much ink there is, in pixels of a picture that may have been shrunk. Only good to compare it
     /// with that of another look.
     pub(crate) ink: u32,
+    /// Whether it ends with a full stop, a comma or the like, and a blank follows.
+    pub(crate) ends_clause: bool,
 }
 
 /// Finds ink. Keeps its memory from picture to picture, so that looking costs no allocation.
@@ -131,9 +133,18 @@ impl Finder {
                     left: columns.start as u32 * step,
                     right: (columns.end as u32 * step).min(picture.width()),
                     ink,
+                    ends_clause: false,
                 };
                 self.stretches.push(stretch);
             });
+            for at in first + 1..self.stretches.len() {
+                let (before, next) = (self.stretches[at - 1], self.stretches[at]);
+                if (next.left - before.right) as f32 >= style.surely_blank() {
+                    let columns = (before.left / step) as usize..(before.right / step) as usize;
+                    self.stretches[at - 1].ends_clause =
+                        self.strokes.end_with_mark(rows.clone(), columns, grid.em);
+                }
+            }
             if self.stretches.len() > first {
                 self.bands.push(Band {
                     top: rows.start as u32 * step,

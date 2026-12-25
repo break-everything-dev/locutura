@@ -191,7 +191,9 @@ impl Page {
             }
             let until = if is_last && !rests { Until::LastBlank } else { Until::End { is_last } };
             let pieces = line.unread(style, until, at);
-            let alone = pieces.len() == 1 && until == Until::LastBlank && !style.blankless;
+            // A voice can go on when a clause is complete, so its last word waits for nobody.
+            let may_wait = |piece| !line.ends_clause(piece) && !style.blankless;
+            let alone = pieces.len() == 1 && until == Until::LastBlank && may_wait(&pieces[0]);
             if alone && at.since(*self.waits.get_or_insert(at)) < COMPANY {
                 waits = true;
                 continue;
