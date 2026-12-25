@@ -22,17 +22,22 @@ pub struct Web {
 impl Web {
     /// A connection that is opened when it is needed.
     pub fn new() -> Self {
-        let program =
-            concat!("Locutura/", env!("CARGO_PKG_VERSION"), " (+", env!("CARGO_PKG_REPOSITORY"), ")");
-        let config = Agent::config_builder()
-            .user_agent(program)
-            .http_status_as_error(false)
-            .max_redirects(0)
-            .timeout_connect(Some(Duration::from_secs(15)))
-            .tls_config(encryption())
-            .build();
-        Self { agent: config.new_agent() }
+        Self { agent: connection() }
     }
+}
+
+/// How Locutura connects to anybody: it says who it is, checks certificates, and does not follow when it is
+/// sent elsewhere. An answer with an error in it is an answer.
+pub fn connection() -> Agent {
+    let program = concat!("Locutura/", env!("CARGO_PKG_VERSION"), " (+", env!("CARGO_PKG_REPOSITORY"), ")");
+    let config = Agent::config_builder()
+        .user_agent(program)
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .tls_config(encryption())
+        .build();
+    config.new_agent()
 }
 
 impl Default for Web {

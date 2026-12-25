@@ -8,10 +8,12 @@
 mod assign;
 mod clues;
 mod fit;
+mod recast;
 mod wish;
 
 pub use assign::{cast, welcome};
 pub use clues::says_something;
+pub use recast::recast;
 pub use wish::{Register, Wish};
 
 /// How much somebody matters, for [`locutura_core::Character::weight`]. From 100 on nobody

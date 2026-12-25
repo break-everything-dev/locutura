@@ -17,7 +17,7 @@ use x11rb::{
     rust_connection::{ReplyError, ReplyOrIdError, RustConnection},
 };
 
-use crate::{Camera, PlatformError, Target, ranking::Candidate};
+use crate::{Camera, OnScreen, PlatformError, Target, ranking::Candidate};
 
 pub use keys::press_next;
 #[cfg(test)]
@@ -83,4 +83,14 @@ pub fn foreground() -> Result<Option<Candidate>, PlatformError> {
 /// Opens a camera on a window.
 pub fn open(target: &Target) -> Result<Box<dyn Camera>, PlatformError> {
     Ok(Box::new(camera::WindowCamera::open(target)?))
+}
+
+/// Where on the screen the picture of a window is.
+pub fn place(target: &Target) -> Result<OnScreen, PlatformError> {
+    let place = window::Desktop::connect()?.place(target.id as Window);
+    match place {
+        Ok(place) => place.ok_or_else(super::hidden),
+        Err(error) if is_gone(&error) => Err(PlatformError::Closed),
+        Err(error) => Err(failed("Looking for the window")(error)),
+    }
 }

@@ -1,0 +1,270 @@
+//! The thread that looks at the text box.
+//!
+//! While the game types it looks about thirty times a second, otherwise about ten times. A look at a
+//! window that has not changed takes a few microseconds, because the system says so itself.
+
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
+
+use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, TryRecvError};
+use locutura_core::{Area, Areas, Look, Moment, Picture};
+use locutura_platform::{Camera, PlatformError, Shot, Work};
+
+use crate::clock::Clock;
+use crate::desk::Message;
+use crate::runner::yield_to_game;
+use crate::world::{BoxReader, Failure, Sight};
+
+/// Between two looks while the game types. Letters come every 10 to 50 ms, and nothing can be said before
+/// a whole word is there.
+const TYPING: Duration = Duration::from_millis(33);
+/// Between two looks while nothing moves. A line begins with up to this delay, which nobody hears: its
+/// first words take longer to be typed.
+const RESTING: Duration = Duration::from_millis(100);
+/// The game counts as typing until so long after the last news from the text box.
+const LIVELY: Duration = Duration::from_millis(600);
+/// Between two looks at a window that cannot be seen.
+const HIDDEN: Duration = Duration::from_millis(500);
+/// After something has gone wrong. The camera needs a moment to help itself.
+const TROUBLE: Duration = Duration::from_secs(1);
+
+/// What the eyes are told.
+pub enum EyesOrder {
+    /// Look at this window.
+    Watch {
+        /// Comes back with everything that is seen there.
+        session: u64,
+        /// A camera on the window.
+        camera: Box<dyn Camera>,
+        /// Where to look.
+        areas: Areas,
+    },
+    /// Look elsewhere in the same window.
+    Areas(Areas),
+    /// The files for reading have arrived.
+    TryAgain,
+    /// Take a picture of the whole window and give it to somebody, who must not take long.
+    Photograph(Box<dyn FnOnce(Result<Photo, String>) + Send>),
+    /// Stop looking.
+    Leave,
+}
+
+/// What the eyes have to say.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EyesNews {
+    /// There is something new in the text box.
+    Look(Look),
+    /// Something stands in the way, or nothing does any more.
+    Trouble(Option<String>),
+    /// The window is gone.
+    Closed,
+}
+
+/// A picture of the whole window.
+#[derive(Debug, Clone)]
+pub struct Photo {
+    /// The picture.
+    pub picture: Arc<Picture>,
+    /// Two pictures with the same number are the same.
+    pub number: u64,
+}
+
+/// Looks at one window after the other.
+pub struct Eyes {
+    sight: Arc<dyn Sight>,
+    news: Sender<Message>,
+    watching: Option<Watching>,
+    due: Option<Moment>,
+}
+
+struct Watching {
+    session: u64,
+    camera: Box<dyn Camera>,
+    areas: Areas,
+    reader: Option<Box<dyn BoxReader>>,
+    text: Picture,
+    name: Picture,
+    whole: Arc<Picture>,
+    number: u64,
+    lively_until: Moment,
+    trouble: Option<String>,
+}
+
+/// What came of a look.
+enum Seen {
+    News(Look),
+    Nothing,
+    Hidden,
+}
+
+impl Eyes {
+    /// Eyes that are still closed.
+    pub fn new(sight: Arc<dyn Sight>, news: Sender<Message>) -> Self {
+        Self { sight, news, watching: None, due: None }
+    }
+
+    /// Follows orders and looks, until nobody can give orders any more.
+    pub fn run(mut self, orders: &Receiver<EyesOrder>, clock: Clock) {
+        yield_to_game(Work::Punctual);
+        loop {
+            let order = match self.due() {
+                None => orders.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                Some(due) if self.is_lively(clock.now()) => {
+                    // Windows wakes a thread that waits for a message only every 16 ms, but one that
+                    // sleeps to the millisecond.
+                    thread::sleep(due.since(clock.now()));
+                    orders.try_recv().map_err(|error| match error {
+                        TryRecvError::Empty => RecvTimeoutError::Timeout,
+                        TryRecvError::Disconnected => RecvTimeoutError::Disconnected,
+                    })
+                }
+                Some(due) => orders.recv_deadline(clock.instant(due)),
+            };
+            match order {
+                Ok(order) => self.obey(order, clock.now()),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return,
+            }
+            if self.due().is_some_and(|due| due <= clock.now()) {
+                self.step(clock.now());
+            }
+        }
+    }
+
+    /// When to look next. Nothing if there is nothing to look at.
+    pub const fn due(&self) -> Option<Moment> {
+        self.due
+    }
+
+    /// Does what it is told.
+    pub fn obey(&mut self, order: EyesOrder, now: Moment) {
+        match order {
+            EyesOrder::Watch { session, camera, areas } => {
+                self.watching = Some(Watching::new(session, camera, areas));
+                self.due = Some(now);
+            }
+            EyesOrder::Areas(areas) => {
+                if let Some(watching) = &mut self.watching {
+                    if areas.text != watching.areas.text {
+                        // What was learnt about the letters may come from the wrong place.
+                        watching.reader = None;
+                    }
+                    watching.areas = areas;
+                    self.due = Some(now);
+                }
+            }
+            EyesOrder::TryAgain => self.due = self.watching.as_ref().map(|_| now),
+            EyesOrder::Photograph(whom) => whom(self.photograph()),
+            EyesOrder::Leave => (self.watching, self.due) = (None, None),
+        }
+    }
+
+    /// Looks once.
+    pub fn step(&mut self, now: Moment) {
+        let Some(watching) = &mut self.watching else {
+            self.due = None;
+            return;
+        };
+        let session = watching.session;
+        let tell = |news| {
+            // If nobody listens, the program is about to end.
+            let _ = self.news.send(Message::Eyes(session, news));
+        };
+        let (pause, trouble) = match watching.look(&*self.sight, now) {
+            Ok(None) => {
+                self.due = None;
+                return;
+            }
+            Ok(Some(Seen::Hidden)) => (HIDDEN, Some(MINIMISED.to_owned())),
+            Ok(Some(seen)) => {
+                if let Seen::News(look) = seen {
+                    tell(EyesNews::Look(look));
+                }
+                let pause = if watching.is_lively(now) { TYPING } else { RESTING };
+                (pause, watching.reader.as_ref().and_then(|reader| reader.trouble()))
+            }
+            Err(failure) if is_closed(&failure) => {
+                tell(EyesNews::Closed);
+                (self.watching, self.due) = (None, None);
+                return;
+            }
+            Err(failure) => (TROUBLE, Some(failure.to_string())),
+        };
+        if trouble != watching.trouble {
+            watching.trouble.clone_from(&trouble);
+            tell(EyesNews::Trouble(trouble));
+        }
+        let reader_due = watching.reader.as_ref().and_then(|reader| reader.due());
+        let next = now + pause;
+        self.due = Some(reader_due.map_or(next, |due| due.max(now + Duration::from_millis(1)).min(next)));
+    }
+
+    fn is_lively(&self, now: Moment) -> bool {
+        self.watching.as_ref().is_some_and(|watching| watching.is_lively(now))
+    }
+
+    fn photograph(&mut self) -> Result<Photo, String> {
+        let watching = self.watching.as_mut().ok_or("No game is being read.")?;
+        // Somebody may still be looking at the last picture. Then they keep it and we get a copy.
+        let shot = watching.camera.shoot(Area::WHOLE, Arc::make_mut(&mut watching.whole));
+        match shot.map_err(|error| error.to_string())? {
+            Shot::New => watching.number += 1,
+            Shot::Same => {}
+            Shot::Hidden => return Err(MINIMISED.to_owned()),
+        }
+        Ok(Photo { picture: Arc::clone(&watching.whole), number: watching.number })
+    }
+}
+
+const MINIMISED: &str = "The window of the game is minimised. Bring it back, and the reading goes on.";
+
+impl Watching {
+    fn new(session: u64, camera: Box<dyn Camera>, areas: Areas) -> Self {
+        Self {
+            session,
+            camera,
+            areas,
+            reader: None,
+            text: Picture::default(),
+            name: Picture::default(),
+            whole: Arc::default(),
+            number: 0,
+            lively_until: Moment::default(),
+            trouble: None,
+        }
+    }
+
+    fn is_lively(&self, now: Moment) -> bool {
+        now < self.lively_until
+    }
+
+    /// Looks at the text box. Nothing if there is none, or nobody who could read it.
+    fn look(&mut self, sight: &dyn Sight, now: Moment) -> Result<Option<Seen>, Failure> {
+        let Some(text) = self.areas.text else { return Ok(None) };
+        if self.reader.is_none() {
+            self.reader = sight.box_reader()?;
+        }
+        let Some(reader) = &mut self.reader else { return Ok(None) };
+        let mut shots = [self.camera.shoot(text, &mut self.text)?, Shot::Same];
+        if let Some(name) = self.areas.name {
+            shots[1] = self.camera.shoot(name, &mut self.name)?;
+        }
+        if shots.contains(&Shot::Hidden) {
+            return Ok(Some(Seen::Hidden));
+        }
+        if !shots.contains(&Shot::New) && reader.due().is_none_or(|due| due > now) {
+            return Ok(Some(Seen::Nothing));
+        }
+        let name = self.areas.name.map(|_| &self.name).filter(|name| !name.is_empty());
+        let look = reader.look(&self.text, name, now)?;
+        if look.is_some() || reader.due().is_some_and(|due| due < now + RESTING) {
+            self.lively_until = now + LIVELY;
+        }
+        Ok(Some(look.map_or(Seen::Nothing, Seen::News)))
+    }
+}
+
+fn is_closed(failure: &Failure) -> bool {
+    matches!(failure.downcast_ref(), Some(PlatformError::Closed))
+}

@@ -1,0 +1,301 @@
+//! What can be typed.
+
+use std::path::PathBuf;
+
+use clap::{Args, Parser, Subcommand};
+use locutura_core::Area;
+
+/// Gives a voice to games that have none: reads their dialogue aloud while it is being typed.
+///
+/// Begin with `locutura fetch`, start your game, and then type `locutura play`.
+#[derive(Debug, Parser)]
+#[command(name = "locutura", version, arg_required_else_help = true, disable_help_subcommand = true)]
+pub struct Arguments {
+    /// Print answers as JSON, one object in each line, for other programs.
+    #[arg(long, global = true)]
+    pub json: bool,
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Read a game aloud: the window in front, or the one that is named.
+    Play {
+        /// A part of the title of its window.
+        #[arg(long, value_name = "TITLE")]
+        window: Option<String>,
+        /// The profile to use instead of the one that fits.
+        #[arg(long, value_name = "PROFILE")]
+        game: Option<String>,
+    },
+    /// Stop reading the game.
+    Stop,
+    /// The windows that could be read, the most likely games first.
+    Targets,
+    /// How things are: what is read, who speaks, what stands in the way.
+    Status {
+        /// Go on until Ctrl+C, and print every line that is said.
+        #[arg(long)]
+        follow: bool,
+    },
+    /// Be quiet.
+    Pause,
+    /// Speak again, from where it stopped.
+    Resume,
+    /// Skip the rest of the line.
+    Skip,
+    /// Say the last line again.
+    Repeat,
+    /// Describe the picture. Needs an assistant in the settings.
+    Describe,
+    /// The pace, 1 being usual. It counts at once, in the middle of a word.
+    Pace {
+        /// From 0.5 to 3. Without it, the present one is shown.
+        pace: Option<f32>,
+    },
+    /// How loud.
+    Volume {
+        /// From 0 to 1. Without it, the present one is shown.
+        volume: Option<f32>,
+    },
+    /// Where the text box and the name plate are.
+    #[command(subcommand)]
+    Areas(Areas),
+    /// The profiles of your games.
+    #[command(subcommand)]
+    Game(Game),
+    /// Find out who is in a game and how they sound. Asks the Visual Novel Database and Steam.
+    Research(Research),
+    /// Everybody in the game, and their voices.
+    Cast {
+        /// The profile, if it is not the one of the game that is being read.
+        #[arg(long, value_name = "PROFILE")]
+        game: Option<String>,
+    },
+    /// Hear or change the voice of somebody.
+    Voice(Voice),
+    /// The engines that can speak.
+    Engines,
+    /// The voices of an engine.
+    Voices {
+        /// The engine. Without it, the one that speaks now.
+        engine: Option<String>,
+    },
+    /// Say something.
+    Say {
+        /// The words.
+        text: String,
+        /// The voice. `locutura voices` lists them.
+        #[arg(long)]
+        voice: Option<String>,
+        /// Its engine.
+        #[arg(long)]
+        engine: Option<String>,
+    },
+    /// What can be fetched, from whom, how large it is and what it is for.
+    Downloads,
+    /// Fetch what is needed for reading, or what is named. Goes on where it stopped.
+    Fetch {
+        /// Their names in `locutura downloads`.
+        ids: Vec<String>,
+    },
+    /// Delete something that was fetched, or stop fetching it.
+    Discard {
+        /// Its name in `locutura downloads`.
+        id: String,
+    },
+    /// Show the settings, show one, or change one: `locutura settings reading.press_next true`.
+    Settings {
+        /// Its name, as this command lists it.
+        key: Option<String>,
+        /// The new value.
+        value: Option<String>,
+    },
+    /// The key of your assistant, kept in the credential store of the system.
+    #[command(subcommand)]
+    Key(Key),
+    /// The loudspeakers that there are.
+    Devices,
+    /// Everybody on the internet whom Locutura might ever contact, and when.
+    Hosts,
+    /// Run the reader itself. The other commands start it when they need it.
+    Service {
+        /// Play nothing, but take as long as playing would: for machines without a sound card.
+        #[arg(long)]
+        silent: bool,
+    },
+    /// End the reader.
+    Quit,
+    /// Delete everything that Locutura has stored. Says first what that is, and asks.
+    Uninstall {
+        /// Keep the profiles of your games.
+        #[arg(long)]
+        keep_profiles: bool,
+        /// Do not ask.
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Areas {
+    /// Look for them. The game should show a line of dialogue.
+    Find {
+        /// Read there from now on, without asking.
+        #[arg(long)]
+        r#use: bool,
+    },
+    /// Where they are now.
+    Show,
+    /// Read there from now on.
+    Set(Places),
+    /// What would be read there at this moment. Changes nothing.
+    Try(Places),
+    /// Save a picture of the game, to measure on it.
+    Picture {
+        /// A PNG file. It is replaced if it is there.
+        file: PathBuf,
+    },
+}
+
+/// Places in the picture of the game, in fractions of its width and height, so that they fit every resolution.
+#[derive(Debug, Args)]
+pub struct Places {
+    /// The text box: left, top, width, height, such as `0.1,0.72,0.8,0.25`.
+    #[arg(long, value_name = "L,T,W,H", value_parser = area)]
+    pub text: Option<Area>,
+    /// The name plate, likewise.
+    #[arg(long, value_name = "L,T,W,H", value_parser = area)]
+    pub name: Option<Area>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Game {
+    /// All of them.
+    List,
+    /// One of them, as its file says it.
+    Show {
+        /// Its name in `locutura game list`. Without it, that of the game that is being read.
+        id: Option<String>,
+    },
+    /// Change one in your editor (the variable EDITOR).
+    Edit {
+        /// Its name in `locutura game list`. Without it, that of the game that is being read.
+        id: Option<String>,
+    },
+    /// Delete one.
+    Delete {
+        /// Its name in `locutura game list`.
+        id: String,
+    },
+    /// Take over a profile that somebody else has made.
+    Import {
+        /// Its file.
+        file: PathBuf,
+    },
+    /// Copy one to a file, to pass it on. It contains nothing about you.
+    Export {
+        /// Its name in `locutura game list`.
+        id: String,
+        /// The file. It is replaced if it is there.
+        file: PathBuf,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct Research {
+    /// The title of the game, or a part of it.
+    pub title: String,
+    /// Which of the games that were found. Without it, they are listed.
+    #[arg(long, value_name = "KEY")]
+    pub take: Option<String>,
+    /// The profile to add to. Without it, that of the game that is being read, or a new one.
+    #[arg(long, value_name = "PROFILE")]
+    pub game: Option<String>,
+    /// Print a question instead that you can paste into any chat with a language model.
+    #[arg(long, conflicts_with_all = ["take", "answer"])]
+    pub question: bool,
+    /// Take the answer of such a chat from this file, or from `-`, which is what you type.
+    #[arg(long, value_name = "FILE", conflicts_with = "take")]
+    pub answer: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct Voice {
+    /// The name of the character, or `narrator`.
+    pub name: String,
+    /// The profile, if it is not the one of the game that is being read.
+    #[arg(long, value_name = "PROFILE")]
+    pub game: Option<String>,
+    #[command(flatten)]
+    pub what: What,
+}
+
+/// What to do about a voice. Without any of these, it is shown.
+#[derive(Debug, Args)]
+#[group(multiple = false)]
+#[expect(clippy::struct_excessive_bools, reason = "only one of them can be given")]
+pub struct What {
+    /// Hear it.
+    #[arg(long)]
+    pub hear: bool,
+    /// Another one that suits as well.
+    #[arg(long)]
+    pub next: bool,
+    /// A woman's or a girl's.
+    #[arg(long)]
+    pub woman: bool,
+    /// A man's or a boy's.
+    #[arg(long)]
+    pub man: bool,
+    /// A younger one.
+    #[arg(long)]
+    pub younger: bool,
+    /// An older one.
+    #[arg(long)]
+    pub older: bool,
+    /// This one. `locutura voices` lists them.
+    #[arg(long, value_name = "VOICE")]
+    pub set: Option<String>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Key {
+    /// Whether there is one. It is never shown.
+    Show,
+    /// Keep one. It is read from what you type and not from the command, which would be remembered by the shell.
+    Set,
+    /// Delete it.
+    Forget,
+}
+
+fn area(text: &str) -> Result<Area, String> {
+    let numbers: Result<Vec<f32>, _> = text.split(',').map(|number| number.trim().parse()).collect();
+    match numbers.as_deref() {
+        Ok(&[left, top, width, height]) => {
+            Area::new(left, top, width, height).map_err(|error| error.to_string())
+        }
+        _ => Err("four numbers from 0 to 1 are needed, such as 0.1,0.72,0.8,0.25".to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory as _;
+
+    use super::*;
+
+    #[test]
+    fn everything_that_can_be_typed_makes_sense() {
+        Arguments::command().debug_assert();
+    }
+
+    #[test]
+    fn an_area_is_four_numbers() {
+        assert_eq!(area("0.1, 0.7,0.8,0.2").unwrap().top(), 0.7);
+        assert!(area("0.1,0.7,0.8").is_err());
+        assert!(area("0.1,0.7,0,0.2").is_err());
+        assert!(area("left").is_err());
+    }
+}

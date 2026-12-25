@@ -14,7 +14,7 @@ mod puppet;
 use std::{thread::sleep, time::Duration};
 
 use locutura_core::{Area, PIXEL, Picture};
-use locutura_platform::{Camera, PlatformError, Shot, foreground, open, press_next, targets};
+use locutura_platform::{Camera, PlatformError, Shot, foreground, open, place, press_next, targets};
 use puppet::{Puppet, until};
 
 /// Time enough to read every line of the story to its end.
@@ -64,6 +64,18 @@ fn bring_to_front(game: &mut Puppet) {
 
 fn text_box() -> Area {
     Area::new(0.05, 0.68, 0.9, 0.3).unwrap()
+}
+
+#[test]
+#[ignore = "needs a screen"]
+fn the_place_of_the_window_is_known() {
+    let mut game = Puppet::open(800, 450);
+    let target = game.target();
+    let found = place(&target).unwrap();
+    assert_eq!((found.width, found.height), open(&target).unwrap().size());
+    assert!(found.top >= 0, "{found:?}");
+    game.order("minimise");
+    until("the window has gone", || place(&target).is_err().then_some(()));
 }
 
 #[test]
