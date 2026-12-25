@@ -4,12 +4,12 @@ use std::time::Duration;
 
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use locutura_audio::{Feed, Mixer, Sounding, mixer};
-use locutura_casting::Folders;
+use locutura_casting::{Folders, Http};
 use locutura_core::{Areas, Moment, Profile, Settings};
 use locutura_protocol::{Answer, News, Reply, Request, Status};
 use locutura_testkit::Playthrough;
 
-use super::{MadeUpGame, NobodyListens, world};
+use super::{MadeUpGame, NoInternet, NobodyListens, world};
 use crate::client::{Client, Outgoing, Question};
 use crate::desk::{Desk, Inbox, Message, Ways};
 use crate::eyes::{Eyes, EyesOrder};
@@ -17,7 +17,7 @@ use crate::runner::Runner;
 use crate::scene::{Scene, SceneOrder};
 use crate::sound::{SoundNews, SoundOrder};
 use crate::voice::{Voice, VoiceOrder};
-use crate::world::{Key, Windows as _};
+use crate::world::{Key, Windows as _, World};
 
 const RATE: u32 = 48_000;
 /// One step of the clock: as much sound as a sound card asks for at once.
@@ -72,6 +72,16 @@ pub struct Rehearsal {
 
 /// A rehearsal of this play. Files go into `home`. It begins as soon as somebody asks for the window to be read.
 pub fn rehearse(play: Playthrough, settings: Settings, home: &std::path::Path) -> Rehearsal {
+    rehearse_with(play, settings, home, Arc::new(NoInternet))
+}
+
+/// The same with somebody who answers questions to the internet and to the assistant.
+pub fn rehearse_with(
+    play: Playthrough,
+    settings: Settings,
+    home: &std::path::Path,
+    web: Arc<dyn Http>,
+) -> Rehearsal {
     let clock = Arc::new(AtomicU64::new(0));
     let time = clock.clone();
     let time = Arc::new(move || Duration::from_micros(time.load(Relaxed)));
@@ -92,7 +102,7 @@ pub fn rehearse(play: Playthrough, settings: Settings, home: &std::path::Path) -
         keys,
         errands: Runner::at_once(),
         clerk: Runner::at_once(),
-        world: world(&game, Arc::new(NobodyListens)),
+        world: World { web, ..world(&game, Arc::new(NobodyListens)) },
         folders: Folders::within(home),
     };
     let (client, replies) = Client::new();

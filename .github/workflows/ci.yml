@@ -88,6 +88,30 @@ jobs:
           cache-directories: ~/.cache/locutura-voices
       - run: scripts/check-voices.sh
 
+  # Everything together, as players have it, and what it costs.
+  whole:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0  # v2.9.3
+        with:
+          cache-directories: ~/.cache/locutura-whole/models
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev xvfb openbox libxkbcommon-x11-0 libxcursor1 libxi6
+      - if: runner.os == 'Windows'
+        name: Make the screen as large as people have it
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - run: scripts/check-whole.sh
+
   window:
     strategy:
       fail-fast: false

@@ -1,13 +1,15 @@
 //! The whole chain, from the picture to the ear, in simulated time.
 
+use std::sync::Arc;
 use std::time::Duration;
 
-use locutura_core::{Area, Areas, Character, OnNext, Profile, Reading, Settings};
+use locutura_casting::{Http, Request as Asked, Response};
+use locutura_core::{Area, Areas, AssistantKind, Character, Describe, OnNext, Profile, Reading, Settings};
 use locutura_protocol::{Answer, News, Request};
 use locutura_testkit::{Playthrough, Stage, Story, Style};
 use tempfile::TempDir;
 
-use crate::rehearsal::{Rehearsal, rehearse};
+use crate::rehearsal::{Rehearsal, rehearse, rehearse_with};
 
 const SHORT: &str = "Cast: Ada, Ben\n\
     The harbour was quiet, and nobody had lit the lamps yet.\n\
@@ -314,4 +316,41 @@ fn when_nothing_moves_nothing_happens() {
     assert!(looks <= 610, "{looks} looks in a minute");
     assert!(wakes <= 20, "the desk was woken {wakes} times in a minute");
     assert!(!rehearsal.is_awake(), "the sound card rests");
+}
+
+/// An assistant that sees the same in every picture.
+struct SeesHarbour;
+
+impl Http for SeesHarbour {
+    fn send(&self, _: &Asked) -> Result<Response, String> {
+        let body = br#"{"message": {"content": "A quiet harbour at dusk."}}"#.to_vec();
+        Ok(Response { status: 200, body, ..Response::default() })
+    }
+}
+
+#[test]
+fn every_new_scene_is_described_if_the_player_wants_that_and_never_over_a_line() {
+    let story = "[harbour]\nThe harbour was quiet.\nNobody came.\n[workshop]\nThe workshop was not.";
+    let mut settings = Settings::default();
+    settings.scene.describe = Describe::OnChange;
+    settings.assistant.kind = AssistantKind::Ollama;
+    settings.assistant.model = "sees".into();
+    let home = tempfile::tempdir().unwrap();
+    let stage = Stage::new(Story::parse(story).unwrap(), Style::default(), 1280, 720);
+    let play = Playthrough::new(stage, None);
+    let mut rehearsal = rehearse_with(play, settings, home.path(), Arc::new(SeesHarbour));
+    rehearsal.watch(Profile::default(), Some(areas()));
+    for _ in 0..3 {
+        listen(&mut rehearsal);
+        // Not more often than every twenty seconds, however quickly somebody walks through the scenes.
+        rehearsal.play(ms(21_000));
+        rehearsal.game.next();
+    }
+    // The first scene stands there before a letter is typed.
+    assert_eq!(
+        rehearsal.words(),
+        "A quiet harbour at dusk. The harbour was quiet. Nobody came. The workshop was not. A quiet harbour at dusk."
+    );
+    rehearsal.ask(Request::Leave);
+    assert!(matches!(rehearsal.ask(Request::Describe), Some(Err(_))), "there is nothing to describe");
 }

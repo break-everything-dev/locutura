@@ -125,6 +125,9 @@ pub enum Command {
         #[arg(long)]
         silent: bool,
     },
+    /// Play a made-up game to the reader, and measure how it does. Takes two to four minutes, needs no
+    /// screen, and makes no sound.
+    Bench(Bench),
     /// End the reader.
     Quit,
     /// Delete everything that Locutura has stored. Says first what that is, and asks.
@@ -136,6 +139,22 @@ pub enum Command {
         #[arg(long)]
         yes: bool,
     },
+}
+
+#[derive(Debug, Args)]
+pub struct Bench {
+    /// The engine. Without it, the best one that can speak.
+    #[arg(long)]
+    pub engine: Option<String>,
+    /// Read with the small network.
+    #[arg(long)]
+    pub light: bool,
+    /// Let the game go on by itself, that many milliseconds after each line. Otherwise somebody listens first.
+    #[arg(long, value_name = "MS")]
+    pub auto: Option<u64>,
+    /// Let the picture behind the text move.
+    #[arg(long)]
+    pub moving: bool,
 }
 
 #[derive(Debug, Subcommand)]

@@ -1,5 +1,5 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crossbeam_channel::Sender;
 use locutura_core::{Area, Picture};
@@ -34,6 +34,21 @@ struct Inside {
     hidden: bool,
     presses: u32,
     has_keyboard: bool,
+    /// When which picture was taken for the first time: the number of the line, and of letters on it.
+    seen: Vec<Sight>,
+    /// The time that drawing has taken, which no real game would take from us.
+    drawing: Duration,
+}
+
+/// A picture that was taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sight {
+    /// When.
+    pub at: Duration,
+    /// The number of the line in the story.
+    pub beat: usize,
+    /// How many letters were there.
+    pub letters: usize,
 }
 
 impl MadeUpGame {
@@ -53,6 +68,8 @@ impl MadeUpGame {
             hidden: false,
             presses: 0,
             has_keyboard: true,
+            seen: Vec::new(),
+            drawing: Duration::ZERO,
         };
         Arc::new(Self { shared: Arc::new(Shared { time, inside: Mutex::new(inside) }) })
     }
@@ -62,9 +79,37 @@ impl MadeUpGame {
         self.shared.now().truth.clone().unwrap_or_else(|| unreachable!("it has just been drawn"))
     }
 
+    /// All pictures that were taken and on which there was something new.
+    pub fn seen(&self) -> Vec<Sight> {
+        self.shared.lock().seen.clone()
+    }
+
+    /// The time that drawing the game has taken so far.
+    pub fn drawing(&self) -> Duration {
+        self.shared.lock().drawing
+    }
+
     /// The player presses "next".
     pub fn next(&self) {
         self.shared.press();
+    }
+
+    /// When the line began that is on the screen.
+    pub fn line_began(&self) -> Duration {
+        let inside = self.shared.now();
+        let beat = inside.seen.last().map_or(0, |sight| sight.beat);
+        inside
+            .seen
+            .iter()
+            .rev()
+            .take_while(|sight| sight.beat == beat)
+            .last()
+            .map_or(Duration::ZERO, |it| it.at)
+    }
+
+    /// From now on the game does not go on by itself.
+    pub fn stop(&self) {
+        self.shared.lock().play.set_auto(None);
     }
 
     /// How often "next" was pressed by the reader.
@@ -104,8 +149,16 @@ impl Shared {
         let mut guard = self.lock();
         let inside = &mut *guard;
         if inside.truth.is_none() || inside.stale_at.is_some_and(|at| at <= now) {
+            let begun = Instant::now();
             inside.picture.reset(inside.size.0, inside.size.1);
-            inside.truth = Some(inside.play.draw(now, &mut inside.picture));
+            let truth = inside.play.draw(now, &mut inside.picture);
+            inside.drawing += begun.elapsed();
+            let sight = Sight { at: now, beat: truth.beat, letters: truth.text.chars().count() };
+            if inside.seen.last().is_none_or(|last| (last.beat, last.letters) != (sight.beat, sight.letters))
+            {
+                inside.seen.push(sight);
+            }
+            inside.truth = Some(truth);
             inside.stale_at = inside.play.next_change(now);
             inside.number += 1;
         }

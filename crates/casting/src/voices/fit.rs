@@ -16,6 +16,8 @@ const WRONG_GENDER: f32 = 30.0;
 const GENDER_NOT_SAID: f32 = 3.0;
 const PER_AGE_STEP: f32 = 1.5;
 const PER_SEMITONE: f32 = 0.4;
+/// If a word asks for the pitch: whoever reads "a deep voice" waits for one.
+const PER_SEMITONE_BY_WORD: f32 = 0.65;
 const PER_LIVELINESS: f32 = 2.0;
 const PER_BRIGHTNESS: f32 = 1.2;
 const PER_PACE: f32 = 4.0;
@@ -112,8 +114,12 @@ impl<'a> Ensemble<'a> {
     /// How far a voice is from the wish. 0 is perfect.
     pub fn misfit(&self, wish: &Wish, voice: &Voice, how_much: u32) -> f32 {
         let card = voice.card;
-        // Most of a child's pitch has to be made, and every semitone of that is heard.
-        let per_semitone = if wish.age == AgeGroup::Child { 1.5 * PER_SEMITONE } else { PER_SEMITONE };
+        let per_semitone = match wish.age {
+            _ if wish.pitch_by_word => PER_SEMITONE_BY_WORD,
+            // Most of a child's pitch has to be made, and every semitone of that is heard.
+            AgeGroup::Child => 1.5 * PER_SEMITONE,
+            _ => PER_SEMITONE,
+        };
         let pitch = self.pitch_hz(wish).map_or(0.0, |wanted| semitones(wanted, card.pitch_hz).abs());
         let lacking = 1.0 - card.quality;
         let region = wish.accent.map_or(0.0, |accent| region_gap(accent, &card.accent.0));

@@ -1,10 +1,17 @@
+use std::path::Path;
+
 use locutura_protocol::Host;
+use locutura_sight::ModelPaths;
+use locutura_sight::models::{DETECTOR, ModelFile, SMALL, TINY};
 use locutura_speech::{EngineInfo, catalogue};
 
 use super::{Package, PinnedFile};
 
 /// The package with ONNX Runtime.
 pub const LIBRARY: &str = "onnxruntime";
+
+/// The package with the networks for reading.
+pub const READING: &str = "reading";
 
 /// The name of ONNX Runtime's library on this system.
 pub const fn library_name() -> &'static str {
@@ -22,20 +29,54 @@ pub fn hosts() -> Vec<Host> {
         ),
         host(
             "api.nuget.org",
-            "NuGet, by Microsoft: the library that runs the networks, when you fetch it. The installer brings \
-             it along, so only those who build Locutura themselves need it. It learns which file you fetch.",
+            "NuGet, by Microsoft: the library that runs the networks, when you fetch it. It learns which file \
+             you fetch.",
         ),
     ]
 }
 
-/// Everything that can be fetched. `library_is_here` says that ONNX Runtime came with the program.
-pub fn packages(library_is_here: bool) -> Vec<Package> {
-    let mut packages = Vec::new();
-    if !library_is_here {
-        packages.extend(onnx_runtime());
-    }
+/// Everything that can be fetched.
+pub fn packages() -> Vec<Package> {
+    let mut packages: Vec<Package> = onnx_runtime().into_iter().collect();
+    packages.push(reading());
     packages.extend(catalogue().iter().filter(|engine| !engine.files.is_empty()).map(engine));
     packages
+}
+
+/// The networks for reading and where each of them goes.
+fn networks() -> [(&'static str, ModelFile); 5] {
+    [
+        ("small/network.onnx", SMALL.network),
+        ("small/letters.yml", SMALL.letters),
+        ("tiny/network.onnx", TINY.network),
+        ("tiny/letters.yml", TINY.letters),
+        ("detector.onnx", DETECTOR),
+    ]
+}
+
+fn reading() -> Package {
+    let file = |(place, file): (&str, ModelFile)| {
+        let address = on_hugging_face(file.repository, file.revision, file.file, file.bytes, file.sha256);
+        PinnedFile { place: place.into(), ..address }
+    };
+    Package {
+        id: READING,
+        name: "The networks for reading".to_owned(),
+        purpose: "They find the text on the picture and read it.".to_owned(),
+        licence: "Apache-2.0. PP-OCRv6 by the PaddlePaddle authors".to_owned(),
+        essential: true,
+        files: networks().into_iter().map(file).collect(),
+    }
+}
+
+/// Where the networks lie in the folder of that package. `light` takes the small one for reading lines.
+pub fn reading_paths(folder: &Path, light: bool) -> ModelPaths {
+    let size = folder.join(if light { "tiny" } else { "small" });
+    ModelPaths {
+        lines: size.join("network.onnx"),
+        letters: size.join("letters.yml"),
+        detector: folder.join("detector.onnx"),
+    }
 }
 
 fn engine(engine: &EngineInfo) -> Package {
@@ -73,7 +114,7 @@ fn onnx_runtime() -> Option<Package> {
     } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         (132_385_594, 13_161_265, "4213d6d8c42ac4754865849cb139d31fc39127db6a326babf90bbc81a6eb52fc")
     } else {
-        // Whoever builds for another system puts the library beside the program.
+        // On another system there is no library that we have tried.
         return None;
     };
     Some(Package {
@@ -100,7 +141,7 @@ mod tests {
     #[test]
     fn every_file_is_pinned_and_comes_from_a_host_that_is_listed() {
         let hosts = hosts();
-        for package in packages(false) {
+        for package in packages() {
             assert!(!package.files.is_empty() && !package.licence.is_empty(), "{package:?}");
             for file in &package.files {
                 assert!(file.address.starts_with("https://"));
@@ -117,7 +158,8 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let shop = super::super::Packages::new(
             home.path().to_owned(),
-            packages(false),
+            None,
+            packages(),
             Box::new(super::super::Web::new()),
         );
         assert!(super::super::Web::new().bring("https://api.nuget.org/nothing", 0, 1).is_err());

@@ -361,3 +361,13 @@ fn nobody_can_be_recast_who_is_not_there() {
     let nobody = CharacterId("nobody".into());
     assert!(!recast(&mut profile, Some(&nobody), Wanted::Man, "harp", &sixty_voices(), &mut Vec::new()));
 }
+
+#[test]
+fn whoever_is_said_to_have_a_deep_voice_gets_one() {
+    let man = |id: &str, manner: &[&str]| somebody(id, Gender::Male, AgeGroup::Middle, manner, weight::MAIN);
+    let mut profile = of(vec![man("orlo", &["deep"]), man("ben", &[]), man("carl", &["high-pitched"])]);
+    cast(&mut profile, HARP, &sixty_voices());
+    let cards = sixty_voices();
+    let pitch = |id: &str| card(&cards, choice(&profile, id)).pitch_hz;
+    assert!(pitch("orlo") < pitch("ben") && pitch("ben") < pitch("carl"));
+}

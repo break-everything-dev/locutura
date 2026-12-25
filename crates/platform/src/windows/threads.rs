@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use windows::Win32::{
     Foundation::{E_ACCESSDENIED, FILETIME},
+    System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS},
     System::Threading::{
         GetCurrentProcess, GetCurrentThread, GetProcessTimes, SetThreadInformation, SetThreadPriority,
         THREAD_POWER_THROTTLING_CURRENT_VERSION, THREAD_POWER_THROTTLING_EXECUTION_SPEED,
@@ -60,6 +61,16 @@ pub fn processor_time() -> Result<Duration, PlatformError> {
     let steps =
         [system, own].map(|time| u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime));
     Ok(Duration::from_nanos(steps.iter().sum::<u64>() * 100))
+}
+
+/// What of our memory is really in the memory of the computer.
+pub fn memory_in_use() -> Result<u64, PlatformError> {
+    let size = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+    let mut counters = PROCESS_MEMORY_COUNTERS { cb: size, ..Default::default() };
+    // SAFETY: the handle of the calling process is always valid, and the structure says how large it is.
+    unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &raw mut counters, size) }
+        .map_err(failed("Measuring the memory"))?;
+    Ok(counters.WorkingSetSize as u64)
 }
 
 #[cfg(test)]

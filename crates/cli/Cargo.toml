@@ -20,5 +20,8 @@ serde_json.workspace = true
 tempfile = "3"
 toml.workspace = true
 
+[dev-dependencies]
+locutura-testkit.workspace = true
+
 [lints]
 workspace = true

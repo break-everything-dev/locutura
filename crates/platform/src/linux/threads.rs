@@ -9,9 +9,18 @@ use rustix::{
 
 use crate::{PlatformError, Work};
 
-/// There is nothing to prepare: X11 has always counted in real pixels.
+/// Asks the C library to give memory back that nobody uses.
+///
+/// Usually it keeps a store for each thread. Ours take a lot now and then and little otherwise, so these
+/// stores would hold 60 MB for nothing. Pixels need no preparation: X11 has always counted in real ones.
 #[expect(clippy::unnecessary_wraps, reason = "every system has the same functions, and others can fail")]
 pub fn set_up_process() -> Result<(), PlatformError> {
+    #[cfg(target_env = "gnu")]
+    // SAFETY: calls without pointers. If the library does not know a setting, it does nothing.
+    unsafe {
+        libc::mallopt(libc::M_ARENA_MAX, 1);
+        libc::mallopt(libc::M_TRIM_THRESHOLD, 128 * 1024);
+    }
     Ok(())
 }
 
@@ -35,6 +44,15 @@ pub fn step_back(work: Work) -> Result<(), PlatformError> {
 pub fn processor_time() -> Result<Duration, PlatformError> {
     let time = clock_gettime(ClockId::ProcessCPUTime);
     Ok(Duration::new(time.tv_sec as u64, time.tv_nsec as u32))
+}
+
+/// What of our memory is really in the memory of the computer.
+pub fn memory_in_use() -> Result<u64, PlatformError> {
+    let failed = |why: String| PlatformError::System { what: "Measuring the memory", why };
+    let about = std::fs::read_to_string("/proc/self/status").map_err(|error| failed(error.to_string()))?;
+    let line = about.lines().find_map(|line| line.strip_prefix("VmRSS:"));
+    let kilobytes = line.and_then(|rest| rest.split_whitespace().next()?.parse::<u64>().ok());
+    kilobytes.map(|count| count * 1024).ok_or_else(|| failed("the system does not say".to_owned()))
 }
 
 #[cfg(test)]

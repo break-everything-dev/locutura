@@ -10,6 +10,7 @@ use locutura_protocol::News;
 use super::Desk;
 use super::troubles::Place;
 use crate::client::Question;
+use crate::eyes::EyesOrder;
 use crate::sound::SoundOrder;
 use crate::world::Key;
 
@@ -44,6 +45,7 @@ impl Desk {
             before.shortcuts != now.shortcuts,
             before.speech.engine != now.speech.engine,
         );
+        let light = before.reading.light;
         if let Some(device) = device {
             self.order_sound(SoundOrder::Device(device));
         }
@@ -52,6 +54,9 @@ impl Desk {
         }
         if engine {
             self.forgive_engines();
+        }
+        if light != self.settings.reading.light {
+            self.order_eyes(EyesOrder::Light(!light));
         }
         self.follow_settings();
         self.tell(&News::Settings { settings: Box::new(self.settings.clone()) });
