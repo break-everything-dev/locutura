@@ -4,10 +4,43 @@
 //! The rest of the program sees only what is in this file. Each system has a folder with the same
 //! functions in it; a system that cannot do something says so with [`PlatformError::NotHere`] and a
 //! sentence that people understand.
+//!
+//! ```no_run
+//! # fn main() -> Result<(), locutura_platform::PlatformError> {
+//! use locutura_core::{Area, Picture};
+//! use locutura_platform::{Shot, open, targets};
+//!
+//! let game = targets()?.remove(0);
+//! let mut camera = open(&game)?;
+//! let mut picture = Picture::default();
+//! if camera.shoot(Area::WHOLE, &mut picture)? == Shot::New {
+//!     // … there is something to look at.
+//! }
+//! # Ok(()) }
+//! ```
 
+mod delivered;
+#[cfg(test)]
+mod on_screen;
+mod ranking;
+mod shortcut;
+#[cfg_attr(windows, path = "windows/mod.rs")]
+#[cfg_attr(target_os = "linux", path = "linux/mod.rs")]
+mod system;
+
+use std::time::Duration;
+
+use crossbeam_channel::Sender;
 use locutura_core::{Area, Picture};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+
+pub use shortcut::{Shortcut, ShortcutError};
+
+#[cfg(not(any(windows, target_os = "linux")))]
+compile_error!(
+    "Locutura runs on Windows and Linux. Another system needs a folder of its own beside those two."
+);
 
 /// A window that can be read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,7 +51,7 @@ pub struct Target {
     pub title: String,
     /// The file name of the program it belongs to, without the folder.
     pub program: String,
-    /// The number of the process, to tell two windows of one program apart.
+    /// The number of the process, to tell two windows of one program apart. 0 if the system does not say.
     pub process: u32,
 }
 
@@ -27,20 +60,36 @@ pub struct Target {
 pub enum Shot {
     /// The picture is new.
     New,
-    /// The game has not drawn anything since the last picture, which is left as it was. This has to be
-    /// cheap: it is what happens most of the time.
+    /// The game has not drawn anything since the last picture of this area, which is left as it was. This
+    /// has to be cheap: it is what happens most of the time.
     Same,
-    /// The window is minimised or not there for the moment.
+    /// The window is minimised or not there for the moment, for instance because it is just being given
+    /// another size.
     Hidden,
 }
 
-/// Takes pictures of one window.
+/// Takes pictures of one window: of what the game draws, without title bar and frame.
 pub trait Camera: Send {
     /// Width and height of the window's picture in pixels.
     fn size(&self) -> (u32, u32);
 
     /// Takes a picture of a part of the window. Only that part is copied from the graphics card.
+    ///
+    /// Each area is remembered on its own (up to four of them), so several can be looked at in turn, each
+    /// with a [`Picture`] of its own. [`PlatformError::Closed`] is final. After any other error the camera
+    /// tries to help itself, and it is worth asking again a little later.
     fn shoot(&mut self, area: Area, into: &mut Picture) -> Result<Shot, PlatformError>;
+}
+
+/// How far a thread steps back so that the game has the processor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Work {
+    /// Has little to do but must do it in time, such as looking at the text box. Gives way to the game
+    /// when both want to run, and still gets a fast core when there is one.
+    Punctual,
+    /// May take as long as it likes, such as looking at the whole picture. Also accepts slow cores that
+    /// save power, and leaves the fast ones to the game.
+    Background,
 }
 
 /// Why the system did not do what we wanted.
@@ -63,4 +112,81 @@ pub enum PlatformError {
         /// What the system said.
         why: String,
     },
+}
+
+/// Prepares the program. To be called once, before anything else is done with windows, in every program
+/// that has to do with them.
+///
+/// On Windows it says that we count in real pixels on every screen. Without that, Windows would tell us
+/// sizes as they would be on a screen without scaling, and pictures would be cut in the wrong place.
+pub fn set_up_process() -> Result<(), PlatformError> {
+    system::set_up_process()
+}
+
+/// The windows that could be read, the most likely games first. Windows of Locutura are left out.
+///
+/// What counts as likely is written down in `ranking.rs`.
+pub fn targets() -> Result<Vec<Target>, PlatformError> {
+    Ok(ranking::most_likely_first(system::candidates()?))
+}
+
+/// The window that has the keyboard, unless it is one of ours or none that could be read.
+pub fn foreground() -> Result<Option<Target>, PlatformError> {
+    let front = system::foreground()?;
+    Ok(ranking::most_likely_first(front.into_iter().collect()).pop())
+}
+
+/// Opens a camera on a window.
+///
+/// While it is open, the system keeps a copy of what the window shows. That costs the graphics card a
+/// little even if nobody looks, so a camera that is not needed for a while should be dropped.
+pub fn open(target: &Target) -> Result<Box<dyn Camera>, PlatformError> {
+    system::open(target)
+}
+
+/// Presses "next" (Enter) for the player. Returns whether it was pressed: it is not if another window has
+/// the keyboard, because then the key would go there.
+///
+/// Takes about 40 milliseconds, as long as a quick finger. Many games only look now and then whether a
+/// key is down, and would miss one that is shorter.
+pub fn press_next(target: &Target) -> Result<bool, PlatformError> {
+    system::press_next(target)
+}
+
+/// Lets the calling thread give way to the game.
+pub fn step_back(work: Work) -> Result<(), PlatformError> {
+    system::step_back(work)
+}
+
+/// How much time the processor has spent on this program so far, all cores together.
+pub fn processor_time() -> Result<Duration, PlatformError> {
+    system::processor_time()
+}
+
+/// Waits for shortcuts while any other program has the keyboard. For each press, what belongs to the
+/// shortcut is sent to `pressed`.
+///
+/// The second value has a reason for each shortcut that could not be had; the others work all the same.
+/// To change shortcuts, drop what was returned and listen anew.
+pub fn listen<A: Clone + Send + 'static>(
+    wanted: &[(Shortcut, A)],
+    pressed: Sender<A>,
+) -> (Listening, Vec<PlatformError>) {
+    let (shortcuts, meanings): (Vec<_>, Vec<_>) = wanted.iter().cloned().unzip();
+    let tell = move |number: usize| {
+        if let Some(meaning) = meanings.get(number) {
+            // If nobody receives any more, the program is about to end.
+            let _ = pressed.send(meaning.clone());
+        }
+    };
+    match system::listen(shortcuts, tell) {
+        Ok((listening, refused)) => (Listening { _system: Some(listening) }, refused),
+        Err(why) => (Listening { _system: None }, vec![why]),
+    }
+}
+
+/// Shortcuts work as long as this exists.
+#[must_use = "the shortcuts stop working when this is dropped"]
+pub struct Listening {
+    _system: Option<system::Listening>,
 }
