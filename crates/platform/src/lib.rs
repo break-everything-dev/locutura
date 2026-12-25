@@ -55,6 +55,19 @@ pub struct Target {
     pub process: u32,
 }
 
+/// A place on the screen, in real pixels, whatever scale the system applies to them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OnScreen {
+    /// Distance from the left edge of the first screen. Below zero on a screen to the left of it.
+    pub left: i32,
+    /// Distance from its top edge.
+    pub top: i32,
+    /// Width.
+    pub width: u32,
+    /// Height.
+    pub height: u32,
+}
+
 /// What came of taking a picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shot {
@@ -142,6 +155,28 @@ pub fn foreground() -> Result<Option<Target>, PlatformError> {
 /// little even if nobody looks, so a camera that is not needed for a while should be dropped.
 pub fn open(target: &Target) -> Result<Box<dyn Camera>, PlatformError> {
     system::open(target)
+}
+
+/// Where on the screen the picture is that a camera would take of this window.
+pub fn place(target: &Target) -> Result<OnScreen, PlatformError> {
+    system::place(target)
+}
+
+fn hidden() -> PlatformError {
+    PlatformError::NotHere("The window is minimised, so it is nowhere on the screen.".to_owned())
+}
+
+/// The rights to something that only the current user may open, as Windows writes them down. Elsewhere the
+/// mode of a file says the same.
+#[cfg(windows)]
+pub fn only_this_user() -> Result<String, PlatformError> {
+    system::only_this_user()
+}
+
+/// Closes the line to a client of a pipe, for both sides. Elsewhere a socket can do that itself.
+#[cfg(windows)]
+pub fn hang_up(pipe: std::os::windows::io::BorrowedHandle<'_>) -> Result<(), PlatformError> {
+    system::hang_up(pipe)
 }
 
 /// Presses "next" (Enter) for the player. Returns whether it was pressed: it is not if another window has
