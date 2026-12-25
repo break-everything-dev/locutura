@@ -22,9 +22,6 @@ const MASKED: &str = "???";
 /// same profile and cards give the same voices on every computer.
 pub fn cast(profile: &mut Profile, engine: &str, cards: &[VoiceCard]) -> bool {
     let ensemble = Ensemble::of(cards);
-    if ensemble.voices.is_empty() {
-        return false;
-    }
     let keeps =
         |choice: &VoiceChoice| choice.chosen_by_player || cards.iter().any(|card| card.id == choice.voice);
     let mut heard: Vec<Heard> = Vec::new();
@@ -41,17 +38,20 @@ pub fn cast(profile: &mut Profile, engine: &str, cards: &[VoiceCard]) -> bool {
     });
 
     let mut changed = false;
-    if !profile.narrator.on(engine).is_some_and(keeps) {
-        profile.narrator.give(choose(&ensemble, &Wish::narrator(), weight::NARRATOR, &heard, engine));
-        heard.extend(profile.narrator.on(engine).and_then(|new| hear(&ensemble, new, weight::NARRATOR)));
+    if !profile.narrator.on(engine).is_some_and(keeps)
+        && let Some(choice) = choose(&ensemble, &Wish::narrator(), weight::NARRATOR, &heard, engine)
+    {
+        heard.extend(hear(&ensemble, &choice, weight::NARRATOR));
+        profile.narrator.give(choice);
         changed = true;
     }
     for place in waiting {
         let somebody = &mut profile.cast[place];
-        let choice = choose(&ensemble, &Wish::of(somebody), somebody.weight, &heard, engine);
-        heard.extend(hear(&ensemble, &choice, somebody.weight));
-        somebody.voices.give(choice);
-        changed = true;
+        if let Some(choice) = choose(&ensemble, &Wish::of(somebody), somebody.weight, &heard, engine) {
+            heard.extend(hear(&ensemble, &choice, somebody.weight));
+            somebody.voices.give(choice);
+            changed = true;
+        }
     }
     changed
 }
@@ -82,13 +82,20 @@ pub fn welcome(profile: &mut Profile, newcomer: Character, engine: &str, cards: 
     true
 }
 
-fn choose(ensemble: &Ensemble, wish: &Wish, weight: u32, heard: &[Heard], engine: &str) -> VoiceChoice {
+/// The voice that misses the wish least and is mistaken least for others. Nothing if there are no voices.
+fn choose(
+    ensemble: &Ensemble,
+    wish: &Wish,
+    weight: u32,
+    heard: &[Heard],
+    engine: &str,
+) -> Option<VoiceChoice> {
     // If nothing is known but the name, to be told apart is all that a voice can do.
     let distance = if wish.register == Register::Any && wish.age != AgeGroup::Child { 2.0 } else { 1.0 };
     let penalty = |voice| ensemble.misfit(wish, voice, weight) + distance * crowding(voice, weight, heard);
-    let best = ensemble.voices.iter().map(|voice| (penalty(voice), voice)).min_by(|a, b| a.0.total_cmp(&b.0));
-    let (_, voice) = best.expect("an ensemble without voices is not asked");
-    adjusted(ensemble, wish, voice, heard, engine)
+    let judged = ensemble.voices.iter().map(|voice| (penalty(voice), voice));
+    let (_, voice) = judged.min_by(|a, b| a.0.total_cmp(&b.0))?;
+    Some(adjusted(ensemble, wish, voice, heard, engine))
 }
 
 fn hear<'a>(ensemble: &Ensemble<'a>, choice: &VoiceChoice, weight: u32) -> Option<Heard<'a>> {

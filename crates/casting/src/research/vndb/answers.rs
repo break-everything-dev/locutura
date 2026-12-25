@@ -32,7 +32,8 @@ pub struct Vn {
 #[derive(Debug, Deserialize)]
 pub struct Title {
     pub lang: String,
-    pub title: String,
+    #[serde(rename = "title")]
+    pub original: String,
     pub latin: Option<String>,
     pub official: bool,
 }
@@ -119,7 +120,7 @@ impl Vn {
     /// The official English title if there is one: that is what the window of the game will say.
     pub fn best_title(&self) -> String {
         let english = self.titles.iter().find(|title| title.lang == "en" && title.official);
-        let title = english.map_or(&self.title, |title| title.latin.as_ref().unwrap_or(&title.title));
+        let title = english.map_or(&self.title, |title| title.latin.as_ref().unwrap_or(&title.original));
         crate::text::tidy(title, crate::store::LONGEST_NAME)
     }
 }

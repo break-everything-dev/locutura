@@ -90,11 +90,8 @@ pub fn of(vn: &Vn) -> Option<Fact<String>> {
 
     let mut genres: Vec<&str> = Vec::new();
     for (tag, _) in &tags {
-        if let Some((_, genre)) = GENRES.iter().find(|(name, _)| name == tag) {
-            if !genres.contains(genre) && genres.len() < MOST_GENRES {
-                genres.push(genre);
-            }
-        }
+        let genre = GENRES.iter().find(|(name, _)| name == tag).map(|(_, genre)| *genre);
+        genres.extend(genre.filter(|genre| !genres.contains(genre) && genres.len() < MOST_GENRES));
     }
     // The tables are in order of what says most, so the first that applies is taken.
     let first = |table: &[(&str, &'static str)]| {

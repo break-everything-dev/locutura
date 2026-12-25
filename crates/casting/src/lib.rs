@@ -3,7 +3,7 @@
 //! Four parts, each of which can be understood without the others:
 //!
 //! - **store**: [`Profiles`] and [`SettingsFile`] keep on disk what is known and what the player has decided.
-//! - **research**: [`Research`] asks the internet or a language model about a game, [`merge`] puts the
+//! - **research**: [`Research`] asks the internet or a language model about a game, [`merge()`] puts the
 //!   answers into a profile.
 //! - **names**: what a name tells about its owner, and which names are the same person's.
 //! - **voices**: [`cast`] gives everybody a voice, [`welcome`] does so for whoever turns up in the game.

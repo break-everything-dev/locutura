@@ -49,10 +49,14 @@ pub fn merge(profile: &mut Profile, found: Findings) -> Vec<String> {
 /// An id that nobody in the cast has.
 fn free_id(cast: &[Character], name: &str) -> CharacterId {
     let name = from_title(name, "somebody");
-    (1..)
-        .map(|number| CharacterId(numbered(&name, number)))
-        .find(|id| cast.iter().all(|character| character.id != *id))
-        .unwrap_or_else(|| CharacterId(name))
+    let mut number = 1;
+    loop {
+        let id = CharacterId(numbered(&name, number));
+        if cast.iter().all(|character| character.id != id) {
+            return id;
+        }
+        number += 1;
+    }
 }
 
 /// For each of `found` the place in `cast` of somebody whose name is a part of theirs, or the other way

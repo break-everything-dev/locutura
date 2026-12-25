@@ -73,7 +73,7 @@ pub struct Findings {
     pub setting: Option<Fact<String>>,
     /// Whether it has voices of its own.
     pub voiced: Option<Fact<VoiceActing>>,
-    /// Who is in it. Their ids are not unique yet; [`merge`] sees to that.
+    /// Who is in it. Their ids are not unique yet; [`merge()`] sees to that.
     pub cast: Vec<Character>,
     /// Whom to credit.
     pub sources: Vec<Credit>,

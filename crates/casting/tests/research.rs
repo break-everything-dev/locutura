@@ -148,7 +148,7 @@ fn the_edition_decides_whether_there_are_voices() {
     assert_eq!(voiced.value, VoiceActing::Full);
     assert_eq!(
         voiced.why,
-        "Fully voiced in the 2015 edition. No voices in the 2009 edition (not in English). In which language, it does not say."
+        "Fully voiced in the 2015 edition. VNDB does not say in which language. No voices in the 2009 edition (not in English)."
     );
 }
 
@@ -181,7 +181,7 @@ fn a_game_that_only_steam_knows_still_says_whether_it_has_voices() {
     let voiced = found.voiced.unwrap();
     assert_eq!(voiced.value, VoiceActing::Full);
     assert!(voiced.why.ends_with("full audio in Japanese, not in English."), "{}", voiced.why);
-    assert!(found.cast.is_empty());
+    assert_eq!(found.cast, []);
     let http = Recorded::new(vec![("appdetails", answer(r#"{"9000010":{"success":false}}"#))]);
     assert!(matches!(research(&http).look_up("steam:9000010"), Err(ResearchError::UnknownGame(_))));
 }
@@ -205,7 +205,7 @@ fn offline_means_that_nobody_is_asked() {
     assert_eq!(research.search("x"), Err(ResearchError::Offline));
     assert_eq!(research.look_up("vndb:v900001"), Err(ResearchError::Offline));
     assert_eq!(research.look_up("assistant:x"), Err(ResearchError::Offline));
-    assert!(http.addresses().is_empty());
+    assert_eq!(http.addresses(), Vec::<String>::new());
 }
 
 #[test]
@@ -231,7 +231,7 @@ fn a_key_that_nobody_gave_out_is_refused_before_anybody_is_asked() {
     for key in ["", "vndb", "vndb:v1\",\"x", "vndb:c1", "steam:../1", "steam:", "elsewhere:1", "assistant"] {
         assert!(matches!(research(&http).look_up(key), Err(ResearchError::BadKey(_))), "{key}");
     }
-    assert!(http.addresses().is_empty());
+    assert_eq!(http.addresses(), Vec::<String>::new());
 }
 
 #[test]
@@ -283,7 +283,7 @@ fn a_key_does_not_travel_unprotected() {
     let http = Recorded::new(vec![]);
     let research = with_assistant(&http, AssistantKind::Compatible, "http://models.example", Some("k-123"));
     assert!(matches!(research.look_up("assistant:x"), Err(ResearchError::Unprotected(_))));
-    assert!(http.addresses().is_empty());
+    assert_eq!(http.addresses(), Vec::<String>::new());
 }
 
 #[test]
