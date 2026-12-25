@@ -198,6 +198,11 @@ pub fn processor_time() -> Result<Duration, PlatformError> {
     system::processor_time()
 }
 
+/// How much memory this program takes up at the moment, in bytes.
+pub fn memory_in_use() -> Result<u64, PlatformError> {
+    system::memory_in_use()
+}
+
 /// Waits for shortcuts while any other program has the keyboard. For each press, what belongs to the
 /// shortcut is sent to `pressed`.
 ///
