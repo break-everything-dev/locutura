@@ -17,6 +17,8 @@ pub(super) struct Line {
     pub(super) stretches: Vec<Stretch>,
     /// When its ink has changed lately, and from where on, measured from its beginning.
     changes: Vec<(Moment, u32)>,
+    /// How long it has been since when.
+    growth: Vec<(Moment, u32)>,
     read: Vec<Piece>,
 }
 
@@ -28,12 +30,15 @@ struct Piece {
     end: u32,
     /// Whether it was read because nothing came after it. Then it may still grow.
     open: bool,
-    words: Vec<Word>,
+    words: Vec<(Word, Option<Moment>)>,
 }
 
 /// Longer pieces, in em, are cut where a blank is likely, so that no word has to wait for the end of the
 /// line: slanted words can stand so close that no blank is a sure one.
 const LONG: f32 = 5.0;
+
+/// Edges tremble by a pixel or two.
+const TREMBLING: u32 = 2;
 
 /// So long ink has to stand still before it is read while the game goes on typing.
 const SETTLED: Duration = Duration::from_millis(50);
@@ -50,7 +55,16 @@ pub(super) enum Until {
 impl Line {
     pub(super) fn new(found: &Found<'_>, at: Moment) -> Self {
         let (top, bottom) = (found.top, found.bottom);
-        Self { top, bottom, stretches: found.stretches.to_vec(), changes: vec![(at, 0)], read: Vec::new() }
+        let mut line = Self {
+            top,
+            bottom,
+            stretches: found.stretches.to_vec(),
+            changes: vec![(at, 0)],
+            growth: Vec::new(),
+            read: Vec::new(),
+        };
+        line.note_growth(at);
+        line
     }
 
     pub(super) fn left(&self) -> u32 {
@@ -81,13 +95,25 @@ impl Line {
         }
         self.stretches.clear();
         self.stretches.extend_from_slice(found.stretches);
+        self.note_growth(at);
+    }
+
+    fn note_growth(&mut self, at: Moment) {
+        let length = self.right() - self.left();
+        // What has been taken away again, such as a marker, was no part of the text.
+        while self.growth.pop_if(|(_, before)| *before > length + TREMBLING).is_some() {}
+        if self.growth.last().is_none_or(|(_, before)| length > *before + TREMBLING) {
+            self.growth.push((at, length));
+        }
+    }
+
+    /// When the line first was so long.
+    fn since(&self, length: u32) -> Option<Moment> {
+        self.growth.iter().find(|(_, grown)| grown + TREMBLING >= length).map(|(at, _)| *at)
     }
 
     /// Where the ink differs from what it was, measured from the beginning of the line.
     fn first_change(&self, now: &[Stretch]) -> Option<u32> {
-        /// Edges tremble by a pixel or two.
-        const TREMBLING: u32 = 2;
-
         let moved = |one: u32, other: u32| one.abs_diff(other) > TREMBLING;
         let left = now.first()?.left;
         let changed = now.iter().enumerate().find(|(at, now)| {
@@ -222,7 +248,9 @@ impl Line {
         self.read.retain(|piece| piece.begin < begin);
         let ends_line = range.end == self.stretches.len();
         let open = ends_line && matches!(until, Until::End { is_last: true });
-        let words = words_in(&reading, &self.stretches[range], style);
+        let words = words_in(&reading, &self.stretches[range], style).into_iter();
+        let words = words.map(|word| (self.since(word.right.saturating_sub(left)), word));
+        let words = words.map(|(since, word)| (word, since)).collect();
         self.read.push(Piece { begin, end, open, words });
         Ok(())
     }
@@ -273,7 +301,7 @@ impl Line {
     /// How sure the recogniser was of all of it together: the sum over its letters, and their number.
     pub(super) fn confidence(&self) -> (f32, usize) {
         let words = self.read.iter().flat_map(|piece| &piece.words);
-        words.fold((0.0, 0), |(sum, count), word| {
+        words.fold((0.0, 0), |(sum, count), (word, _)| {
             let letters = word.text.chars().count();
             (word.confidence.mul_add(letters as f32, sum), count + letters)
         })
@@ -283,16 +311,21 @@ impl Line {
     pub(super) fn seen(&self, is_last: bool) -> SeenLine {
         let mut words: Vec<SeenWord> = Vec::new();
         for piece in &self.read {
-            for (at, word) in piece.words.iter().enumerate() {
+            for (at, (word, since)) in piece.words.iter().enumerate() {
                 let confidence = word.confidence;
                 match words.last_mut() {
                     // In a script without blanks the next piece goes on with the same word.
                     Some(before) if at == 0 && !before.whole => {
                         before.text.push_str(&word.text);
                         before.confidence = before.confidence.min(confidence);
-                        before.whole = word.ends;
+                        (before.whole, before.since) = (word.ends, before.since.max(*since));
                     }
-                    _ => words.push(SeenWord { text: word.text.clone(), confidence, whole: word.ends }),
+                    _ => words.push(SeenWord {
+                        text: word.text.clone(),
+                        confidence,
+                        whole: word.ends,
+                        since: *since,
+                    }),
                 }
             }
         }
