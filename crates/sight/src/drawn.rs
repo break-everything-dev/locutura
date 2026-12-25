@@ -140,8 +140,6 @@ pub(crate) struct Knowing(Rc<RefCell<Known>>);
 #[derive(Debug, Default)]
 struct Known {
     sheet: Option<Sheet>,
-    /// Text that leans or is something else that only the detector sees.
-    regions: Vec<Region>,
     reads: usize,
     finds: usize,
     loses_blanks: bool,
@@ -155,10 +153,6 @@ impl Knowing {
     /// From now on it does not see blanks, as happens with slanted letters.
     pub(crate) fn lose_blanks(&self) {
         self.0.borrow_mut().loses_blanks = true;
-    }
-
-    pub(crate) fn add_region(&self, region: Region) {
-        self.0.borrow_mut().regions.push(region);
     }
 
     /// How often it has been asked to read and to find since the last time this was asked.
@@ -244,6 +238,6 @@ impl Networks for Knowing {
                 lean: 0.0,
             }
         });
-        Ok(regions.chain(known.regions.iter().copied()).collect())
+        Ok(regions.collect())
     }
 }

@@ -14,5 +14,11 @@ locutura-onnx.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
+[dev-dependencies]
+# The made-up game, without its window.
+locutura-testkit.workspace = true
+lexopt = "0.3"
+png = "0.18"
+
 [lints]
 workspace = true

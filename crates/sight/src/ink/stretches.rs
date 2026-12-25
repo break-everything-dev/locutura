@@ -8,6 +8,8 @@ use super::{Grid, Style, Typing};
 pub(super) struct Columns {
     /// 1 where there is ink.
     inked: Vec<u8>,
+    /// How many pixels of each column have ink.
+    amount: Vec<u16>,
     /// Marks of one row, with the tolerance for thin strokes.
     loose: Vec<u8>,
     /// For each column how many of them stand above each other up to this row, and the most there were.
@@ -30,10 +32,15 @@ impl Columns {
             columns.clear();
             columns.resize(grid.width, 0);
         }
+        self.amount.clear();
+        self.amount.resize(grid.width, 0);
         for row in rows.clone() {
-            for (inked, marked) in self.inked.iter_mut().zip(strokes.row(row)) {
-                *inked |= marked;
+            for (amount, &marked) in self.amount.iter_mut().zip(strokes.row(row)) {
+                *amount += u16::from(marked);
             }
+        }
+        for (inked, &amount) in self.inked.iter_mut().zip(&self.amount) {
+            *inked = u8::from(amount != 0);
         }
         let Some(first) = self.inked.iter().position(|&inked| inked != 0) else { return };
         let last = self.inked.iter().rposition(|&inked| inked != 0).unwrap_or(first);
@@ -71,8 +78,9 @@ impl Columns {
         }
     }
 
-    /// Calls back for every group of columns with ink between which there is no gap of that width.
-    pub(super) fn stretches(&self, gap: f32, mut found: impl FnMut(Range<usize>)) {
+    /// Calls back for every group of columns with ink between which there is no gap of that width, with
+    /// the number of their pixels.
+    pub(super) fn stretches(&self, gap: f32, mut found: impl FnMut(Range<usize>, u32)) {
         let gap = gap.round().max(1.0) as usize;
         let mut at = 0;
         while let Some(skipped) = self.inked[at..].iter().position(|&inked| inked != 0) {
@@ -81,7 +89,7 @@ impl Columns {
             while let Some(empty) = self.inked[end..].iter().take(gap).position(|&inked| inked != 0) {
                 end += empty + 1;
             }
-            found(begin..end);
+            found(begin..end, self.amount[begin..end].iter().copied().map(u32::from).sum());
             at = end;
         }
     }

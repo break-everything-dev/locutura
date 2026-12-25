@@ -33,11 +33,6 @@ impl Watch {
         }
         true
     }
-
-    /// Forgets the picture, so that the next one is looked at in any case.
-    pub(super) fn forget(&mut self) {
-        self.rows.clear();
-    }
 }
 
 #[cfg(test)]

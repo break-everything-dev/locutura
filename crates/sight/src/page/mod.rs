@@ -19,7 +19,7 @@ use locutura_core::{Moment, PixelArea, SeenLine};
 use self::line::{Line, Until};
 use self::pace::{Front, Pace};
 pub(crate) use self::turn::Found;
-use self::turn::fit;
+use self::turn::{Fit, fit};
 pub(crate) use self::words::is_blankless;
 use crate::SightError;
 use crate::ink::Style;
@@ -36,6 +36,8 @@ pub(crate) struct Page {
     waits: Option<Moment>,
     /// Whether the text has come to rest, and nothing but a marker has been added since.
     rested: bool,
+    /// Whether there is such a marker: a small mark that has appeared after the text had come to rest.
+    marker: bool,
     /// The page before, if this one may still be the same.
     before: Option<Before>,
 }
@@ -81,6 +83,9 @@ impl Page {
             }
             return self.turn(found, style, at);
         };
+        if self.jumps(found, &fits, style) {
+            return self.turn(found, style, at);
+        }
         self.doubted = None;
         self.lines.drain(..fits.scrolled);
         let mut next = 0;
@@ -98,6 +103,20 @@ impl Page {
         if self.advance(style, at) { Change::Grown } else { Change::None }
     }
 
+    /// Whether much is added at once to a line at whose end the text had come to rest. A game that shows
+    /// its texts all at once has more likely put another one in its place. The words will tell.
+    fn jumps(&self, found: &[Found<'_>], fits: &Fit, style: &Style) -> bool {
+        /// In em. Nothing is typed as fast as this from one look to the next.
+        const MUCH: f32 = 5.0;
+
+        let last = fits.lines.iter().position(|&line| line == Some(self.lines.len() - 1));
+        let (Some(found), Some(known)) = (last.map(|last| &found[last]), self.lines.last()) else {
+            return false;
+        };
+        let now = found.stretches[found.stretches.len() - 1].right - found.stretches[0].left;
+        self.rested && now as f32 > MUCH.mul_add(style.em, (known.right() - known.left()) as f32)
+    }
+
     fn turn(&mut self, found: &[Found<'_>], style: &Style, at: Moment) -> Change {
         let ink = |lines: &[Line]| lines.iter().map(|line| line.right() - line.left()).sum::<u32>();
         if !self.lines.is_empty() {
@@ -110,7 +129,8 @@ impl Page {
             let now = ink(&lines);
             self.before = self.before.take().filter(|before| now * 5 > before.ink * 3);
         }
-        (self.lines, self.doubted, self.waits, self.rested) = (lines, None, None, false);
+        (self.lines, self.doubted, self.waits) = (lines, None, None);
+        (self.rested, self.marker) = (false, false);
         self.pace.begin_page(at);
         if self.lines.is_empty() {
             return Change::Emptied;
@@ -125,36 +145,28 @@ impl Page {
         let Some(before) = &self.before else { return Some(true) };
         let now: Vec<_> = self.words().collect();
         now.first()?;
-        let same = now.iter().zip(&before.words).all(|(now, before)| now == before);
+        // The last word may not have had all its letters.
+        let last = before.words.len().saturating_sub(1);
+        let mut words = now.iter().zip(&before.words).enumerate();
+        let same = words
+            .all(|(at, (now, before))| now == before || (at == last && now.starts_with(before.as_str())));
         self.before = None;
         Some(!same)
     }
 
     /// Notes how far the text has come.
     fn advance(&mut self, style: &Style, at: Moment) -> bool {
-        let quiet = self.pace.rests(at);
-        self.rested |= quiet;
         let Some(last) = self.lines.last() else { return false };
-        if self.has_marker(style) {
+        // What is there when the text comes to rest is its last word, however short.
+        self.marker = self.rested && is_marker(last, style);
+        if self.marker {
             return false;
         }
+        let quiet = self.pace.rests(at);
         let length = (last.right() - last.left()) as f32 / style.em;
         let grown = self.pace.see(Front { lines: self.lines.len(), length }, at);
-        self.rested &= !grown;
+        self.rested = (self.rested || quiet) && !grown;
         grown
-    }
-
-    /// Whether all that has been added since the text rested is one small mark: the sign for "next",
-    /// which appears once the text is complete.
-    fn has_marker(&self, style: &Style) -> bool {
-        let marks = |line: &Line| {
-            if line.is_unread() {
-                ((line.right() - line.left()) as f32) < style.em
-            } else {
-                line.has_new_mark(style)
-            }
-        };
-        self.rested && self.lines.last().is_some_and(marks)
     }
 
     /// Reads whatever is complete and has not been read. Returns whether there was anything.
@@ -165,13 +177,12 @@ impl Page {
         mut recognise: impl FnMut(PixelArea) -> Result<Reading, SightError>,
     ) -> Result<bool, SightError> {
         let rests = self.pace.rests(at);
-        let marker = self.has_marker(style);
         let count = self.lines.len();
         let mut any = false;
         let mut waits = false;
         for (number, line) in self.lines.iter_mut().enumerate() {
             let is_last = number + 1 == count;
-            if marker && is_last {
+            if self.marker && is_last {
                 continue;
             }
             let until = if is_last && !rests { Until::LastBlank } else { Until::End { is_last } };
@@ -252,4 +263,10 @@ impl Page {
             .fold((0.0, 0), |all, line| (all.0 + line.0, all.1 + line.1));
         (sum / count.max(1) as f32, count)
     }
+}
+
+/// Whether all that is new in a line is one small mark: the sign for "next", which appears once the text
+/// is complete.
+fn is_marker(line: &Line, style: &Style) -> bool {
+    if line.is_unread() { ((line.right() - line.left()) as f32) < style.em } else { line.has_new_mark(style) }
 }

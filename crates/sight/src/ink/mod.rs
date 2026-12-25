@@ -96,6 +96,9 @@ pub(crate) struct Band {
 pub(crate) struct Stretch {
     pub(crate) left: u32,
     pub(crate) right: u32,
+    /// How much ink there is, in pixels of a picture that may have been shrunk. Only good to compare it
+    /// with that of another look.
+    pub(crate) ink: u32,
 }
 
 /// Finds ink. Keeps its memory from picture to picture, so that looking costs no allocation.
@@ -123,10 +126,11 @@ impl Finder {
         for rows in &self.rows {
             let first = self.stretches.len();
             self.columns.collect(&grid, style, &self.strokes, rows.clone(), typing);
-            self.columns.stretches(style.may_be_blank() / grid.step as f32, |columns| {
+            self.columns.stretches(style.may_be_blank() / grid.step as f32, |columns, ink| {
                 let stretch = Stretch {
                     left: columns.start as u32 * step,
                     right: (columns.end as u32 * step).min(picture.width()),
+                    ink,
                 };
                 self.stretches.push(stretch);
             });

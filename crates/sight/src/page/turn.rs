@@ -62,17 +62,23 @@ pub(super) fn fit(known: &[Line], found: &[Found<'_>], em: f32) -> Option<Fit> {
 fn standing(known: &Line, found: &[Stretch], em: f32) -> u32 {
     let near = |one: u32, other: i64| (i64::from(one) - other).unsigned_abs() as f32 <= 0.15 * em;
     let moved = found.first().map_or(0, |first| i64::from(first.left) - i64::from(known.left()));
+    // Another word may be as long, but it seldom takes as much ink.
+    let alike = |one: u32, other: u32| one.abs_diff(other) * 4 <= one.max(other);
     let with = |moved: i64| -> u32 {
         let last = known.stretches.len() - 1;
         let stands = |(at, stretch): &(usize, &Stretch)| {
             let (left, right) = (i64::from(stretch.left) + moved, i64::from(stretch.right) + moved);
-            // It may have fallen apart into two.
-            let mut now = found.iter().skip_while(|now| !near(now.left, left)).peekable();
-            let begins = now.peek().is_some();
-            // Letters may have been added to the last one.
-            let grown =
-                *at == last && found.iter().any(|now| near(now.left, left) && i64::from(now.right) > right);
-            begins && (grown || now.any(|now| near(now.right, right)))
+            let mut now = found.iter().skip_while(|now| !near(now.left, left));
+            let Some(begins) = now.next() else { return false };
+            if near(begins.right, right) {
+                alike(begins.ink, stretch.ink)
+            } else if i64::from(begins.right) > right {
+                // Letters may have been added to the last one.
+                *at == last && begins.ink * 4 > stretch.ink * 3
+            } else {
+                // It may have fallen apart into two.
+                now.any(|now| near(now.right, right))
+            }
         };
         known.stretches.iter().enumerate().filter(stands).map(|(_, stretch)| stretch.width()).sum()
     };
@@ -86,7 +92,7 @@ mod tests {
     const EM: f32 = 20.0;
 
     fn stretches(ink: &[(u32, u32)]) -> Vec<Stretch> {
-        ink.iter().map(|&(left, right)| Stretch { left, right }).collect()
+        ink.iter().map(|&(left, right)| Stretch { left, right, ink: 6 * (right - left) }).collect()
     }
 
     fn line(top: u32, ink: &[(u32, u32)]) -> Line {
@@ -141,6 +147,13 @@ mod tests {
     #[test]
     fn a_text_of_the_same_length_is_another_one_too() {
         assert_eq!(fitted(&[line(0, FIRST)], &[(0, &[(10, 60), (70, 120), (130, 190)])]), None);
+    }
+
+    #[test]
+    fn a_word_of_the_same_length_with_less_ink_is_another_one() {
+        let known = [line(0, &[(10, 60)])];
+        let found = [Stretch { left: 10, right: 60, ink: 200 }];
+        assert_eq!(fit(&known, &[Found { top: 0, bottom: 20, stretches: &found }], EM), None);
     }
 
     #[test]
