@@ -12,6 +12,8 @@
 
 mod place;
 
+use std::path::PathBuf;
+
 use locutura_core::{Areas, CharacterId, Kind, OnNext, Profile, Settings, VoiceCard, VoiceChoice};
 pub use locutura_platform::Target;
 use serde::{Deserialize, Serialize};
@@ -154,6 +156,20 @@ pub enum Request {
     DeleteProfile {
         /// [`Profile::id`].
         id: String,
+    },
+
+    /// Take over a profile from a file, for instance one that somebody else has made. It gets an id that
+    /// is still free.
+    ImportProfile {
+        /// The complete path of the file.
+        path: PathBuf,
+    },
+    /// Copy a profile to a file, to pass it on. What is there is replaced.
+    ExportProfile {
+        /// [`Profile::id`].
+        id: String,
+        /// The complete path of the file.
+        path: PathBuf,
     },
 
     /// Games with that title, from the sources on the internet.
@@ -319,7 +335,7 @@ pub enum Answer {
         /// Their ids and titles.
         profiles: Vec<ProfileEntry>,
     },
-    /// To `Profile`, `SaveProfile`, `Recast`, `Research` and `ResearchAnswer`.
+    /// To `Profile`, `SaveProfile`, `ImportProfile`, `Recast`, `Research` and `ResearchAnswer`.
     Profile {
         /// As it is now stored.
         profile: Box<Profile>,
@@ -412,7 +428,8 @@ pub enum News {
         /// How they are now.
         status: Box<Status>,
     },
-    /// These words of the line are being said now. Only sent by engines that know.
+    /// These words of the line are being said now. An estimate from how long the sound is: no engine says
+    /// where in it a word begins.
     Saying {
         /// Where they begin in [`SpokenLine::text`], in letters.
         from: usize,
