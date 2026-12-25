@@ -8,7 +8,7 @@ use std::sync::Arc;
 use crossbeam_channel::Sender;
 use locutura_audio::{AudioError, Output, Sounding};
 use locutura_casting::Http;
-use locutura_core::{Areas, Kind, Look, Moment, Picture, VoiceCard};
+use locutura_core::{Area, Areas, Kind, Look, Moment, Picture, VoiceCard};
 use locutura_platform::{Camera, OnScreen, PlatformError, Shortcut, Target};
 use locutura_protocol::{Download, Host};
 use locutura_speech::{Engine, SpeechError};
@@ -76,8 +76,9 @@ pub enum Key {
 
 /// Everything that turns pixels into text. `Ok(None)` means that the files for it have not been fetched.
 pub trait Sight: Send + Sync {
-    /// Somebody who reads the text box of one game.
-    fn box_reader(&self) -> Result<Option<Box<dyn BoxReader>>, Failure>;
+    /// Somebody who reads the text box of one game. `light` is for weak computers: it takes a fifth of the time
+    /// and makes three times the mistakes.
+    fn box_reader(&self, light: bool) -> Result<Option<Box<dyn BoxReader>>, Failure>;
 
     /// Somebody who finds text box and name plate.
     fn area_finder(&self) -> Result<Option<Box<dyn AreaFinder>>, Failure>;
@@ -96,6 +97,9 @@ pub trait BoxReader: Send {
 
     /// Why nothing can be read, if that is so.
     fn trouble(&self) -> Option<String>;
+
+    /// The text box to look at from now on, if the text of the last page ran over the edges of this one.
+    fn wider(&self, now: Area) -> Option<Area>;
 }
 
 /// Finds text box and name plate on a picture of the whole game.

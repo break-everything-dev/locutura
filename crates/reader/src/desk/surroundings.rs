@@ -1,10 +1,14 @@
 //! Everything outside the text box: words on the picture, descriptions, and the search for the box.
 
-use locutura_casting::{Research, assistant_key};
-use locutura_core::{Areas, AssistantKind, Kind, Moment};
+use std::time::Duration;
+
+use locutura_casting::Research;
+use locutura_core::{Areas, AssistantKind, Describe, Kind, Moment};
 use locutura_protocol::Answer;
+use locutura_sight::Glance;
 
 use super::Desk;
+use super::games::key_if_any;
 use super::search::{Search, is_same};
 use super::troubles::Place;
 use crate::client::Question;
@@ -12,6 +16,8 @@ use crate::eyes::{EyesOrder, Photo};
 use crate::photograph;
 use crate::scene::{NOT_FETCHED, SceneNews, SceneOrder};
 
+/// Between two descriptions that nobody has asked for.
+const DESCRIBE_AGAIN: Duration = Duration::from_secs(20);
 /// So often is a name plate looked for. After that the game probably has none.
 const SEARCHES_FOR_NAME: u32 = 20;
 
@@ -20,7 +26,7 @@ impl Desk {
     pub(super) fn look_around(&mut self) {
         let now = self.now;
         let is_due = |due: Option<Moment>| due.is_some_and(|due| due <= now);
-        let looks = self.settings.scene.words && !self.is_blind;
+        let looks = self.settings.scene.words && !self.is_blind || self.describes_changes();
         let Some(game) = &mut self.game else { return };
         if is_due(game.search_due()) {
             game.search.as_mut().map(Search::begin);
@@ -31,6 +37,13 @@ impl Desk {
             game.scenery.begin();
             self.photograph(Self::look_at_surroundings);
         }
+    }
+
+    /// Whether every new scene is to be described.
+    fn describes_changes(&self) -> bool {
+        self.settings.scene.describe == Describe::OnChange
+            && self.settings.assistant.kind != AssistantKind::None
+            && !self.settings.offline
     }
 
     /// Has a picture of the window taken, and goes on with it if the window is still the same.
@@ -55,8 +68,28 @@ impl Desk {
             Ok(photo) if game.box_rests && game.scenery.is_worth_a_look(photo.number) => photo,
             _ => return game.scenery.done(now, game.box_rests),
         };
+        self.notice_new_scene(&photo);
+        let Some(game) = &mut self.game else { return };
+        if !self.settings.scene.words || self.is_blind {
+            return game.scenery.done(now, game.box_rests);
+        }
         let (session, areas, waits) = (game.number, game.profile.areas, game.on_screen.is_some());
         self.order_scene(SceneOrder::Look { session, photo, areas, waits });
+    }
+
+    /// Has the picture described if it shows another scene than before and the player wants that.
+    fn notice_new_scene(&mut self, photo: &Photo) {
+        if !self.describes_changes() {
+            return;
+        }
+        let now = self.now;
+        let Some(game) = &mut self.game else { return };
+        let glance = Glance::at(&photo.picture);
+        let is_new = game.glance.as_ref().is_none_or(|before| glance.is_another_scene(before));
+        if is_new && now >= game.describe_at {
+            (game.glance, game.describe_at) = (Some(glance), now + DESCRIBE_AGAIN);
+            self.describe_photo(photo, None);
+        }
     }
 
     fn search_on(&mut self, photo: Result<Photo, String>) {
@@ -195,8 +228,7 @@ impl Desk {
             &self.ways.errands,
             move |ways| {
                 let small = photograph::png_within(&picture, 448, 256)?;
-                let key = assistant_key().map_err(|error| error.to_string())?;
-                let research = Research::new(ways.world.web.clone(), &settings, key);
+                let research = Research::new(ways.world.web.clone(), &settings, key_if_any());
                 research.describe(&small).map_err(|error| error.to_string())
             },
             move |desk, description: Result<String, String>| {

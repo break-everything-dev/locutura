@@ -124,8 +124,10 @@ fn spoken(who: &str, text: &str) -> String {
 }
 
 fn download(download: &locutura_protocol::Download) -> String {
-    let locutura_protocol::Download { id, name, purpose, from, bytes, licence, here, essential } = download;
+    let locutura_protocol::Download { id, name, purpose, from, bytes, licence, here, shipped, essential } =
+        download;
     let state = match (here, essential) {
+        _ if *shipped => "came with the program",
         (true, _) => "is here",
         (false, true) => "is missing, and nothing works without it",
         (false, false) => "can be fetched",

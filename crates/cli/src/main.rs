@@ -16,6 +16,7 @@ fn main() -> ExitCode {
     let arguments = Arguments::parse();
     let done = match arguments.command {
         Command::Service { silent } => locutura_reader::run(silent).map_err(|error| error.to_string().into()),
+        Command::Bench(options) => commands::bench(options, arguments.json),
         Command::Quit => commands::quit(),
         Command::Uninstall { keep_profiles, yes } => commands::uninstall(keep_profiles, yes),
         command => commands::run(command, arguments.json),

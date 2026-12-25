@@ -1,5 +1,6 @@
 //! What each command does.
 
+mod bench;
 mod games;
 mod life;
 mod reading;
@@ -14,6 +15,7 @@ use crate::arguments::Command;
 use crate::client::{Client, Trouble};
 use crate::show;
 
+pub use bench::bench;
 pub use life::{quit, uninstall};
 
 type Done = Result<(), Trouble>;
@@ -62,7 +64,7 @@ pub fn run(command: Command, json: bool) -> Done {
         Command::Devices => session.show(Request::Devices),
         Command::Hosts => session.show(Request::Hosts),
         // These need no line to the reader.
-        Command::Service { .. } | Command::Quit | Command::Uninstall { .. } => Ok(()),
+        Command::Service { .. } | Command::Bench(_) | Command::Quit | Command::Uninstall { .. } => Ok(()),
     }
 }
 
