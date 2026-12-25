@@ -22,8 +22,12 @@ use std::{
 pub use ort;
 use ort::{
     environment::Environment,
+    ep::CPU,
     logging::LogLevel,
-    session::{Session, builder::GraphOptimizationLevel},
+    session::{
+        Session,
+        builder::{GraphOptimizationLevel, SessionBuilder},
+    },
 };
 use thiserror::Error;
 
@@ -34,6 +38,7 @@ static OPENED: Mutex<Option<Runtime>> = Mutex::new(None);
 #[derive(Clone)]
 pub struct Runtime {
     environment: Environment,
+    hoards: bool,
 }
 
 /// Why a network cannot be used.
@@ -52,6 +57,14 @@ pub enum OnnxError {
     Network {
         /// The file.
         path: PathBuf,
+        /// What ONNX Runtime said.
+        why: String,
+    },
+    /// A network that is part of the program.
+    #[error("The network of {name} cannot be used: {why} Another version of ONNX Runtime may help.")]
+    Embedded {
+        /// Whose network.
+        name: String,
         /// What ONNX Runtime said.
         why: String,
     },
@@ -76,17 +89,30 @@ impl Runtime {
             .with_telemetry(false)
             .build()
             .map_err(|error| failed(error.to_string()))?;
-        Ok(opened.insert(Self { environment }).clone())
+        Ok(opened.insert(Self { environment, hoards: true }).clone())
+    }
+
+    /// The same library, but networks that it loads from now on give memory back after each run. Usually
+    /// they keep the most that they have ever needed, which is faster for some and useless for others.
+    pub fn frugal(mut self) -> Self {
+        self.hoards = false;
+        self
     }
 
     /// Loads a network. `threads` is how many it may use at once; one is right for everything small,
     /// because threads have to wait for each other.
     pub fn network(&self, file: &Path, threads: usize) -> Result<Session, OnnxError> {
-        self.load(file, threads)
-            .map_err(|why| OnnxError::Network { path: file.to_owned(), why: sentence(&why) })
+        let load = || self.settings(threads)?.commit_from_file(file).map_err(|error| error.to_string());
+        load().map_err(|why| OnnxError::Network { path: file.to_owned(), why: sentence(&why) })
     }
 
-    fn load(&self, file: &Path, threads: usize) -> Result<Session, String> {
+    /// Loads a network that is part of the program. `name` is for the message if that fails.
+    pub fn embedded(&self, name: &str, network: &[u8], threads: usize) -> Result<Session, OnnxError> {
+        let load = || self.settings(threads)?.commit_from_memory(network).map_err(|error| error.to_string());
+        load().map_err(|why| OnnxError::Embedded { name: name.to_owned(), why: sentence(&why) })
+    }
+
+    fn settings(&self, threads: usize) -> Result<SessionBuilder, String> {
         let text = |error: ort::Error<_>| error.to_string();
         Session::builder(&self.environment)
             .map_err(|error| error.to_string())?
@@ -102,11 +128,11 @@ impl Runtime {
             .map_err(text)?
             .with_optimization_level(GraphOptimizationLevel::All)
             .map_err(text)?
+            .with_execution_providers([CPU::default().with_arena_allocator(self.hoards).build()])
+            .map_err(text)?
             // Many networks carry leftovers that ONNX Runtime complains about at length.
             .with_log_level(LogLevel::Error)
-            .map_err(text)?
-            .commit_from_file(file)
-            .map_err(|error| error.to_string())
+            .map_err(text)
     }
 }
 

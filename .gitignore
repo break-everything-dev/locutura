@@ -2,5 +2,7 @@
 /dist
 *.wav
 *.onnx
+# The light voice is part of the program.
+!/crates/speech/data/chotu/chotu.onnx
 .vscode/
 .idea/

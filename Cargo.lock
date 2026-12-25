@@ -1263,8 +1263,13 @@ version = "0.1.0"
 name = "locutura-speech"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "locutura-core",
+ "locutura-onnx",
+ "serde",
+ "serde_json",
  "thiserror 2.0.24",
+ "windows 0.101.0",
 ]
 
 [[package]]
