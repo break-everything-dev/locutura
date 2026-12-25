@@ -32,6 +32,8 @@ pub(super) struct Lessons {
     /// Pages that were checked in a row without finding anything new.
     quiet: u32,
     pages: u32,
+    /// Pages on which the ink had gaps where the recogniser read blanks.
+    good_pages: u32,
 }
 
 /// What a check has shown.
@@ -107,6 +109,8 @@ impl Lessons {
     ) -> Result<Checked, SightError> {
         /// From then on every fourth page is checked.
         const SETTLED: u32 = 10;
+        /// After so many pages on which the gaps fit the blanks, the colour is believed.
+        const ENOUGH: u32 = 2;
 
         self.pages += 1;
         if self.quiet >= SETTLED && !self.pages.is_multiple_of(4) {
@@ -115,15 +119,8 @@ impl Lessons {
         let regions = networks.find(picture, LONGEST)?;
         let Some((em, lines)) = learn_size(&regions) else { return Ok(Checked::Fine) };
         let rows: Vec<Row> = lines.iter().map(Row::from).collect();
-        let mut learnt = false;
-        // The first time there were only a few letters, and perhaps they were still fading in. A complete
-        // page is far better evidence.
-        if self.pages == 1
-            && let Some(now) = learn(picture, &regions, finder).filter(|now| !looks_like(now, style))
-        {
-            debug!(?now, "the letters look different than they seemed at first");
-            (style.em, style.inks, learnt) = (now.em, now.inks, true);
-        }
+        let mut learnt =
+            self.good_pages < ENOUGH && self.look_again(picture, &regions, &rows, style, finder, networks)?;
         if !(0.75..1.34).contains(&(em / style.em)) {
             // The detector sometimes takes two lines for one.
             finder.find(picture, style, Typing::Rests);
@@ -180,6 +177,47 @@ impl Lessons {
         Ok(if learnt { Checked::Learnt } else { Checked::Fine })
     }
 
+    /// Learns once more from a complete page how the letters look, and keeps what fits it better. The
+    /// first time there were only a few letters, and perhaps they were still fading in; or it was the
+    /// colour of a shadow. Returns whether that has changed the style.
+    fn look_again(
+        &mut self,
+        picture: &Picture,
+        regions: &[Region],
+        lines: &[Row],
+        style: &mut Style,
+        finder: &mut Finder,
+        networks: &mut impl Networks,
+    ) -> Result<bool, SightError> {
+        /// Up to this misfit a style is good, and differences below the second one mean nothing.
+        const GOOD: f32 = 0.15;
+        const SAME: f32 = 0.05;
+
+        let mut read = Vec::new();
+        for line in lines.iter().filter(|line| line.width() > 6.0 * style.em).take(3) {
+            let Some(area) = line.area(picture) else { continue };
+            read.push((*line, networks.read(picture, area)?.text().trim().matches(' ').count()));
+        }
+        if read.is_empty() {
+            return Ok(false);
+        }
+        let mut fit = misfit(&read, picture, style, finder);
+        let mut learnt = false;
+        if (fit > GOOD || self.pages == 1)
+            && let Some(now) = learn(picture, regions, finder).filter(|now| !looks_like(now, style))
+        {
+            // A complete page is better evidence than the first letters were.
+            let bonus = if self.pages == 1 { SAME } else { -SAME };
+            let other = misfit(&read, picture, &now, finder);
+            debug!(?now, fit, other, "the letters look different than they seemed at first");
+            if other < fit + bonus {
+                (style.em, style.inks, fit, learnt) = (now.em, now.inks, other, true);
+            }
+        }
+        self.good_pages = if fit <= GOOD { self.good_pages + 1 } else { 0 };
+        Ok(learnt)
+    }
+
     /// Reads whole lines to learn how wide a blank is. Returns whether that has changed the style.
     fn learn_blanks(
         &mut self,
@@ -232,6 +270,33 @@ fn learn(picture: &Picture, regions: &[Region], finder: &mut Finder) -> Option<S
 /// Whether letters of one style can be found with the other one.
 fn looks_like(one: &Style, other: &Style) -> bool {
     !one.inks[0].is_other_than(other.inks[0]) && (0.9..1.1).contains(&(one.em / other.em))
+}
+
+/// Which part of the blanks in some lines has no gap in the ink, or the other way round, whatever is a
+/// blank in this font. With the colour of an outline or a shadow it is a large one.
+fn misfit(lines: &[(Row, usize)], picture: &Picture, style: &Style, finder: &mut Finder) -> f32 {
+    /// Borders between the gaps in words and those between them, in em.
+    const BORDERS: [f32; 5] = [0.17, 0.24, 0.33, 0.5, 0.8];
+
+    let every_gap = Style { blank: 0.0, blankless: false, ..style.clone() };
+    finder.find(picture, &every_gap, Typing::Rests);
+    let mut wrong = [0; BORDERS.len()];
+    for (line, blanks) in lines {
+        let band = finder.bands().iter().find(|band| shares(band.top, band.bottom, line));
+        let gaps = |border: f32| {
+            let gaps = band.map(|band| finder.stretches(band).windows(2)).into_iter().flatten();
+            gaps.filter(|two| (two[1].left - two[0].right) as f32 > border * style.em).count()
+        };
+        // Letters that are missing at an end leave no gap.
+        let ink = band.and_then(|band| finder.stretches(band).first().zip(finder.stretches(band).last()));
+        let seen = ink.map_or(0.0, |(first, last)| (last.right - first.left) as f32);
+        let missing = ((line.width() - seen).max(0.0) / (3.0 * style.em)) as usize;
+        for (wrong, border) in wrong.iter_mut().zip(BORDERS) {
+            *wrong += gaps(border).abs_diff(*blanks) + missing;
+        }
+    }
+    let all: usize = lines.iter().map(|(_, blanks)| blanks + 1).sum();
+    wrong.into_iter().min().unwrap_or(0) as f32 / all.max(1) as f32
 }
 
 /// By how many the wide gaps in a line differ from the blanks that the recogniser has read in it.
