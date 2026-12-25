@@ -8,12 +8,17 @@ use crate::Moment;
 pub struct Look {
     /// When the picture was taken, not when it had been read.
     pub at: Moment,
-    /// The lines of the box from top to bottom. Empty if there is no text.
+    /// The lines of the box from top to bottom, as far as they have been read. Empty if there is no text.
     pub lines: Vec<SeenLine>,
     /// What the name plate says, if the game has one and it could be read.
     pub name: Option<String>,
-    /// Whether the text in the box has stopped changing since the look before.
+    /// Whether the text has stopped growing: no letter has come for longer than letters take, and for
+    /// 120 ms at least. If it has not, more is on its way even if the words are those of the look before,
+    /// because the letters of a word are not read before all of them are there.
     pub still: bool,
+    /// Whether a new page begins here: the text of the look before has been taken away. The ink shows
+    /// that more surely than the words do, which may be the same again. `false` promises nothing.
+    pub fresh_page: bool,
 }
 
 /// One line of the text box.
@@ -33,6 +38,9 @@ pub struct SeenWord {
     /// Whether the word has its final shape: a gap or another word follows, or the line has ended.
     /// The word at the growing edge has not.
     pub whole: bool,
+    /// When the picture was taken that first showed all of these letters, if the reader knows. That may be
+    /// some time before they could be read. Without it, the first look with these letters counts.
+    pub since: Option<Moment>,
 }
 
 impl Look {
@@ -52,7 +60,7 @@ impl SeenLine {
     pub fn of(text: &str) -> Self {
         let words = text
             .split_whitespace()
-            .map(|word| SeenWord { text: word.to_owned(), confidence: 1.0, whole: true })
+            .map(|word| SeenWord { text: word.to_owned(), confidence: 1.0, whole: true, since: None })
             .collect();
         Self { words }
     }

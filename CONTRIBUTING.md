@@ -4,6 +4,7 @@
 scripts/check.sh            # everything that has to pass, except the window
 scripts/check.sh window     # the window; needs Qt 6.8 or newer and `qmake` in the PATH
 scripts/check-screen.sh     # opens windows, presses keys and measures; for changes in `platform`
+scripts/check-voices.sh     # speaks with the real engines, after fetching them; for changes in `speech`
 ```
 
 Read [docs/architecture.md](docs/architecture.md) first. It says which crate may know what, and Cargo

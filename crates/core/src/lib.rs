@@ -7,25 +7,34 @@
 //! The way through this crate:
 //!
 //! ```text
-//! Look ──► Follower ──► Happening ──► Attribution ──► Utterance ──► Pacing
+//! Look ──► Follower ──► Happening ──► Attribution ──► Utterance ──► Pacing ──► Order
 //! (what is   (which words are          (who says it)               (how fast, and what is
-//!  there)     certain, clause by                                    dropped when the player
-//!             clause)                                               moves on)
+//!  there)     certain, clause by                                    left out when the player
+//!             clause)                                               goes on)
 //! ```
+//!
+//! How they decide, with measurements, is in `docs/following.md`.
 
 mod area;
+mod attribution;
 mod character;
+mod follower;
 mod look;
+mod pacing;
 mod picture;
 mod profile;
 mod settings;
+mod text;
 mod time;
 mod utterance;
 mod voice;
 
 pub use area::{Area, AreaError, PixelArea};
+pub use attribution::{Attributed, Attribution};
 pub use character::{AgeGroup, Basis, Character, CharacterId, Fact, Gender};
+pub use follower::Follower;
 pub use look::{Look, SeenLine, SeenWord};
+pub use pacing::{Order, Pacing, Ticket};
 pub use picture::{PIXEL, Picture};
 pub use profile::{Areas, Profile, Pronunciation, Source, VoiceActing};
 pub use settings::{
