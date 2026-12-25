@@ -53,3 +53,92 @@ pub struct VoiceChoice {
 const fn usual_pace() -> f32 {
     1.0
 }
+
+/// The voices that somebody has been given: one for each engine that has ever spoken for them.
+///
+/// Whoever tries another engine and comes back finds everybody sounding as before.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(from = "Vec<VoiceChoice>", into = "Vec<VoiceChoice>")]
+pub struct Voices(Vec<VoiceChoice>);
+
+impl Voices {
+    /// The voice on that engine.
+    pub fn on(&self, engine: &str) -> Option<&VoiceChoice> {
+        self.0.iter().find(|choice| choice.engine == engine)
+    }
+
+    /// Gives a voice, in place of the one on the same engine. The voices on other engines stay.
+    pub fn give(&mut self, choice: VoiceChoice) {
+        match self.0.iter_mut().find(|known| known.engine == choice.engine) {
+            Some(known) => *known = choice,
+            None => self.0.push(choice),
+        }
+    }
+
+    /// Takes the voice on that engine away, so that a new one can be found.
+    pub fn take(&mut self, engine: &str) -> Option<VoiceChoice> {
+        let place = self.0.iter().position(|choice| choice.engine == engine)?;
+        Some(self.0.remove(place))
+    }
+
+    /// All of them.
+    pub fn iter(&self) -> impl Iterator<Item = &VoiceChoice> {
+        self.0.iter()
+    }
+
+    /// Whether there is none on any engine.
+    pub const fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+/// A file may name an engine twice. The last word counts.
+impl From<Vec<VoiceChoice>> for Voices {
+    fn from(choices: Vec<VoiceChoice>) -> Self {
+        let mut voices = Self::default();
+        for choice in choices {
+            voices.give(choice);
+        }
+        voices
+    }
+}
+
+impl From<Voices> for Vec<VoiceChoice> {
+    fn from(voices: Voices) -> Self {
+        voices.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn choice(engine: &str, voice: &str) -> VoiceChoice {
+        VoiceChoice {
+            engine: engine.into(),
+            voice: voice.into(),
+            shift: 0.0,
+            pace: 1.0,
+            chosen_by_player: false,
+        }
+    }
+
+    #[test]
+    fn another_engine_does_not_take_the_voice_of_the_first_away() {
+        let mut voices = Voices::default();
+        voices.give(choice("harp", "ada"));
+        voices.give(choice("flute", "bo"));
+        voices.give(choice("harp", "cleo"));
+        assert_eq!(voices.on("harp"), Some(&choice("harp", "cleo")));
+        assert_eq!(voices.on("flute"), Some(&choice("flute", "bo")));
+        assert_eq!(voices.iter().count(), 2);
+        assert_eq!(voices.take("harp"), Some(choice("harp", "cleo")));
+        assert_eq!(voices.on("harp"), None);
+    }
+
+    #[test]
+    fn of_two_voices_on_one_engine_the_last_counts() {
+        let voices = Voices::from(vec![choice("harp", "ada"), choice("harp", "bo")]);
+        assert_eq!(Vec::from(voices), [choice("harp", "bo")]);
+    }
+}
