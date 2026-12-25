@@ -42,8 +42,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let runtime = Runtime::open(Path::new(&std::env::var("LOCUTURA_ONNXRUNTIME")?))?;
     let frames = frames(&options)?;
 
-    let mut finder = AreaFinder::open(&runtime, &models.join("detector.onnx"))?;
-    let areas = areas(&mut finder, &frames)?;
+    let areas = areas(AreaFinder::open(&runtime, &models.join("detector.onnx"))?, &frames)?;
     println!("The text box: {:?}\nThe name plate: {:?}\n", areas.text, areas.name);
 
     let mut game = Game {
@@ -59,6 +58,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         busy: Duration::ZERO,
         costs: Vec::new(),
         words: 0,
+        on_page: 0,
     };
     for (at, file) in frames.iter().enumerate() {
         let next = frames.get(at + 1).map_or(file.at + PAUSE, |next| next.at);
@@ -75,7 +75,9 @@ struct Game {
     busy: Duration,
     /// How long each look has taken that had nothing to read.
     costs: Vec<Duration>,
+    /// How many words the pages before this one had, and how many this one has so far.
     words: usize,
+    on_page: usize,
 }
 
 impl Game {
@@ -100,6 +102,9 @@ impl Game {
     }
 
     fn report(&mut self, look: &Look, took: Duration) {
+        if look.fresh_page || look.is_empty() {
+            self.words += std::mem::take(&mut self.on_page);
+        }
         if look.fresh_page {
             println!();
         }
@@ -108,9 +113,7 @@ impl Game {
             .iter()
             .map(|line| line.words.iter().map(|word| word.text.as_str()).collect::<Vec<_>>().join(" "))
             .collect();
-        if look.still {
-            self.words += look.words().count();
-        }
+        self.on_page = look.words().count();
         println!(
             "{:7.2} s {:6.1} ms  {}{} {}",
             look.at.0.as_secs_f32(),
@@ -127,7 +130,7 @@ impl Game {
         println!(
             "\n{} words in {:.0} s of the game. Busy for {:.0} ms: {:.1} % of the time. A look without news \
              takes {:.2} ms.",
-            self.words,
+            self.words + self.on_page,
             length.as_secs_f32(),
             self.busy.as_secs_f32() * 1000.0,
             100.0 * self.busy.as_secs_f32() / length.as_secs_f32(),
@@ -173,7 +176,7 @@ fn frames(options: &Options) -> Result<Vec<Frame>, Box<dyn Error>> {
 
 /// Looks for the text box on a few pictures and takes the proposal that is most likely. One with a name
 /// plate is better, because not everything is said by somebody.
-fn areas(finder: &mut AreaFinder, frames: &[Frame]) -> Result<Areas, Box<dyn Error>> {
+fn areas(mut finder: AreaFinder, frames: &[Frame]) -> Result<Areas, Box<dyn Error>> {
     let mut best: Option<(f32, Areas)> = None;
     for frame in frames.iter().step_by((frames.len() / 12).max(1)) {
         let Some(proposal) = finder.find(&picture(&frame.path)?)? else { continue };

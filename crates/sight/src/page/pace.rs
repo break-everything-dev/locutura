@@ -63,6 +63,11 @@ impl Pace {
         true
     }
 
+    /// The text ends somewhere else than it seemed, but not because it has grown.
+    pub(super) fn correct(&mut self, front: Front) {
+        self.front = front;
+    }
+
     /// From when on the text counts as complete, unless it grows before.
     pub(super) fn rests_at(&self) -> Moment {
         let wait = self.speed.map_or(LONGEST, |speed| {

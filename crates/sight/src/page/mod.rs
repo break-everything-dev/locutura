@@ -244,7 +244,14 @@ impl Page {
             };
             self.lines.push(line);
         }
-        self.advance(style, at);
+        // The game has not typed anything meanwhile.
+        for line in &mut self.lines {
+            line.settle();
+        }
+        if let Some(last) = self.lines.last() {
+            let length = (last.right() - last.left()) as f32 / style.em;
+            self.pace.correct(Front { lines: self.lines.len(), length });
+        }
     }
 
     /// The lines as far as they have been read.

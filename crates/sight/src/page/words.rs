@@ -14,7 +14,7 @@ pub(super) struct Word {
 }
 
 /// From this part of a usual blank on, a gap is one even if the recogniser has seen none.
-const BLANK: f32 = 0.92;
+const BLANK: f32 = 1.05;
 
 /// Puts letters together to words. Where a blank is, the ink says better than the recogniser, which
 /// loses blanks more often than anything else. Only where the ink leaves it open is the recogniser asked.
