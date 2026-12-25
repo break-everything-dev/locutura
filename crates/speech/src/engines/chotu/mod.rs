@@ -16,7 +16,7 @@ use locutura_onnx::{
 use super::{integers, tensor, trim::Trim, zeros};
 use crate::{
     Engine, EngineInfo, Line, SpeechError,
-    sounds::accent::Accent,
+    sounds::{accent::Accent, warm_up},
     spoken::{Taught, spoken},
     voices::{Measured, cards, table},
 };
@@ -80,6 +80,7 @@ pub(crate) fn info() -> EngineInfo {
 
 impl Chotu {
     pub(crate) fn open(runtime: &Runtime) -> Result<Self, SpeechError> {
+        warm_up();
         let network = runtime.embedded(NAME, NETWORK, 1)?;
         Ok(Self { network, cards: cards(&VOICES), taught: Taught::default() })
     }

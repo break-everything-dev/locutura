@@ -32,6 +32,11 @@ pub(crate) enum Certainty {
     Guessed,
 }
 
+/// Unpacks the dictionary and learns from it how letters are said, so that no line has to wait for that.
+pub(crate) fn warm_up() {
+    let _ = guess::guess("warm");
+}
+
 /// How a word is said. Every word gets an answer, and it is never the names of its letters.
 ///
 /// Only letters, in any case, and apostrophes.
