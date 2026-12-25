@@ -53,14 +53,14 @@ thread sleeps meanwhile.
 - An open camera costs the graphics card a copy of the window for each picture of the game, at most 40 times
   a second from Windows 11 24H2 on. Drop it when nothing is to be read for a while.
 
-What it costs us, measured by `scripts/check-screen.sh` on the runners of GitHub: 15 looks a second at
+What it costs us, in the middle, measured by `scripts/check-screen.sh` on the runners of GitHub: 15 looks a second at
 1280x250 pixels of a game that fills a screen of 1920x1080. These machines have no graphics card, so the
 processor does its work as well, and with one there is less to do.
 
 | | A look, if the game has drawn | A look, if not | Processor, while the picture moves | …while it does not |
 |---|---|---|---|---|
-| Windows | 0.9 ms, in 95 of 100 cases below 2 ms | 2 to 10 µs | 1.6 to 2 % of one core | too little to measure |
-| Linux | 0.4 ms, in 95 of 100 cases below 0.6 ms | 2 to 5 µs | 0.4 % of one core | 0.03 % of one core |
+| Windows | about 1 ms, in 95 of 100 cases at most 2 ms | 2 to 10 µs | 1.6 to 2.9 % of one core | too little to measure |
+| Linux | 0.3 to 0.5 ms, in 95 of 100 cases at most 1 ms | 2 to 13 µs | 0.2 to 0.4 % of one core | below 0.1 % of one core |
 
 From the moment when the game has drawn a letter until we have it, Windows took 20 ms in the middle of 60 tries
 there, and up to 60 ms. Most of that is the desktop, which puts its picture together 60 times a second at best.
