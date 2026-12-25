@@ -54,7 +54,6 @@ Item {
 
                 width: parent.width
                 y: -hidden()
-                text: card.view.text
                 textFormat: TextEdit.PlainText
                 wrapMode: TextEdit.Wrap
                 readOnly: true
@@ -67,11 +66,14 @@ Item {
                 selectedTextColor: Theme.lampInk
                 Accessible.ignored: true
 
+                // The text and the word that is being said in it belong together, so they are written
+                // together. (Before Qt 6.11 marking something also counts as a change of the text.)
                 function follow() {
+                    if (text !== card.view.text)
+                        text = card.view.text;
                     select(card.view.from, card.view.to);
                 }
 
-                onTextChanged: follow()
                 onView_Changed: follow()
                 Component.onCompleted: follow()
 

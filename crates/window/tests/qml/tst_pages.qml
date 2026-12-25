@@ -1,4 +1,5 @@
 import QtQuick
+import Locutura
 
 Item {
     width: 100
@@ -207,7 +208,7 @@ Item {
             const right = main.window.width;
             const outside = all(main.window.contentItem).filter(item => item instanceof Text && item.text !== "" && item.mapToItem(main.window.contentItem, Math.min(item.width, item.contentWidth), 0).x > right + 1);
             compare(outside.map(item => item.text), []);
-            const narrow = all(main.window.contentItem).filter(item => item instanceof Text && item.elide === Text.ElideNone && item.contentWidth > item.width + 1 && item.parent?.clip !== true);
+            const narrow = all(main.window.contentItem).filter(item => item instanceof Words && item.elide === Text.ElideNone && item.contentWidth > item.width + 1 && item.parent?.clip !== true);
             compare(narrow.map(item => item.text), []);
         }
     }
