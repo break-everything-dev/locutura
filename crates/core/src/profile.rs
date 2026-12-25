@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{Area, Character, CharacterId, Fact, VoiceChoice};
+use crate::{Area, Character, CharacterId, Fact, Voices};
 
 /// Everything that is remembered about a game, so that it sounds the same the next time.
 ///
@@ -24,9 +24,9 @@ pub struct Profile {
     /// Whether the game has voices of its own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voiced: Option<Fact<VoiceActing>>,
-    /// The voice that tells the story.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub narrator: Option<VoiceChoice>,
+    /// The voice that tells the story, on each engine.
+    #[serde(skip_serializing_if = "Voices::is_empty")]
+    pub narrator: Voices,
     /// Who tells the story, if it is one of the characters: they lend the narration their voice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub told_by: Option<CharacterId>,
