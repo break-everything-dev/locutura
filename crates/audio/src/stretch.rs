@@ -62,6 +62,12 @@ impl Stretch {
         self.filled - self.going_on.min(self.filled)
     }
 
+    /// How much more input is needed for the next block.
+    pub fn missing(&self) -> usize {
+        let needed = (self.due as usize + self.reach).max(self.going_on) + self.overlap;
+        needed.saturating_sub(self.filled)
+    }
+
     /// Forgets everything. The next block fades in.
     pub fn clear(&mut self) {
         (self.filled, self.going_on, self.due, self.silent) = (0, 0, 0.0, true);
@@ -72,13 +78,11 @@ impl Stretch {
     pub fn next(&mut self, pace: f32, mut more: impl FnMut(&mut [f32]) -> usize, out: &mut [f32]) -> bool {
         let pace = f64::from(pace.clamp(SLOWEST, FASTEST));
         self.forget_what_is_past();
-
-        let needed = (self.due as usize + self.reach).max(self.going_on) + self.overlap;
-        if self.filled < needed {
+        if self.missing() > 0 {
             let room = &mut self.held[self.filled..];
             self.filled += more(room);
         }
-        if self.filled < needed {
+        if self.missing() > 0 {
             return self.run_dry(out);
         }
 

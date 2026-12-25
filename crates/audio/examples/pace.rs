@@ -20,7 +20,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let voice = {
         let feed = feed.clone();
         std::thread::spawn(move || {
-            let mut piece = feed.begin(1, rate);
+            let mut piece = feed.begin(1, rate, 0.0);
             let _ = piece.push(&sound);
             let _ = piece.finish(Duration::ZERO);
         })
