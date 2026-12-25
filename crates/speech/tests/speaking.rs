@@ -56,8 +56,12 @@ fn keeps_the_contract(id: &str) {
     // Windows adds a noise far below hearing, which is new every time. Our own engines leave nothing to chance.
     let noise = if id == "system" { 0.001 } else { 0.0 };
     let again = pieces(engine, text, voice).concat();
-    let differs = again.iter().zip(&whole).any(|(new, old)| (new - old).abs() > noise);
-    assert!(again.len() == whole.len() && !differs, "said again, a line sounds the same");
+    let apart = again.iter().zip(&whole).map(|(new, old)| (new - old).abs()).fold(0.0, f32::max);
+    let lengths = (whole.len(), again.len());
+    assert!(
+        lengths.0 == lengths.1 && apart <= noise,
+        "said again, a line sounds the same: {lengths:?} samples, up to {apart} apart"
+    );
     if let Some(other) = voices.get(1) {
         assert_ne!(pieces(engine, text, other).concat(), whole);
     }
