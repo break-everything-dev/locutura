@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use locutura_platform::{Work, step_back};
 
+use crate::guard::guarded;
+
 /// A piece of work. It sends its result to whoever wants it.
 pub type Job = Box<dyn FnOnce() + Send>;
 
@@ -20,13 +22,10 @@ impl Runner {
     /// must not wait for each other.
     pub fn errands() -> Self {
         Self::new(|job| {
-            let work = move || {
+            in_thread("errand", move || {
                 yield_to_game(Work::Background);
-                job();
-            };
-            if let Err(error) = thread::Builder::new().name("errand".into()).spawn(work) {
-                tracing::error!(%error, "no thread for an errand");
-            }
+                guarded(job);
+            });
         })
     }
 
@@ -34,9 +33,12 @@ impl Runner {
     /// then loads gets what was saved.
     pub fn clerk() -> Self {
         let (give, jobs) = crossbeam_channel::unbounded::<Job>();
-        thread::spawn(move || {
+        in_thread("clerk", move || {
             yield_to_game(Work::Background);
-            jobs.iter().for_each(|job| job());
+            // One file that brings the clerk down must not keep all others from being saved.
+            for job in jobs {
+                guarded(job);
+            }
         });
         Self::new(move |job| {
             // The clerk only goes when nobody can give jobs any more.
@@ -66,6 +68,12 @@ impl Runner {
     fn new(give: impl Fn(Job) + Send + Sync + 'static) -> Self {
         Self { give: Arc::new(give) }
     }
+}
+
+/// Has something done in a thread of its own. Says whether there is one: the system may have none left.
+pub fn in_thread(name: &str, work: impl FnOnce() + Send + 'static) -> bool {
+    let started = thread::Builder::new().name(name.to_owned()).spawn(work);
+    started.inspect_err(|error| tracing::error!(%error, name, "there is no thread for this")).is_ok()
 }
 
 /// Lets this thread give way to the game. If the system refuses, we work on as we are.

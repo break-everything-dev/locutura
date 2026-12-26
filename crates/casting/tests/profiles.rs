@@ -176,6 +176,37 @@ fn the_program_finds_its_profile_and_the_title_helps_out() {
 }
 
 #[test]
+fn games_in_one_browser_or_emulator_are_told_apart() {
+    let (_folder, profiles) = shelf();
+    let find = |program: &str, window: &str| profiles.find(program, window).unwrap().map(|found| found.title);
+    for (program, first, second) in [
+        ("firefox.exe", "Moonlit Garden — Mozilla Firefox", "Lantern Harbour — Mozilla Firefox"),
+        ("chromium-browser", "Moonlit Garden - Chromium", "Lantern Harbour - Chromium"),
+        ("PPSSPPWindows64.exe", "PPSSPP v1.18 - MOONLIT GARDEN", "PPSSPP v1.18 - LANTERN HARBOUR"),
+        ("BGI.exe", "Moonlit Garden", "Lantern Harbour"),
+    ] {
+        let mut one = Profile { programs: vec![program.into()], ..titled(first) };
+        profiles.save(&mut one).unwrap();
+        assert_eq!(find(program, first).as_deref(), Some(first), "{program}");
+        assert_eq!(find(program, second), None, "{program}");
+        profiles.delete(&one.id).unwrap();
+    }
+}
+
+#[test]
+fn a_profile_that_only_names_the_emulator_does_not_take_every_game() {
+    let (_folder, profiles) = shelf();
+    let find = |window: &str| profiles.find("retroarch.exe", window).unwrap().map(|found| found.title);
+    profiles.save(&mut Profile { programs: vec!["retroarch.exe".into()], ..titled("RetroArch") }).unwrap();
+    assert_eq!(find("RetroArch - Lantern Harbour"), None);
+    assert_eq!(find("RetroArch").as_deref(), Some("RetroArch"));
+    // A game may be called like the program that many games share.
+    profiles.save(&mut Profile { programs: vec!["game.exe".into()], ..titled("Winter Game") }).unwrap();
+    let found = profiles.find("game.exe", "Winter Game 1.2").unwrap();
+    assert_eq!(found.map(|found| found.title).as_deref(), Some("Winter Game"));
+}
+
+#[test]
 fn import_and_export_copy_the_file() {
     let (folder, profiles) = shelf();
     let mut profile = full();

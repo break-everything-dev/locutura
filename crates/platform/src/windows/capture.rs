@@ -147,6 +147,11 @@ impl Capture {
         Ok(Self { window, graphics, stream, delivered: Delivered::default() })
     }
 
+    /// Hands out the next picture of every area as a new one.
+    pub fn forget(&mut self) {
+        self.delivered.clear();
+    }
+
     /// Waits a moment for the first picture. If there is none by then, `shoot` will say so.
     pub fn wait_for_first(&self) {
         let newest = &self.stream.newest;

@@ -6,7 +6,7 @@ use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use super::{Host, Key, ResearchError};
+use super::{HOSTS, Host, Key, ResearchError};
 
 /// How long a host may take.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -125,7 +125,10 @@ pub(super) fn ask<T: DeserializeOwned>(http: &dyn Http, request: &Request) -> Re
     let hint = match response.status {
         200..=299 => {
             return serde_json::from_slice(&response.body).map_err(|why| {
-                tracing::warn!(who = request.who, %why, "an answer cannot be read");
+                // Neither the address of an assistant nor a piece of its answer belongs in the log.
+                let known = HOSTS.iter().map(|host| host.name).find(|name| *name == request.who);
+                let (from, why) = (known.unwrap_or("the assistant"), why.classify());
+                tracing::warn!(from, ?why, "an answer cannot be read");
                 ResearchError::Unexpected(who())
             });
         }
@@ -243,5 +246,29 @@ mod tests {
             request.address(),
             "https://store.steampowered.com/search?term=a%26b%3Dc%2F%2E%2E%2F%C3%BC"
         );
+    }
+
+    /// Somebody who says the same to everybody.
+    struct Parrot(&'static str);
+
+    impl Http for Parrot {
+        fn send(&self, _: &Request) -> Result<Response, String> {
+            Ok(Response { status: 200, retry_after: None, body: self.0.into() })
+        }
+    }
+
+    #[test]
+    fn the_log_keeps_the_assistant_and_its_words_to_itself() {
+        let (read, write) = std::io::pipe().unwrap();
+        let log =
+            tracing_subscriber::fmt().with_ansi(false).with_writer(std::sync::Mutex::new(write)).finish();
+        tracing::subscriber::with_default(log, || {
+            let address: Address = "http://workshop:1234".parse().unwrap();
+            let request = Request::assistant(&address, "/chat", &Value::Null, None);
+            assert!(ask::<u32>(&Parrot("\"She is the murderer.\""), &request).is_err());
+        });
+        let log = std::io::read_to_string(read).unwrap();
+        assert!(log.contains("cannot be read") && log.contains("the assistant"), "{log}");
+        assert!(!log.contains("workshop") && !log.contains("murderer"), "{log}");
     }
 }

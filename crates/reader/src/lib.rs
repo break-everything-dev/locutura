@@ -14,6 +14,7 @@ mod clock;
 mod desk;
 mod downloads;
 mod eyes;
+mod guard;
 mod log;
 mod photograph;
 mod real;

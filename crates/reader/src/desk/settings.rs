@@ -55,6 +55,9 @@ impl Desk {
         if engine {
             self.forgive_engines();
         }
+        if self.settings.offline {
+            self.stop_fetching();
+        }
         if light != self.settings.reading.light {
             self.order_eyes(EyesOrder::Light(!light));
         }

@@ -103,6 +103,8 @@ struct Reader<N> {
     trouble: Option<Trouble>,
     /// When the search for text began, if nothing has been found since.
     searching: Option<Moment>,
+    /// How often the detector has learnt nothing from the picture as it is now.
+    tries: u8,
     /// Whether the complete page has been checked for text that was missed.
     checked: bool,
     /// Whether the next look has to say that a new page has begun.
@@ -123,6 +125,8 @@ const SETTLED: Duration = Duration::from_millis(300);
 const SHORT: Duration = Duration::from_millis(700);
 const LONG: Duration = Duration::from_secs(6);
 const EMPTY: Duration = Duration::from_secs(1);
+/// So often the detector looks at the same picture. A third time it would see the same again, and it is slow.
+const TRIES: u8 = 2;
 /// So long a name may stand in the box without any text before it counts as text itself.
 const ALONE: Duration = Duration::from_millis(600);
 
@@ -142,6 +146,7 @@ impl<N: Networks> Reader<N> {
             due: None,
             trouble: None,
             searching: None,
+            tries: 0,
             checked: false,
             turned: false,
             still: None,
@@ -162,6 +167,9 @@ impl<N: Networks> Reader<N> {
             return Ok(None);
         }
         self.due = None;
+        if changed {
+            self.tries = 0;
+        }
         if self.known.is_none() && !self.begin(text, at)? {
             return Ok(None);
         }
@@ -207,13 +215,21 @@ impl<N: Networks> Reader<N> {
         /// After this time without any text the player should know.
         const TOO_LONG: Duration = Duration::from_secs(20);
 
-        self.known = self.lessons.begin(picture, at, &mut self.finder, &mut self.networks)?;
+        if self.tries < TRIES && at >= self.lessons.next() {
+            self.tries += 1;
+            self.known = self.lessons.begin(picture, at, &mut self.finder, &mut self.networks)?;
+        }
         if self.known.is_none() {
             let since = *self.searching.get_or_insert(at);
-            if at.since(since) > TOO_LONG {
+            if at.since(since) >= TOO_LONG {
                 self.trouble = Some(Trouble::NoText);
             }
-            self.due = Some(self.lessons.next());
+            self.due = if self.tries < TRIES {
+                Some(self.lessons.next())
+            } else {
+                // Only another picture can help, or the player, who has to know.
+                self.trouble.is_none().then(|| since + TOO_LONG)
+            };
             return Ok(false);
         }
         (self.searching, self.trouble) = (None, None);
@@ -243,6 +259,10 @@ impl<N: Networks> Reader<N> {
             // Only a long page.
             return Ok(());
         }
+        if self.tries >= TRIES {
+            return Ok(());
+        }
+        self.tries += 1;
         if let Some(now) = self.lessons.doubt(picture, style, &mut self.finder, &mut self.networks)? {
             (self.known, self.page, self.proven) = (Some(now), Page::default(), false);
             (self.checked, self.still) = (false, None);
@@ -270,7 +290,8 @@ impl<N: Networks> Reader<N> {
     /// When to look again if the picture stays as it is now.
     fn due_after(&self, at: Moment) -> Option<Moment> {
         let alone = self.alone.map(|since| since + ALONE).filter(|&due| due > at);
-        let doubt = self.doubt.filter(|_| !self.proven || self.page.is_empty());
+        let is_doubtful = (!self.proven || self.page.is_empty()) && self.tries < TRIES;
+        let doubt = self.doubt.filter(|_| is_doubtful);
         [self.page.due(at), alone, doubt].into_iter().flatten().min()
     }
 

@@ -23,6 +23,7 @@ The first version.
 - Files that are needed are fetched when you ask for it, from where and under which licence is said before, and a
   connection that breaks costs nothing.
 - `locutura uninstall` leaves nothing behind.
+- If something fails, the reader says so and goes on with the next line. A damaged file is repaired by fetching it again.
 - From the last letter of a clause to its first sound it takes a quarter of a second or less, on two cores and without
   a graphics card. `locutura bench` measures it on your computer.
 - For weak computers: `locutura settings reading.light true` reads with a smaller network, and the engine Chotu
