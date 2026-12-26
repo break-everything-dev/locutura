@@ -170,6 +170,18 @@ Item {
             see("The game");
         }
 
+        function test_whoever_comes_back_finds_the_games_and_no_complaint() {
+            begin("playing", false);
+            press("Leave out all steps");
+            leave();
+            const before = asked("targets").length;
+            launch();
+            verify(!main.window.welcoming);
+            tryVerify(() => asked("targets").length > before, 3000, "The list of games is filled.");
+            settle();
+            verify(!complained());
+        }
+
         // ---- for everybody ----
 
         function test_everything_that_the_keyboard_reaches_has_a_name_data() {

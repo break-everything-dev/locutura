@@ -3,6 +3,7 @@
 use std::io::{self, BufRead, BufReader, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread::JoinHandle;
 use std::time::Duration;
 use std::{fs, thread};
 
@@ -27,6 +28,8 @@ struct Inside {
     clients: Mutex<Vec<Arc<Stream>>>,
     /// What was asked for, in order.
     letters: Mutex<Vec<Request>>,
+    /// Lets everybody in, until it is closed.
+    doorman: Mutex<Option<JoinHandle<()>>>,
     closed: AtomicBool,
     /// Whether time passes. For tests and photographs it does not.
     lively: AtomicBool,
@@ -46,21 +49,23 @@ impl Stage {
             followers: Mutex::default(),
             clients: Mutex::default(),
             letters: Mutex::default(),
+            doorman: Mutex::default(),
             closed: AtomicBool::new(false),
             lively: AtomicBool::new(false),
         });
         let stage = Self { inside };
-        let doorman = stage.clone();
-        thread::spawn(move || {
+        let house = stage.clone();
+        let doorman = thread::spawn(move || {
             for client in listener.incoming().map_while(Result::ok) {
-                if doorman.inside.closed.load(Ordering::SeqCst) {
+                if house.inside.closed.load(Ordering::SeqCst) {
                     break;
                 }
-                let (stage, client) = (doorman.clone(), Arc::new(client));
+                let (stage, client) = (house.clone(), Arc::new(client));
                 lock(&stage.inside.clients).push(Arc::clone(&client));
                 thread::spawn(move || stage.serve(&client));
             }
         });
+        *lock(&stage.inside.doorman) = Some(doorman);
         Ok(stage)
     }
 
@@ -71,9 +76,14 @@ impl Stage {
         for client in lock(&self.inside.clients).drain(..) {
             hang_up(&client);
         }
-        // The doorman sleeps until somebody knocks.
-        if let Ok(name) = address().to_fs_name::<GenericFilePath>() {
-            drop(Stream::connect(name));
+        // The doorman sleeps until somebody knocks. He takes the address with him when he goes, so the next
+        // reader must not open before that, or it would lose its own.
+        let mut doorman = lock(&self.inside.doorman);
+        let knock = address().to_fs_name::<GenericFilePath>().and_then(Stream::connect);
+        if knock.is_ok()
+            && let Some(doorman) = doorman.take()
+        {
+            let _ = doorman.join();
         }
     }
 

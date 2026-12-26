@@ -4,13 +4,15 @@ use locutura_protocol::Target;
 use serde::Serialize;
 
 use super::engines::lacks_essentials;
-use super::known::Known;
+use super::known::{Connection, Known};
 
 /// What the page shows besides the line that is being spoken.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct View {
     /// The windows that could be read.
     pub targets: Vec<Row>,
+    /// Whether the reader is there, so that it can be asked for them.
+    pub connected: bool,
     /// What stands in the way, the most important first.
     pub obstacles: Vec<Obstacle>,
     /// How long it takes from the letters to the voice. Empty as long as nobody knows.
@@ -43,7 +45,8 @@ pub struct Obstacle {
 
 /// What the page shows now.
 pub fn view(known: &Known) -> View {
-    View { targets: targets(known), obstacles: obstacles(known), delay: delay(known) }
+    let connected = known.connection == Connection::Here;
+    View { connected, targets: targets(known), obstacles: obstacles(known), delay: delay(known) }
 }
 
 fn targets(known: &Known) -> Vec<Row> {
