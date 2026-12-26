@@ -71,6 +71,8 @@ pub struct Report {
     pub busy: f64,
     /// The same while nothing happens.
     pub idle: f64,
+    /// The same while the text box is where there is no text, as on a title screen.
+    pub empty: f64,
     /// Bytes.
     pub memory: u64,
 }
@@ -143,8 +145,13 @@ pub fn bench(options: &Options) -> Result<Report, BenchError> {
     let rest = Usage::now(&game)?;
     thread::sleep(IDLE);
     let idle = Usage::now(&game)?.since(&rest);
+    ask(2, Request::SetAreas { areas: without_text() })?;
+    thread::sleep(COMES_TO_REST);
+    let rest = Usage::now(&game)?;
+    thread::sleep(IDLE);
+    let empty = Usage::now(&game)?.since(&rest);
     let memory = memory_in_use()?;
-    ask(2, Request::Quit)?;
+    ask(3, Request::Quit)?;
     let _ = life.join();
     if let Some(failed) = replies.try_iter().find_map(failure) {
         return Err(BenchError::Failed(failed));
@@ -165,8 +172,14 @@ pub fn bench(options: &Options) -> Result<Report, BenchError> {
         wrong_voices: wrong_voices(&story, &game.seen(), &notes, options.auto.is_some()),
         busy,
         idle,
+        empty,
         memory,
     })
+}
+
+/// A place in the picture where the made-up game never writes.
+fn without_text() -> Areas {
+    Areas { text: Area::new(0.02, 0.02, 0.9, 0.2).ok(), approved: true, ..Areas::default() }
 }
 
 /// The engine that will speak, if everything is there that it needs.
