@@ -34,7 +34,8 @@ read there.
 `reading.on_next` takes `stop`, `finish_sentence` and `finish_all`; `scene.describe` takes `on_request` and `on_change`;
 `assistant.kind` takes `none`, `ollama` and `compatible`; `window.theme` takes `system`, `light` and `dark`.
 
-**`fetch`** asks no questions and works without a terminal. Without names it takes what nothing works without.
+**`fetch`** asks no questions and works without a terminal. Without names it takes what nothing works without. If you
+name something that is here, it is checked and repaired.
 What came with the program is there already and cannot be discarded.
 
 **`bench`** plays a made-up game to the reader for two to four minutes and says how long you wait for the voice, how

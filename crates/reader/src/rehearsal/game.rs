@@ -34,6 +34,7 @@ struct Inside {
     hidden: bool,
     presses: u32,
     has_keyboard: bool,
+    title: String,
     /// When which picture was taken for the first time: the number of the line, and of letters on it.
     seen: Vec<Sight>,
     /// The time that drawing has taken, which no real game would take from us.
@@ -68,6 +69,7 @@ impl MadeUpGame {
             hidden: false,
             presses: 0,
             has_keyboard: true,
+            title: "The Last Lamp of Averley".to_owned(),
             seen: Vec::new(),
             drawing: Duration::ZERO,
         };
@@ -132,8 +134,13 @@ impl MadeUpGame {
         self.shared.lock().has_keyboard = has_keyboard;
     }
 
-    fn target() -> Target {
-        let title = "The Last Lamp of Averley".to_owned();
+    /// Writes something else into the title bar.
+    pub fn rename(&self, title: &str) {
+        title.clone_into(&mut self.shared.lock().title);
+    }
+
+    fn target(&self) -> Target {
+        let title = self.shared.lock().title.clone();
         Target { id: Self::WINDOW, title, program: "lamp.exe".to_owned(), process: 1 }
     }
 }
@@ -175,7 +182,7 @@ impl Shared {
 
 impl Windows for MadeUpGame {
     fn targets(&self) -> Result<Vec<Target>, PlatformError> {
-        Ok(vec![Self::target()])
+        Ok(vec![self.target()])
     }
 
     fn open(&self, _: &Target) -> Result<Box<dyn Camera>, PlatformError> {
@@ -209,6 +216,10 @@ struct Eye {
 }
 
 impl Camera for Eye {
+    fn forget(&mut self) {
+        self.known.clear();
+    }
+
     fn size(&self) -> (u32, u32) {
         self.shared.lock().size
     }

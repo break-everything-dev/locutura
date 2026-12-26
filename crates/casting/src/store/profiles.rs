@@ -9,24 +9,28 @@ use super::{StoreError, file_names, files, layout, limits};
 
 const EXTENSION: &str = "toml";
 
-/// Programs that play many games. Their name alone does not tell which one it is.
-const SHARED_PROGRAMS: [&str; 16] = [
-    "game",
-    "nw",
-    "player",
-    "launcher",
-    "start",
-    "main",
-    "python",
-    "pythonw",
-    "renpy",
-    "java",
-    "javaw",
-    "electron",
-    "love",
-    "rpg_rt",
-    "krkr",
-    "siglusengine",
+/// Names of programs that say nothing about the game, and engines whose program is called the same in
+/// every game.
+#[rustfmt::skip]
+const NAMES_OF_MANY: [&str; 26] = [
+    "game", "launcher", "main", "player", "start",
+    "advhd", "bgi", "cmvs32", "cmvs64", "electron", "java", "javaw", "krkr", "krkrz", "love", "malie", "mkxp",
+    "nw", "onscripter", "python", "pythonw", "reallive", "renpy", "rpg_rt", "siglusengine", "tvpwin32",
+];
+
+/// Programs in which games are played, or seen from afar. They write their own name into the title of
+/// their window, and their version or their kind behind the name of their file.
+#[rustfmt::skip]
+const HOSTS: [&str; 45] = [
+    // Browsers, and the frame around programs from the shop of Windows.
+    "applicationframehost", "brave", "chrome", "chromium", "epiphany", "firefox", "google-chrome", "librewolf",
+    "msedge", "opera", "safari", "vivaldi",
+    // Emulators.
+    "azahar", "cemu", "citra", "desmume", "dolphin", "dosbox", "duckstation", "easyrpg", "emuhawk", "epsxe",
+    "flashplayer", "flycast", "mame", "mednafen", "melonds", "mesen", "mgba", "pcsx2", "ppsspp", "retroarch",
+    "rpcs3", "ryujinx", "scummvm", "snes9x", "visualboyadvance", "vita3k", "wine", "wine64", "xemu", "yuzu",
+    // Screens of other computers.
+    "moonlight", "parsec", "streaming_client",
 ];
 
 /// The profiles on the disk, a file for each game.
@@ -109,17 +113,22 @@ impl Profiles {
     }
 
     /// The profile for a window: the one that knows its program, or else the one whose title stands in
-    /// the title of the window. Broken files are no obstacle; [`Profiles::all`] reports them.
+    /// the title of the window. A program that plays many games counts only together with the title.
+    /// Broken files are no obstacle; [`Profiles::all`] reports them.
     pub fn find(&self, program: &str, window: &str) -> Result<Option<Profile>, StoreError> {
         let program = without_extension(program);
-        let shared = SHARED_PROGRAMS.contains(&program.as_str());
-        let window = letters(window);
+        let is_host = is_host(&program);
+        let shared = is_host || NAMES_OF_MANY.contains(&program.as_str());
+        let (window, own_name) = (letters(window), letters(&program));
         let score = |profile: &Profile| {
             let knows_program = !program.is_empty()
                 && profile.programs.iter().any(|known| without_extension(known) == program);
             let title = letters(&profile.title);
+            // "Mozilla Firefox" stands in the title of every page, and "RetroArch" in that of every game.
+            let says_only_where = is_host && title.contains(&own_name);
+            let is_there = if says_only_where { window == title } else { window.contains(&title) };
             // One or two letters stand in many a title.
-            let fits = if title.chars().count() > 2 && window.contains(&title) { title.len() } else { 0 };
+            let fits = if title.chars().count() > 2 && is_there { title.len() } else { 0 };
             let recognised = fits > 0 || (knows_program && !shared);
             recognised.then_some((knows_program, fits))
         };
@@ -167,6 +176,13 @@ fn read(file: &Path) -> Result<Profile, StoreError> {
     let broken = |what| StoreError::Broken { file: file.to_owned(), what };
     limits::check(&profile).map_err(broken)?;
     Ok(profile)
+}
+
+fn is_host(program: &str) -> bool {
+    let is_ending = |rest: &str| {
+        !rest.starts_with(char::is_alphabetic) || rest.starts_with("x64") || rest.starts_with("windows")
+    };
+    HOSTS.iter().any(|host| program.strip_prefix(host).is_some_and(is_ending))
 }
 
 fn without_extension(program: &str) -> String {

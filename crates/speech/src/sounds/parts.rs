@@ -56,7 +56,8 @@ pub(crate) fn derived(word: &str) -> Option<Word> {
     let ordinary = |stem: &str| (stem.len() > 2 && is_common(stem)).then(|| look_up(stem)).flatten();
     // 'hoped' is made of 'hope', 'stopped' of 'stop', 'tried' of 'try'.
     let stem_of = |ending: &str| {
-        let stem = word.strip_suffix(ending)?;
+        // "Sss" is a hiss and no word with three endings.
+        let stem = word.strip_suffix(ending).filter(|stem| !stem.is_empty())?;
         let doubled = stem.len() > 3 && stem.as_bytes()[stem.len() - 1] == stem.as_bytes()[stem.len() - 2];
         ordinary(stem)
             .or_else(|| ordinary(&format!("{stem}e")).filter(|_| ending.starts_with(['e', 'i'])))
