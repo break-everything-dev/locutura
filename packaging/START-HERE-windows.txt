@@ -1,0 +1,15 @@
+Locutura gives a voice to games that have none.
+
+1. Put this folder where it may stay, for instance into Documents.
+2. Start locutura-window.exe.
+   Windows may warn you, because the program is new and not signed: "More info", then "Run anyway".
+3. Start your game in a window or in borderless full screen, choose it in Locutura, and show it where the
+   text box is. Shift+F1 opens the panel over the game.
+
+Nothing has to be downloaded; the voices are in this folder. locutura.exe is the same thing for the
+terminal: "locutura --help".
+
+To remove Locutura: "locutura uninstall" deletes settings and profiles, then delete this folder.
+
+The voices are made by a computer. Licences are in the folder "licences".
+https://github.com/break-everything-dev/locutura

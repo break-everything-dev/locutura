@@ -1,0 +1,16 @@
+Locutura gives a voice to games that have none.
+
+1. Put this folder where it may stay.
+2. Start ./locutura-window
+   If it says that a library is missing: Fedora needs "xcb-util-cursor", Debian and Ubuntu "libxcb-cursor0".
+3. Start your game, choose it in Locutura, and show it where the text box is. Shift+F1 opens the panel over
+   the game. Games that run in X11 or XWayland can be read, with everything that Proton and Wine run among
+   them; windows of Wayland cannot.
+
+Nothing has to be downloaded; the voices are in this folder. ./locutura is the same thing for the
+terminal: "./locutura --help".
+
+To remove Locutura: "./locutura uninstall" deletes settings and profiles, then delete this folder.
+
+The voices are made by a computer. Licences are in the folder "licences".
+https://github.com/break-everything-dev/locutura
