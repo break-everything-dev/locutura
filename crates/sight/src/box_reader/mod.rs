@@ -6,6 +6,7 @@
 //! | `lessons` | how the letters look, and what else is in the box |
 //! | `doubt` | when to look again because nothing legible comes |
 //! | `wardrobe` | how the letters looked on earlier pages |
+//! | `signs` | pages without a single letter, such as "..." |
 //! | `places` | where a page begins, and whether a menu lies on the box |
 //! | `plate` | who speaks |
 
@@ -13,6 +14,7 @@ mod doubt;
 mod lessons;
 mod places;
 mod plate;
+mod signs;
 #[cfg(test)]
 mod tests;
 mod wardrobe;
@@ -20,7 +22,7 @@ mod watch;
 
 use std::time::Duration;
 
-use locutura_core::{Area, Look, Moment, Picture, PixelArea};
+use locutura_core::{Area, Look, Moment, Picture, PixelArea, SeenLine, SeenWord};
 use locutura_onnx::Runtime;
 use thiserror::Error;
 use tracing::debug;
@@ -29,6 +31,7 @@ use self::doubt::Doubt;
 use self::lessons::{Begun, Checked, Doubted, Lessons};
 use self::places::Places;
 use self::plate::Plate;
+use self::signs::{Seen, Sign, Signs};
 use self::wardrobe::{Wardrobe, Worn};
 use self::watch::Watch;
 use crate::SightError;
@@ -109,6 +112,15 @@ struct Reader<N> {
     /// How they looked on earlier pages.
     wardrobe: Wardrobe,
     places: Places,
+    signs: Signs,
+    /// What the last look has shown of them.
+    sign: Seen,
+    /// Whether the page that begins goes on where a sign stood: "..." and then "...what?".
+    goes_on: bool,
+    /// Who was silent there.
+    silent: Option<String>,
+    /// Whether the page that is there has been announced without a word: "(" before the dots of "(...)".
+    is_announced: bool,
     /// Whether the name stands on a plate of its own.
     has_plate: bool,
     /// The first thing that was seen, if it looks like the title of the game: the place and the length of its
@@ -191,6 +203,11 @@ impl<N: Networks> Reader<N> {
             doubt: Doubt::default(),
             wardrobe: Wardrobe::default(),
             places: Places::default(),
+            signs: Signs::default(),
+            sign: Seen::Nothing,
+            goes_on: false,
+            silent: None,
+            is_announced: false,
             has_plate: false,
             title: Title::None,
             page: Page::default(),
@@ -240,6 +257,21 @@ impl<N: Networks> Reader<N> {
                 true
             }
         };
+        match std::mem::replace(&mut self.sign, Seen::Nothing) {
+            Seen::New(sign) => return self.tell(sign, text, name, at).map(Some),
+            Seen::Same => {
+                if self.signs.may_be_of_another(at) {
+                    self.plate.begin_page();
+                    if self.see_name(text, name, true)? {
+                        self.signs.begin_anew();
+                    }
+                }
+                self.due = self.due_after(at);
+                return Ok(None);
+            }
+            Seen::Gone => news = true,
+            Seen::Nothing => {}
+        }
         news |= self.read(text, at)?;
         if self.makes_sense() == Some(false) && !self.confirmed {
             return Ok(self.withhold(at));
@@ -253,8 +285,11 @@ impl<N: Networks> Reader<N> {
             self.checked = true;
             news |= self.check(text, at)?;
         }
-        news |= self.see_name(text, name, at)?;
         let still = self.page.rests(at);
+        // Before there are words nobody knows whether the plate has changed already.
+        if !self.page.is_empty() && !self.page.seen().is_empty() {
+            news |= self.see_name(text, name, still)?;
+        }
         news |= still != self.still.is_some();
         self.still = still.then(|| self.still.unwrap_or(at));
         let check = self.still.filter(|_| !self.checked).map(|since| since + SETTLED);
@@ -265,14 +300,44 @@ impl<N: Networks> Reader<N> {
         let look = self.compose(at, still);
         if let Some(look) = &look {
             (self.said_words, self.said_before) = (!look.is_empty(), false);
+            self.is_announced = look.is_empty() && (look.fresh_page || self.is_announced);
         }
         Ok(look)
+    }
+
+    /// Says that there is a page without a single letter. Nothing can be read there, and nothing has to be:
+    /// it is complete.
+    fn tell(
+        &mut self,
+        sign: Sign,
+        text: &Picture,
+        name: Option<&Picture>,
+        at: Moment,
+    ) -> Result<Look, SightError> {
+        debug!(?sign, "a page without letters");
+        self.plate.begin_page();
+        self.see_name(text, name, true)?;
+        self.signs.told(at);
+        self.silent = self.plate.name().map(str::to_owned);
+        self.doubt.end();
+        self.page.forget();
+        (self.turned, self.said_words, self.said_before) = (false, true, false);
+        self.due = self.due_after(at);
+        let word = SeenWord { text: sign.text, confidence: 1.0, whole: true, since: Some(at) };
+        Ok(Look {
+            at,
+            lines: vec![SeenLine { words: vec![word] }],
+            name: self.plate.name().map(str::to_owned),
+            still: true,
+            fresh_page: !std::mem::take(&mut self.is_announced),
+        })
     }
 
     fn begin_page(&mut self, change: Change, at: Moment) {
         (self.checked, self.still, self.confirmed) = (false, None, false);
         self.turned = change == Change::Turned;
         self.said_before = true;
+        self.is_announced &= self.signs.are_there();
         self.plate.begin_page();
         self.doubt.begin(
             at,
@@ -390,6 +455,23 @@ impl<N: Networks> Reader<N> {
         self.trouble = self.trouble.filter(|trouble| *trouble != Trouble::NoText);
     }
 
+    /// What stands in the box if there is not a single letter in it.
+    fn sign_on(&self, picture: &Picture, found: &[Found<'_>]) -> Option<Sign> {
+        /// Signs take less room than this, in em.
+        const LONGEST: f32 = 16.0;
+
+        let (style, _) = self.known.as_ref().filter(|_| self.proven)?;
+        let begins_at = |line: &Found<'_>, top: f32, em: f32| {
+            let row = line.row();
+            row.width() < LONGEST * em && row.top > top - 0.5 * em && row.bottom < top + 1.4 * em
+        };
+        self.signs.find(|top, em| match found {
+            [] => self.finder.marks(picture, style, top, em),
+            [line] if begins_at(line, top, em) => self.finder.marks(picture, style, top, em),
+            _ => Vec::new(),
+        })
+    }
+
     /// Finds the ink and compares it with the page.
     fn see(&mut self, picture: &Picture, at: Moment) -> Change {
         let Some((style, layout)) = &self.known else { return Change::None };
@@ -409,9 +491,15 @@ impl<N: Networks> Reader<N> {
             found.clear();
             is_covered = true;
         }
+        let goes_on = self.signs.are_told() && first.as_ref().is_some_and(|first| self.signs.began(first));
+        let sign = self.sign_on(picture, &found).filter(|_| !is_covered);
+        self.sign = self.signs.see(sign, at);
+        if self.signs.are_there() {
+            found.clear();
+        }
         // In some games the text takes the place of the name if nobody speaks. A name is soon followed by
         // text, so what stays alone is none.
-        let name = name.filter(|_| found.is_empty());
+        let name = name.filter(|_| found.is_empty() && !self.signs.are_there());
         let since = name.map(|_| self.alone.unwrap_or(at));
         if since.is_some_and(|since| at.since(since) >= ALONE) {
             found.extend(name);
@@ -428,6 +516,9 @@ impl<N: Networks> Reader<N> {
         if is_covered && self.proven {
             self.doubt.end();
         }
+        if matches!(change, Change::Turned | Change::Emptied) {
+            self.goes_on = goes_on && change == Change::Turned;
+        }
         change
     }
 
@@ -437,7 +528,7 @@ impl<N: Networks> Reader<N> {
         // Also if nothing changes the player should know that there is no text.
         let trouble = self.doubt.since().filter(|_| self.known.is_none() && self.trouble.is_none());
         let trouble = trouble.map(|since| since + TOO_LONG);
-        [self.page.due(at), alone, self.doubt.due(), trouble].into_iter().flatten().min()
+        [self.page.due(at), alone, self.signs.due(), self.doubt.due(), trouble].into_iter().flatten().min()
     }
 
     /// Reads what is complete. Returns whether there was anything.
@@ -450,8 +541,12 @@ impl<N: Networks> Reader<N> {
     /// Checks a complete page for text that was missed, and reads it if there is any.
     fn check(&mut self, picture: &Picture, at: Moment) -> Result<bool, SightError> {
         let sense = self.makes_sense();
+        let is_well_read = self.is_well_read(at);
         let Some((style, layout)) = &mut self.known else { return Ok(false) };
         let (found, _) = sorted(&self.finder, style, layout);
+        if let Some(first) = found.first().filter(|_| is_well_read) {
+            self.signs.note(first.row(), style.em);
+        }
         self.cramped = cramped(&found, picture, style.em);
         if let Some(first) = found.first().filter(|_| sense == Some(true) && self.page.was_typed()) {
             self.places.note(&first.row(), style.em);
@@ -492,12 +587,12 @@ impl<N: Networks> Reader<N> {
     }
 
     /// Reads the name from its plate, or from the box if it stands there.
-    fn see_name(&mut self, text: &Picture, name: Option<&Picture>, at: Moment) -> Result<bool, SightError> {
-        // Before there are words nobody knows whether the plate has changed already.
-        if self.page.is_empty() || self.page.seen().is_empty() {
-            return Ok(false);
-        }
-        let complete = self.page.rests(at);
+    fn see_name(
+        &mut self,
+        text: &Picture,
+        name: Option<&Picture>,
+        complete: bool,
+    ) -> Result<bool, SightError> {
         if let Some(name) = name {
             return self.plate.see(name, complete, &mut self.networks);
         }
@@ -514,11 +609,22 @@ impl<N: Networks> Reader<N> {
     fn compose(&mut self, at: Moment, still: bool) -> Option<Look> {
         let mut fresh_page = false;
         if self.turned {
+            if self.goes_on && self.page.seen().is_empty() {
+                // The words will show whether they go on after the dots.
+                return None;
+            }
             // Without words nobody can say yet whether the old page has come back.
             fresh_page = self.page.is_another()?;
             self.turned = false;
         }
         let lines = self.page.seen();
+        if self.goes_on && fresh_page {
+            let first = lines.first().and_then(|line| line.words.first());
+            let is_same = self.plate.name() == self.silent.as_deref();
+            let begins_alike = |text: &str| text.starts_with(['.', '…', '—', '-', '·']);
+            fresh_page = !(is_same && first.is_some_and(|word| begins_alike(&word.text)));
+            self.goes_on = false;
+        }
         Some(Look { at, lines, name: self.plate.name().map(str::to_owned), still, fresh_page })
     }
 }

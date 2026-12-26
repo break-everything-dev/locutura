@@ -6,7 +6,7 @@ use std::time::Duration;
 use locutura_casting::{Introductions, StoreError};
 use locutura_core::{
     Areas, Attribution, CharacterId, Echoes, Follower, Happening, Moment, Pacing, PassageId, Profile,
-    Settings,
+    Settings, Utterance,
 };
 use locutura_platform::{Camera, Target};
 use locutura_sight::Glance;
@@ -73,6 +73,8 @@ pub struct Game {
     pub empty_since: Option<Moment>,
     /// Whether there is something to choose from on the picture.
     pub has_choice: bool,
+    /// A line that no voice can say, such as "...". It is shown when nothing is being said any more.
+    pub unspoken: Option<Utterance>,
     /// "Next" is to be pressed.
     pub press: Option<PressNext>,
     /// How the picture looked from far away when it was last looked at.
@@ -181,6 +183,7 @@ impl Game {
             waiting_since: None,
             empty_since: None,
             has_choice: false,
+            unspoken: None,
             press: None,
             glance: None,
             describe_at: Moment::default(),
@@ -195,7 +198,7 @@ impl Game {
     /// The next text is there.
     pub fn turn_to(&mut self, passage: PassageId) {
         (self.on_screen, self.last_passage, self.press) = (Some(passage), passage, None);
-        (self.has_choice, self.is_growing) = (false, false);
+        (self.has_choice, self.is_growing, self.unspoken) = (false, false, None);
         self.texts += 1;
     }
 

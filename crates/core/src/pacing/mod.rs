@@ -245,8 +245,7 @@ impl Pacing {
 
     /// When to ask for orders even if nothing is reported until then.
     pub fn due(&self) -> Option<Moment> {
-        self.passage_to_leave()?;
-        Some(self.silent_since? + self.before_pressing())
+        self.leave_at(self.passage_to_leave()?)
     }
 
     fn passage(&mut self, id: PassageId) -> &mut Passage {
@@ -369,8 +368,13 @@ impl Pacing {
         (self.reading.press_next && !self.paused && over && self.is_silent()).then_some(passage.id)
     }
 
-    fn before_pressing(&self) -> Duration {
-        Duration::from_millis(self.reading.press_next_after.into())
+    /// When the pause before "next" is over. It begins when the voice has finished, or when the passage is
+    /// complete if there was nothing to say: people want to see "..." as well.
+    fn leave_at(&self, id: PassageId) -> Option<Moment> {
+        let silent = self.silent_since?;
+        let passage = self.passages.iter().find(|passage| passage.id == id)?;
+        let since = passage.over_since.filter(|_| passage.is_mute()).map_or(silent, |over| over.max(silent));
+        Some(since + Duration::from_millis(self.reading.press_next_after.into()))
     }
 
     fn press(&mut self) {
@@ -378,10 +382,11 @@ impl Pacing {
             self.silent_since = None;
             return;
         }
-        let since = *self.silent_since.get_or_insert(self.now);
-        if self.now.since(since) >= self.before_pressing()
-            && let Some(id) = self.passage_to_leave()
-        {
+        self.silent_since.get_or_insert(self.now);
+        let Some(id) = self.passage_to_leave() else { return };
+        let now = self.now;
+        self.passage(id).over_since.get_or_insert(now);
+        if self.leave_at(id).is_some_and(|at| self.now >= at) {
             self.passage(id).pressed = true;
             self.orders.push(Order::Press { passage: id });
         }

@@ -136,3 +136,26 @@ fn an_empty_picture_has_no_lines() {
     assert_eq!(seen(&Picture::default(), &style(30)), []);
     assert_eq!(seen(&Sheet::dark().picture, &style(30)), []);
 }
+
+#[test]
+fn signs_are_told_apart_by_their_shape() {
+    use Shape::{Closes, Dash, Dot, Exclamation, Opens, Other, Question, Quotation};
+
+    let look_at = |text: &str, size: u32| {
+        let mut sheet = Sheet::dark();
+        sheet.write(20, 10, text, Pen { size, ..Pen::default() });
+        let mut finder = Finder::default();
+        let em = size as f32;
+        finder.find(&sheet.picture, &style(size), Typing::Rests);
+        let marks = finder.marks(&sheet.picture, &style(size), 10.0, em);
+        marks.iter().map(|mark| mark.shape).collect::<Vec<_>>()
+    };
+    for size in [18, 30, 44] {
+        assert_eq!(look_at("(.!?)", size), [Opens, Dot, Exclamation, Question, Closes], "{size}");
+        // The strokes of a quotation mark may touch.
+        let mut quoted = look_at("\".\"—", size);
+        quoted.dedup();
+        assert_eq!(quoted, [Quotation, Dot, Quotation, Dash], "{size}");
+        assert_eq!(look_at("i l 1 a t", size), [Other; 5], "{size}");
+    }
+}

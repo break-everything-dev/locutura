@@ -109,6 +109,19 @@ impl Strokes {
         false
     }
 
+    /// Groups of columns with ink in these rows, with an empty one between them.
+    pub(super) fn marks(&self, rows: &Range<usize>) -> Vec<Range<usize>> {
+        let has_ink = |column: usize| rows.clone().any(|row| self.row(row)[column] != 0);
+        let mut marks: Vec<Range<usize>> = Vec::new();
+        for column in (0..self.width).filter(|&column| has_ink(column)) {
+            match marks.last_mut() {
+                Some(mark) if mark.end == column => mark.end += 1,
+                _ => marks.push(column..column + 1),
+            }
+        }
+        marks
+    }
+
     /// The marks of one row.
     pub(super) fn row(&self, row: usize) -> &[u8] {
         &self.mask[row * self.width..][..self.width]

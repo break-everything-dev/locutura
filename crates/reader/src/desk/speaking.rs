@@ -4,6 +4,7 @@ use locutura_audio::Sounding;
 use locutura_core::{Kind, PassageId, Speaker, Utterance, VoiceChoice};
 
 use super::troubles::Place;
+use super::watching::Game;
 use super::{Desk, REST};
 use crate::sound::{SoundNews, SoundOrder};
 
@@ -41,15 +42,7 @@ impl Desk {
                 if let Some(since) = open.since {
                     self.delay.note(now.since(since));
                 }
-                let name = match &open.utterance.speaker {
-                    Speaker::Narrator => String::new(),
-                    Speaker::Character(id) => {
-                        let cast = self.game.iter().flat_map(|game| &game.profile.cast);
-                        cast.into_iter()
-                            .find(|person| person.id == *id)
-                            .map_or_else(String::new, |person| person.name.clone())
-                    }
-                };
+                let name = name_of(&open.utterance.speaker, self.game.as_ref());
                 self.shown.begin(tag, &open.utterance, &name);
             }
             Sounding::Ended(tag) => self.has_been_said(tag),
@@ -163,4 +156,11 @@ impl Desk {
     pub(super) fn pace(&self) -> f32 {
         self.game.as_ref().map_or(self.settings.speech.pace, |game| game.pacing.pace())
     }
+}
+
+/// The name of whoever says something, for people. The narrator has none.
+pub(super) fn name_of(speaker: &Speaker, game: Option<&Game>) -> String {
+    let Speaker::Character(id) = speaker else { return String::new() };
+    let mut cast = game.into_iter().flat_map(|game| &game.profile.cast);
+    cast.find(|person| person.id == *id).map_or_else(String::new, |person| person.name.clone())
 }
