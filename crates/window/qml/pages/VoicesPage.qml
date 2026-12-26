@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Templates as T
 import Locutura
 
 // Who can speak, and what can be fetched for it.
@@ -27,7 +26,7 @@ Page {
                 rows: engines.view.engines
             }
 
-            T.AbstractButton {
+            Pressable {
                 id: engine
 
                 required property var row
