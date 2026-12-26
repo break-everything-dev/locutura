@@ -159,9 +159,10 @@ mod tests {
         known.profiles.insert("one".into(), profile.clone());
         let advice = view(&known).advice;
         assert!(advice[0].words.contains("Lantern Harbour") && advice[0].key == "research");
-        profile.sources.push(Source::default());
+        let (name, address, licence) = ("A database".into(), String::new(), String::new());
+        profile.sources.push(Source { name, address, licence });
         known.profiles.insert("one".into(), profile);
-        assert!(view(&known).advice.is_empty());
+        assert_eq!(view(&known).advice, []);
     }
 
     #[test]
