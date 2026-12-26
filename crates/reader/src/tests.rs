@@ -163,6 +163,39 @@ fn next_is_pressed_when_a_line_has_been_heard_but_never_for_a_choice() {
 }
 
 #[test]
+fn a_page_of_dots_is_shown_and_left_after_the_pause() {
+    let story = "Cast: Ada, Ben\nAda: Where is the key?\nBen: ...\nAda: I thought so.";
+    for press_next in [true, false] {
+        let mut settings = Settings::default();
+        settings.reading.press_next = press_next;
+        let (mut rehearsal, _home) = stage(story, 40.0, None, settings);
+        rehearsal.game.focus(true);
+        let line = |rehearsal: &Rehearsal| {
+            rehearsal.status.line.clone().map_or_else(Default::default, |line| (line.who, line.text))
+        };
+        if !press_next {
+            rehearsal.play(ms(6000));
+            assert_eq!(line(&rehearsal).1, "Where is the key?");
+            rehearsal.game.next();
+        }
+        assert!(rehearsal.play_until(ms(20_000), |rehearsal| line(rehearsal).1 == "..."));
+        assert_eq!(line(&rehearsal).0, "Ben");
+        rehearsal.play(ms(10_000));
+        if press_next {
+            assert!(
+                rehearsal.words().starts_with("Where is the key? I thought so."),
+                "{}",
+                rehearsal.words()
+            );
+        } else {
+            assert_eq!(rehearsal.words(), "Where is the key?");
+            assert_eq!(line(&rehearsal).1, "...", "the player turns the pages");
+            assert_eq!(rehearsal.game.presses(), 0);
+        }
+    }
+}
+
+#[test]
 fn a_sound_is_read_between_the_lines_and_not_over_them() {
     let story = "Cast: Ada\n! CRASH\nAda: What was that?\nSilence.";
     let (mut rehearsal, _home) = stage(story, 40.0, None, Settings::default());

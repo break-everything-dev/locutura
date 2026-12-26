@@ -11,6 +11,7 @@
 //! | `stretches` | where words begin and end in a line |
 
 mod bands;
+mod marks;
 mod stretches;
 mod strokes;
 #[cfg(test)]
@@ -18,8 +19,10 @@ mod tests;
 
 use std::ops::Range;
 
+use crate::layout::Row;
 use locutura_core::{PIXEL, Picture};
 
+pub(crate) use self::marks::{Mark, Shape};
 use self::strokes::Strokes;
 
 /// How the letters of a game look. All lengths called "em" are measured in the size of its letters.
@@ -159,6 +162,25 @@ impl Finder {
     /// The lines of the last look, from top to bottom.
     pub(crate) fn bands(&self) -> &[Band] {
         &self.bands
+    }
+
+    /// The marks on the last picture where a line with letters of the size `em` begins at `top`, from left to
+    /// right. Nothing if there are so many that they are a text or a pattern.
+    pub(crate) fn marks(&self, picture: &Picture, style: &Style, top: f32, em: f32) -> Vec<Mark> {
+        const MOST: usize = 20;
+
+        let grid = Grid::of(picture, style);
+        let step = grid.step as f32;
+        let row = |at: f32| ((at / step).max(0.0) as usize).min(grid.height);
+        let rows = row(top - 0.2 * em)..row(top + 1.1 * em);
+        let marks = marks::find(&self.strokes, &rows, (top / step, em / step), MOST);
+        let place = |columns: Range<usize>, rows: Range<usize>| Row {
+            left: columns.start as f32 * step,
+            top: rows.start as f32 * step,
+            right: columns.end as f32 * step,
+            bottom: rows.end as f32 * step,
+        };
+        marks.into_iter().map(|(columns, rows, shape)| Mark { place: place(columns, rows), shape }).collect()
     }
 
     /// What stands in one of them, from left to right. Never empty.

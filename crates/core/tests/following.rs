@@ -132,6 +132,51 @@ fn the_ink_shows_that_the_same_line_comes_again() {
 }
 
 #[test]
+fn a_page_without_a_letter_is_complete_after_one_look() {
+    for sign in ["…", "—", "……", "!?", "?", "「……」", "(...)"] {
+        let mut follower = Follower::default();
+        let mut news = Vec::new();
+        let mut show = |follower: &mut Follower, at, text: &str| {
+            let lines = vec![SeenLine::of(text)];
+            let look =
+                Look { at: Moment::from_millis(at), lines, still: true, fresh_page: true, ..Look::default() };
+            news.extend(follower.look(&look));
+            while let Some(due) = follower.due().filter(|due| *due < Moment::from_millis(at + 3000)) {
+                news.extend(follower.unchanged(due));
+            }
+        };
+        show(&mut follower, 0, "Say something.");
+        show(&mut follower, 4000, sign);
+        show(&mut follower, 8000, "Say something.");
+        let texts: Vec<_> = news
+            .iter()
+            .filter_map(
+                |news| if let Happening::Clause { text, .. } = news { Some(text.as_str()) } else { None },
+            )
+            .collect();
+        assert_eq!(texts, ["Say something.", sign, "Say something."]);
+        let finished = news.iter().filter(|news| matches!(news, Happening::Finished { .. })).count();
+        assert_eq!(finished, 3, "{sign}");
+    }
+}
+
+#[test]
+fn a_text_goes_on_after_dots_that_were_told_on_their_own() {
+    let mut follower = Follower::default();
+    let mut news = Vec::new();
+    for (at, text, fresh_page) in [(0, "…", true), (1000, "... What was that?", false)] {
+        let at = Moment::from_millis(at);
+        let look = Look { at, lines: vec![SeenLine::of(text)], still: true, fresh_page, ..Look::default() };
+        news.extend(follower.look(&look));
+    }
+    let mut clauses = news
+        .iter()
+        .filter_map(|news| if let Happening::Clause { text, .. } = news { Some(text) } else { None });
+    assert!(clauses.next_back().unwrap().ends_with("What was that?"), "{news:?}");
+    assert_eq!(news.iter().filter(|news| matches!(news, Happening::Began { .. })).count(), 1);
+}
+
+#[test]
 fn a_long_word_in_a_slow_game_is_no_pause() {
     let page = Page { text: "It is, unquestionably, incomprehensible to me".into(), ..Page::default() };
     let game = Game { letters_a_second: Some(9.0), ..Game::default() };

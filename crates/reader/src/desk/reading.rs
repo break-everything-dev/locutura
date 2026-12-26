@@ -6,6 +6,7 @@ use locutura_core::{Happening, Kind, Look, OnNext, Order, PassageId, Speaker, Ut
 use locutura_protocol::News;
 
 use super::Desk;
+use super::speaking::name_of;
 use super::troubles::Place;
 use super::watching::PressNext;
 use crate::eyes::EyesNews;
@@ -101,12 +102,15 @@ impl Desk {
                         game.waiting_since = Some(*since);
                     }
                 }
-                Happening::Gone { .. } => (game.on_screen, game.press) = (None, None),
+                Happening::Gone { .. } => (game.on_screen, game.press, game.unspoken) = (None, None, None),
                 Happening::Finished { .. } => {}
             }
             game.pacing.happened(happening);
             let attributed = game.attribution.attribute(happening, &game.profile, &self.settings.reading);
             tracing::debug!(?happening, heard, "the text");
+            if matches!(happening, Happening::Clause { .. }) {
+                game.unspoken = attributed.unspoken;
+            }
             let say = game.echoes.let_through(happening, attributed.utterances, heard, self.now);
             for utterance in say {
                 game.pacing.add(utterance);
@@ -174,6 +178,16 @@ impl Desk {
             }
         }
         self.speak();
+        self.show_unspoken();
+    }
+
+    /// Whoever looks at the panel sees that "..." has been read, although nothing is heard.
+    fn show_unspoken(&mut self) {
+        let Some(game) = self.game.as_mut().filter(|_| self.mouth.is_empty()) else { return };
+        if let Some(line) = game.unspoken.take() {
+            let name = name_of(&line.speaker, Some(game));
+            self.shown.rest(&line, &name);
+        }
     }
 
     /// Presses "next" when the voice has finished and nothing on the picture asks the player to choose.
