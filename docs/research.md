@@ -9,8 +9,12 @@ nobody at all.
 | Who | Host | What for | What they learn |
 |---|---|---|---|
 | [The Visual Novel Database](https://vndb.org) | `api.vndb.org` | who is in a visual novel, how they are, whether it is voiced | the title you search for and the game you choose |
-| Steam | `store.steampowered.com` | whether a game has voices, if the database does not know it | the same |
-| Your assistant, if you have one | the address in your settings | who is in a game that nobody else knows | the title |
+| Steam | `store.steampowered.com` | which games have a title like yours, in every search, and whether one of them has voices | the same |
+| Your assistant, if you have one | the address in your settings | who is in a game that nobody else knows; what can be seen in a scene | the title; a picture of the game each time a scene is described |
+
+Pictures go to the assistant when you ask for a description, or after every new scene if `scene.describe` is
+`on_change`. If its address begins with `http://` and is not in your own network, others on the way can see them.
+`locutura hosts` shows this table as it is with your settings.
 
 The first two are the table `HOSTS` in `crates/casting/src/research/hosts.rs`; no question can be made for any
 other host. Each request carries the name and version of Locutura and the address of its repository, and

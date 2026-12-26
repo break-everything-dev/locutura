@@ -2,11 +2,14 @@
 
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use locutura_casting::{Folders, StoreError, save_assistant_key};
 
-/// Everything that Locutura ever writes, inside its folders for data and settings.
+use crate::downloads::packages;
+
+/// Everything that Locutura ever writes, inside its folders for data and settings. Those may be folders that
+/// somebody else uses too, if they come from `LOCUTURA_HOME`, so nothing goes that is not known by its name.
 const FILES: [&str; 5] = ["settings.toml", "window.json", "locutura.log", "locutura.old.log", "reader.lock"];
 const MODELS: &str = "models";
 const PROFILES: &str = "profiles";
@@ -31,12 +34,16 @@ impl Belongings {
         let mut places = vec![folders.data().to_owned()];
         places.extend(folders.settings().parent().map(ToOwned::to_owned));
         places.dedup();
-        let names = || FILES.into_iter().chain([MODELS]);
+        let packages = || packages().into_iter().map(|package| Path::new(MODELS).join(package.id));
+        let names = || FILES.into_iter().map(PathBuf::from).chain(packages());
         let others = places.iter().flat_map(|place| names().map(|name| place.join(name)));
+        let others = others.filter(|path| path.exists()).collect();
+        let mut emptied: Vec<PathBuf> = places.iter().map(|place| place.join(MODELS)).collect();
+        emptied.extend(places);
         Self {
             profiles: Some(folders.data().join(PROFILES)).filter(|profiles| profiles.exists()),
-            others: others.filter(|path| path.exists()).collect(),
-            folders: places,
+            others,
+            folders: emptied,
         }
     }
 
@@ -48,8 +55,17 @@ impl Belongings {
     }
 
     fn delete_files(&self, with_profiles: bool) -> io::Result<()> {
-        for path in self.others.iter().chain(self.profiles.as_ref().filter(|_| with_profiles)) {
+        for path in &self.others {
             if path.is_dir() { fs::remove_dir_all(path)? } else { fs::remove_file(path)? }
+        }
+        if let Some(profiles) = self.profiles.as_ref().filter(|_| with_profiles) {
+            for file in fs::read_dir(profiles)? {
+                let file = file?.path();
+                if file.extension().is_some_and(|extension| extension == "toml") {
+                    fs::remove_file(file)?;
+                }
+            }
+            let _ = fs::remove_dir(profiles);
         }
         for folder in &self.folders {
             // Somebody else's files are none of our business.
@@ -76,11 +92,16 @@ mod tests {
         Belongings::inside(&folders).delete_files(false).unwrap();
         assert!(ours.join("profiles/game.toml").exists() && !ours.join("models").exists());
         fs::write(ours.join("holiday.txt"), "").unwrap();
+        fs::write(ours.join("profiles/notes.txt"), "").unwrap();
+        fs::create_dir_all(ours.join("models/ships")).unwrap();
         let rest = Belongings::inside(&folders);
         assert!(rest.others.is_empty() && rest.profiles.is_some());
         rest.delete_files(true).unwrap();
-        assert!(ours.join("holiday.txt").exists() && !ours.join("profiles").exists());
-        fs::remove_file(ours.join("holiday.txt")).unwrap();
+        assert!(!ours.join("profiles/game.toml").exists());
+        for foreign in ["holiday.txt", "profiles/notes.txt"] {
+            fs::remove_file(ours.join(foreign)).unwrap();
+        }
+        fs::remove_dir(ours.join("models/ships")).unwrap();
         Belongings::inside(&folders).delete_files(true).unwrap();
         assert!(!ours.exists());
     }

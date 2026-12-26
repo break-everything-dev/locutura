@@ -19,8 +19,20 @@ pub fn bench(options: Bench, json: bool) -> Done {
 }
 
 fn text(report: &Report) -> String {
-    let Report { engine, delay_ms, delays, words, missed, wrong, extra, wrong_voices, busy, idle, memory } =
-        report;
+    let Report {
+        engine,
+        delay_ms,
+        delays,
+        words,
+        missed,
+        wrong,
+        extra,
+        wrong_voices,
+        busy,
+        idle,
+        empty,
+        memory,
+    } = report;
     let delay = delay_ms.map_or_else(
         || "nothing was said into silence".to_owned(),
         |[middle, most]| format!("{middle} ms, nine of ten below {most} ms ({delays} clauses)"),
@@ -33,9 +45,11 @@ fn text(report: &Report) -> String {
          Wrong voices      {wrong_voices}\n\
          While it plays    {}\n\
          While it rests    {}\n\
+         Without any text  {}\n\
          Memory            {}",
         percent(*busy),
         percent(*idle),
+        percent(*empty),
         show::size(*memory)
     )
 }

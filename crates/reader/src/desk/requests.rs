@@ -1,12 +1,13 @@
 //! Who deals with which request.
 
-use locutura_casting::{HOSTS, Key, assistant_key, question, save_assistant_key};
-use locutura_core::Areas;
+use locutura_casting::{Address, HOSTS, Key, assistant_key, question, save_assistant_key};
+use locutura_core::{Areas, AssistantKind};
 use locutura_protocol::{Answer, EngineEntry, Host, News, Request};
 
 use super::Desk;
 use crate::client::Question;
 use crate::eyes::EyesOrder;
+use crate::guard::{guarded, has_stumbled};
 use crate::photograph;
 use crate::scene::SceneOrder;
 use crate::world::EngineCard;
@@ -30,9 +31,12 @@ impl Desk {
                 question.done();
             }
 
-            Request::Targets => self.ask_world(question, |world| {
-                world.windows.targets().map(|targets| Answer::Targets { targets })
-            }),
+            Request::Targets => {
+                let ways = self.ways.clone();
+                self.ways.errands.run(move || {
+                    question.settle(ways.targets().map(|targets| Answer::Targets { targets }));
+                });
+            }
             Request::Watch { target, profile } => self.watch(question, target, profile),
             Request::Leave => {
                 self.leave();
@@ -189,7 +193,26 @@ impl Desk {
             name: host.host.to_owned(),
             purpose: format!("{}: {}. It learns {}.", host.name, host.purpose, host.learns),
         });
-        research.chain(self.ways.world.shop.hosts()).collect()
+        research.chain(self.assistant()).chain(self.ways.world.shop.hosts()).collect()
+    }
+
+    /// The assistant of the player, if there is one that could be asked.
+    fn assistant(&self) -> Option<Host> {
+        let assistant = &self.settings.assistant;
+        let address: Address = assistant.address.parse().ok()?;
+        let open = if address.is_private() {
+            ""
+        } else {
+            " The connection is not encrypted, so others on the way can see that too."
+        };
+        (assistant.kind != AssistantKind::None).then(|| Host {
+            name: address.to_string(),
+            purpose: format!(
+                "Your assistant: who is in a game that nobody else knows, and what can be seen in a scene. It \
+                 learns the title you search for, and gets a picture of the game whenever a scene is to be \
+                 described.{open}"
+            ),
+        })
     }
 
     /// Fetches files, and tells everybody how far that is.
@@ -220,7 +243,11 @@ impl Desk {
                     let _ = desk.send(super::Message::Then(Box::new(move |desk| desk.tell(&news))));
                     !stop.load(std::sync::atomic::Ordering::Relaxed)
                 };
-                ways.world.shop.fetch(&name, &mut progress).map_err(|failure| failure.to_string())
+                let fetched = guarded(|| ways.world.shop.fetch(&name, &mut progress));
+                fetched.map_or_else(
+                    || Err(has_stumbled("The download")),
+                    |it| it.map_err(|failure| failure.to_string()),
+                )
             },
             move |desk, fetched_all| desk.has_fetched(fetched, fetched_all),
         );
@@ -243,6 +270,13 @@ impl Desk {
         self.order_eyes(EyesOrder::TryAgain);
         self.forgive_engines();
         self.doubt_text_box();
+    }
+
+    /// What has come already stays, and the rest can come later.
+    pub(super) fn stop_fetching(&self) {
+        for stop in self.fetching.values() {
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     fn discard(&mut self, question: Question, id: String) {

@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use flate2::read::DeflateDecoder;
 use sha2::{Digest, Sha256};
 
+use super::checked::Checked;
 use super::{Carrier, FetchError, PinnedFile, host_of};
 
 /// How often somebody is told how far it is.
@@ -21,8 +22,9 @@ const WAITS: [Duration; 4] =
 /// Nobody should have to wait longer without a word.
 const LONGEST_WAIT: Duration = Duration::from_secs(120);
 
-/// Brings a file into the folder, unless it is there. `progress` is told how many bytes there are and says
-/// whether to go on. What has come already is kept beside its place, with `.part` behind the name.
+/// Brings a file into the folder, unless the right one is there. `progress` is told how many bytes there are
+/// and says whether to go on. What has come already is kept beside its place, with a part of its sum and
+/// `.part` behind the name, so that nobody goes on with the file of another version.
 pub fn fetch(
     carrier: &dyn Carrier,
     file: &PinnedFile,
@@ -30,13 +32,14 @@ pub fn fetch(
     progress: &mut dyn FnMut(u64) -> bool,
 ) -> Result<(), FetchError> {
     let place = folder.join(&file.place);
-    if place.is_file() {
+    if is_right(file, &place) {
+        Checked::add(folder, file)?;
         return if progress(file.bytes) { Ok(()) } else { Err(FetchError::Stopped) };
     }
     if let Some(parent) = place.parent() {
         fs::create_dir_all(parent)?;
     }
-    let part = beside(&place, "part");
+    let part = beside(&place, &format!("{}.part", file.sha256.get(..8).unwrap_or_default()));
     let mut attempts = 0;
     let mut waits = WAITS.into_iter();
     loop {
@@ -55,11 +58,17 @@ pub fn fetch(
             Err(error) => return Err(error),
         }
     }
-    let checked = check(file, &part, &beside(&place, "new"));
-    let ready = match checked {
+    let unpacked = beside(&place, "new");
+    let ready = match check(file, &part, &unpacked) {
         Ok(ready) => ready,
         Err(error) => {
-            fs::remove_file(&part)?;
+            if file.packed_at.is_some() {
+                fs::remove_file(&unpacked)?;
+            }
+            // If only the disk is full, what has come is as good as before.
+            if matches!(error, FetchError::Wrong(_)) {
+                fs::remove_file(&part)?;
+            }
             return Err(error);
         }
     };
@@ -67,7 +76,13 @@ pub fn fetch(
     if ready != part {
         fs::remove_file(&part)?;
     }
+    Checked::add(folder, file)?;
     Ok(())
+}
+
+/// Whether that file is there and is the one that was ordered. All of it is read.
+pub fn is_right(file: &PinnedFile, place: &Path) -> bool {
+    File::open(place).and_then(|there| sum_of(&mut BufReader::new(there))).is_ok_and(|sum| sum == file.sha256)
 }
 
 /// Fetches what is missing.
@@ -87,10 +102,8 @@ fn go_on(
     }
     let (mut source, from) = carrier.bring(&file.address, begins + here, file.bytes - here)?;
     let mut target = OpenOptions::new().create(true).write(true).truncate(false).open(part)?;
-    let broken = |why: &io::Error| FetchError::Unreachable {
-        host: host_of(&file.address).to_owned(),
-        why: why.to_string(),
-    };
+    let broken =
+        |why: &io::Error| FetchError::Unreachable { host: host_of(&file.address), why: why.to_string() };
     if from != begins + here {
         // The host sends all of it. What is before our place is passed over, and we begin again.
         here = 0;
@@ -125,43 +138,49 @@ fn go_on(
 /// Unpacks the file if it is packed, and returns where it lies if it is the right one.
 fn check(file: &PinnedFile, part: &Path, unpacked: &Path) -> Result<PathBuf, FetchError> {
     let mut source = BufReader::new(File::open(part)?);
-    let mut sum = Sha256::new();
-    let place = if file.packed_at.is_some() {
-        let mut target = Summing { sum: &mut sum, target: File::create(unpacked)? };
+    let (place, sum) = if file.packed_at.is_some() {
+        let mut target = Summing { sum: Sha256::new(), target: File::create(unpacked)?, is_full: false };
         let result = io::copy(&mut DeflateDecoder::new(source), &mut target);
-        target.target.sync_all()?;
-        if result.is_err() {
-            // Not a disk that is full, but bytes that make no sense. The sum will say so.
-            sum.update(b"broken");
+        match result {
+            Err(error) if target.is_full => return Err(error.into()),
+            // Bytes that make no sense are not worth a sentence of their own: it is the wrong file.
+            Err(_) => (unpacked, None),
+            Ok(_) => {
+                target.target.sync_all()?;
+                (unpacked, Some(in_hexadecimal(&target.sum.finalize())))
+            }
         }
-        unpacked
     } else {
-        io::copy(&mut source, &mut Summing { sum: &mut sum, target: io::sink() })?;
-        part
+        (part, Some(sum_of(&mut source)?))
     };
-    if in_hexadecimal(&sum.finalize()) == file.sha256 {
+    if sum.is_some_and(|sum| sum == file.sha256) {
         return Ok(place.to_owned());
     }
-    if file.packed_at.is_some() {
-        fs::remove_file(unpacked)?;
-    }
-    Err(FetchError::Wrong(host_of(&file.address).to_owned()))
+    Err(FetchError::Wrong(host_of(&file.address)))
 }
 
-fn in_hexadecimal(bytes: &[u8]) -> String {
+fn sum_of(source: &mut impl Read) -> io::Result<String> {
+    let mut summing = Summing { sum: Sha256::new(), target: io::sink(), is_full: false };
+    io::copy(source, &mut summing)?;
+    Ok(in_hexadecimal(&summing.sum.finalize()))
+}
+
+pub fn in_hexadecimal(bytes: &[u8]) -> String {
     let digit = |half: u8| char::from_digit(half.into(), 16).unwrap_or('?');
     bytes.iter().flat_map(|byte| [digit(byte >> 4), digit(byte & 15)]).collect()
 }
 
 /// Passes on what is written, and adds it up.
-struct Summing<'a, W> {
-    sum: &'a mut Sha256,
+struct Summing<W> {
+    sum: Sha256,
     target: W,
+    /// The target did not take it, so an error is not the fault of what was read.
+    is_full: bool,
 }
 
-impl<W: Write> Write for Summing<'_, W> {
+impl<W: Write> Write for Summing<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let count = self.target.write(bytes)?;
+        let count = self.target.write(bytes).inspect_err(|_| self.is_full = true)?;
         self.sum.update(&bytes[..count]);
         Ok(count)
     }
@@ -308,16 +327,34 @@ mod tests {
             calls < 2
         });
         assert!(matches!(stopped, Err(FetchError::Stopped)));
-        assert_eq!(files_in(home.path()), ["hello.txt.part"]);
+        assert_eq!(files_in(home.path()), ["hello.txt.2cf24dba.part"]);
         bring(&wire, &hello(), home.path()).unwrap();
         assert_eq!(wire.asked.lock().unwrap().last(), Some(&(2, 3)));
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
-    fn a_file_inside_a_larger_one_is_unpacked() {
+    fn a_full_disk_costs_nothing_that_has_come() {
+        let packed = packed_hello();
+        let file = PinnedFile { bytes: packed.len() as u64, packed_at: Some(0), ..hello() };
+        let (home, wire) = (tempfile::tempdir().unwrap(), Wire::with(&packed));
+        fs::create_dir(home.path().join("sub")).unwrap();
+        std::os::unix::fs::symlink("/dev/full", home.path().join("sub/hello.txt.new")).unwrap();
+        assert!(matches!(bring(&wire, &file, home.path()), Err(FetchError::Disk(_))));
+        assert_eq!(files_in(home.path()), ["hello.txt.2cf24dba.part"]);
+        bring(&wire, &file, home.path()).unwrap();
+        assert_eq!(wire.asked.lock().unwrap().len(), 1);
+    }
+
+    fn packed_hello() -> Vec<u8> {
         let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
         encoder.write_all(b"hello").unwrap();
-        let packed = encoder.finish().unwrap();
+        encoder.finish().unwrap()
+    }
+
+    #[test]
+    fn a_file_inside_a_larger_one_is_unpacked() {
+        let packed = packed_hello();
         let larger = [b"in front", &packed[..], b"behind"].concat();
         let file = PinnedFile { bytes: packed.len() as u64, packed_at: Some(8), ..hello() };
         for sends_parts in [true, false] {

@@ -4,12 +4,14 @@
 //! It sleeps, but for two short looks a second while sound is on.
 
 use std::sync::Arc;
+use std::thread;
 use std::time::Duration;
 
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 use locutura_audio::{Feed, Output, Sounding};
 
 use crate::desk::Message;
+use crate::guard::{guarded, has_stumbled};
 use crate::world::Sound;
 
 /// How often to see whether the device is still there while it plays.
@@ -45,6 +47,19 @@ pub fn run(
     soundings: &Sender<Sounding>,
 ) {
     let mut device = None;
+    while guarded(|| follow(&mut device, sound, orders, news, soundings)).is_none() {
+        let _ = news.send(Message::Sound(SoundNews::Silent(has_stumbled("The loudspeaker"))));
+        thread::sleep(SEARCH);
+    }
+}
+
+fn follow(
+    device: &mut Option<String>,
+    sound: &Arc<dyn Sound>,
+    orders: &Receiver<SoundOrder>,
+    news: &Sender<Message>,
+    soundings: &Sender<Sounding>,
+) {
     let mut output: Option<Box<dyn Output>> = None;
     let mut awake = true;
     let mut complained = String::new();
@@ -76,8 +91,8 @@ pub fn run(
             None => orders.recv_timeout(SEARCH),
         };
         match order {
-            Ok(SoundOrder::Device(wanted)) if wanted == device => {}
-            Ok(SoundOrder::Device(wanted)) => (device, output) = (wanted, None),
+            Ok(SoundOrder::Device(wanted)) if wanted == *device => {}
+            Ok(SoundOrder::Device(wanted)) => (*device, output) = (wanted, None),
             Ok(order) => {
                 awake = order == SoundOrder::Wake;
                 let Some(playing) = &output else { continue };

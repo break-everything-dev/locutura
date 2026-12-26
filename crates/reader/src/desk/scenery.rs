@@ -69,6 +69,12 @@ impl Scenery {
         self.next = Some(now + pause);
     }
 
+    /// The look came to nothing. It does not count, so it is tried again a little later.
+    pub fn failed(&mut self, now: Moment, rests: bool) {
+        (self.busy, self.seen) = (false, None);
+        self.next = rests.then_some(now + SOON);
+    }
+
     /// Whether everything that can be seen on the picture has been seen.
     pub const fn is_settled(&self) -> bool {
         self.looks >= NEEDED

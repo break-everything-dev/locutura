@@ -1,15 +1,31 @@
 //! Profiles, and finding out who is in a game.
 
-use locutura_casting::{Findings, Key, Profiles, Research, StoreError, assistant_key, merge, read_answer};
+use locutura_casting::{
+    Findings, Key, Profiles, Research, StoreError, assistant_key, merge, read_answer, tidy,
+};
 use locutura_core::{CharacterId, Profile, Wanted};
-use locutura_platform::Target;
+use locutura_platform::{PlatformError, Target};
 use locutura_protocol::{Answer, FoundGame, News, ProfileEntry};
 
 use super::troubles::Place;
 use super::{Desk, Ways};
 use crate::client::Question;
 
+/// Letters of a title that are kept. The longest titles belong to browsers and are mostly advertisement.
+const LONGEST_TITLE: usize = 160;
+
 impl Ways {
+    /// The windows that could be read. Their titles are written by strangers, so whatever cannot be seen is
+    /// taken out: it could not be kept in a profile, and in a terminal it could be a command.
+    pub fn targets(&self) -> Result<Vec<Target>, PlatformError> {
+        let tidied = |target: Target| Target {
+            title: tidy(&target.title, LONGEST_TITLE),
+            program: tidy(&target.program, LONGEST_TITLE),
+            ..target
+        };
+        Ok(self.world.windows.targets()?.into_iter().map(tidied).collect())
+    }
+
     /// The profiles on the disk. For the clerk only, who does one thing after the other.
     pub fn profiles(&self) -> Profiles {
         Profiles::in_folder(self.folders.profiles())

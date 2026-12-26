@@ -4,12 +4,12 @@ use std::time::Duration;
 
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use locutura_audio::{Feed, Mixer, Sounding, mixer};
-use locutura_casting::{Folders, Http};
+use locutura_casting::Folders;
 use locutura_core::{Areas, Moment, Profile, Settings};
 use locutura_protocol::{Answer, News, Reply, Request, Status};
 use locutura_testkit::Playthrough;
 
-use super::{MadeUpGame, NoInternet, NobodyListens, world};
+use super::{MadeUpGame, NobodyListens, world};
 use crate::client::{Client, Outgoing, Question};
 use crate::desk::{Desk, Inbox, Message, Ways};
 use crate::eyes::{Eyes, EyesOrder};
@@ -72,15 +72,15 @@ pub struct Rehearsal {
 
 /// A rehearsal of this play. Files go into `home`. It begins as soon as somebody asks for the window to be read.
 pub fn rehearse(play: Playthrough, settings: Settings, home: &std::path::Path) -> Rehearsal {
-    rehearse_with(play, settings, home, Arc::new(NoInternet))
+    rehearse_with(play, settings, home, |world| world)
 }
 
-/// The same with somebody who answers questions to the internet and to the assistant.
+/// The same in a world in which something is different.
 pub fn rehearse_with(
     play: Playthrough,
     settings: Settings,
     home: &std::path::Path,
-    web: Arc<dyn Http>,
+    change: impl FnOnce(World) -> World,
 ) -> Rehearsal {
     let clock = Arc::new(AtomicU64::new(0));
     let time = clock.clone();
@@ -102,7 +102,7 @@ pub fn rehearse_with(
         keys,
         errands: Runner::at_once(),
         clerk: Runner::at_once(),
-        world: World { web, ..world(&game, Arc::new(NobodyListens)) },
+        world: change(world(&game, Arc::new(NobodyListens))),
         folders: Folders::within(home),
     };
     let (client, replies) = Client::new();

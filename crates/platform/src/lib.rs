@@ -106,6 +106,10 @@ pub trait Camera: Send {
     /// with a [`Picture`] of its own. [`PlatformError::Closed`] is final. After any other error the camera
     /// tries to help itself, and it is worth asking again a little later.
     fn shoot(&mut self, area: Area, into: &mut Picture) -> Result<Shot, PlatformError>;
+
+    /// Hands out the next picture of every area as a new one, whether the game has drawn or not. For whoever
+    /// has thrown the last ones away.
+    fn forget(&mut self);
 }
 
 /// How far a thread steps back so that the game has the processor.
