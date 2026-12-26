@@ -1,0 +1,12 @@
+Rust crates that are part of Locutura, and their licences.
+
+{{#each licenses}}
+================================================================================
+{{name}}
+
+{{#each used_by}}  {{crate.name}} {{crate.version}}{{#if crate.repository}}  {{crate.repository}}{{/if}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}
