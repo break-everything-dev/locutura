@@ -145,8 +145,14 @@ pub fn bench(options: &Options) -> Result<Report, BenchError> {
     let rest = Usage::now(&game)?;
     thread::sleep(IDLE);
     let idle = Usage::now(&game)?.since(&rest);
+    // From here on nothing counts but the time: the last line is outside the box now, and may be read there.
+    let said = words(notes.lock().said.iter().map(|said| &said.text[..]));
+    let wrong_voices = wrong_voices(&story, &game.seen(), &notes.lock(), options.auto.is_some());
     ask(2, Request::SetAreas { areas: without_text() })?;
-    thread::sleep(COMES_TO_REST);
+    let moved = Instant::now();
+    while moved.elapsed() < COMES_TO_REST || notes.quiet_for() < COMES_TO_REST {
+        thread::sleep(Duration::from_millis(100));
+    }
     let rest = Usage::now(&game)?;
     thread::sleep(IDLE);
     let empty = Usage::now(&game)?.since(&rest);
@@ -159,8 +165,7 @@ pub fn bench(options: &Options) -> Result<Report, BenchError> {
 
     let notes = notes.lock();
     let delays = delays(&story, &game.seen(), &notes);
-    let [missed, wrong, extra] =
-        compare(&truth(&story), &words(notes.said.iter().map(|said| &said.text[..])));
+    let [missed, wrong, extra] = compare(&truth(&story), &said);
     Ok(Report {
         engine,
         delay_ms: middle_and_most(&delays),
@@ -169,7 +174,7 @@ pub fn bench(options: &Options) -> Result<Report, BenchError> {
         missed,
         wrong,
         extra,
-        wrong_voices: wrong_voices(&story, &game.seen(), &notes, options.auto.is_some()),
+        wrong_voices,
         busy,
         idle,
         empty,
