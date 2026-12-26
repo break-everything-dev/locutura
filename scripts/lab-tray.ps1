@@ -16,6 +16,7 @@ $env:LOCUTURA_HOME = "$PWD\labhome"; New-Item -ItemType Directory -Force labhome
 $folder = (Get-ChildItem -Recurse -Filter locutura-window.exe target\debug | Sort-Object LastWriteTime | Select-Object -Last 1)
 'window: ' + $folder.FullName
 Start-Process target\debug\locutura.exe -ArgumentList 'service','--silent' -WindowStyle Hidden
+Start-Sleep -Seconds 2; (New-Object -ComObject Shell.Application).MinimizeAll()
 $w = Start-Process target\debug\locutura-window.exe -PassThru
 Start-Sleep -Seconds 8
 '--- what a screen reader finds in the window'

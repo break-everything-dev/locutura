@@ -39,8 +39,11 @@ Column {
             // While it listens every key is for it, also those that would otherwise go on to the next field.
             Keys.priority: Keys.BeforeItem
             Keys.onPressed: event => {
-                if (!listening)
+                if (!listening) {
+                    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                        click();
                     return;
+                }
                 event.accepted = true;
                 if (event.key === Qt.Key_Escape) {
                     listening = false;

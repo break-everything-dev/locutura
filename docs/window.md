@@ -126,7 +126,8 @@ server we start with Qt's `xcb`, and the panel is a window that no window manage
 (`Qt.X11BypassWindowManagerHint`): it places and moves itself and never gets the keyboard. All of it is in
 `src/desktop.rs` and at the top of `Panel.qml`.
 
-**This has not been tried on a real desktop yet**, only its rules are tested. If a desktop differs:
+CI tries this on an X server with the window manager openbox, where the panel lies above a game in full screen.
+**With Wayland, KWin or GNOME it has not been tried yet**, only its rules are tested. If a desktop differs:
 
 - `QT_QPA_PLATFORM=wayland` turns the detour off, `QT_QPA_PLATFORM=xcb` insists on it. Whatever is set there
   is left alone.
@@ -161,6 +162,11 @@ is due.
 `src/model` is tested as plain functions. `tests/qml` runs the whole window without a screen against the
 pretend reader, finds things by the names that a screen reader would say, and fails if Qt complains about
 anything. `Stage.qml` has the words for it: `press("Pause")`, `see("Paused")`, `lastAsked("pause")`.
+
+All of that can be right while nobody sees a window. `scripts/check-desktop.sh` looks at the screen itself, with
+the real reader and the made-up game in full screen: whether each of the three windows is there and how large,
+which lies above which, and who has the keyboard. With a folder as its argument it takes pictures of the whole
+screen on the way.
 
 ```bash
 cargo test -p locutura-window --test window -- Panel       # one group
