@@ -111,15 +111,18 @@ impl Search {
     }
 
     /// Takes note of a result. Returns something if the search is over.
-    pub fn note(&mut self, result: Option<Places>, now: Moment) -> Option<Found> {
+    /// `known` is where the text is read now: if only a name plate has been found beside it, there is nothing to
+    /// confirm, and a short line may be gone before the second look.
+    pub fn note(&mut self, result: Option<Places>, known: Areas, now: Moment) -> Option<Found> {
         self.looks += 1;
         let areas = result.map(|places| places.areas);
         let is_asked = self.is_asked_for();
         if self.is_check && !is_asked && result.is_none() {
             return Some(Found { places: None, questions: Vec::new() });
         }
-        let confirmed =
-            areas.is_some_and(|areas| self.last.is_some_and(|last| is_same(last.text, areas.text)));
+        let is_plate = self.is_check && areas.is_some_and(|areas| areas.text == known.text);
+        let confirmed = is_plate
+            || areas.is_some_and(|areas| self.last.is_some_and(|last| is_same(last.text, areas.text)));
         self.last = areas;
         if let Some(better) = result.filter(|places| self.best.is_none_or(|best| places.sure >= best.sure)) {
             self.best = Some(better);
@@ -172,7 +175,7 @@ mod tests {
             let now = search.due().unwrap();
             search.begin();
             let result = result.map(|(width, sure)| Places { areas: areas(width), sure, is_page: false });
-            search.note(result, now).map(|found| (number, found))
+            search.note(result, areas(0.5), now).map(|found| (number, found))
         })
     }
 
@@ -213,5 +216,12 @@ mod tests {
         let mut search = Search::check(Moment::default());
         let (number, found) = results(&mut search, &[Some((0.8, 0.9)), Some((0.8, 0.9))]).unwrap();
         assert_eq!((number, found.places.unwrap().areas), (1, areas(0.8)));
+    }
+
+    #[test]
+    fn a_name_plate_beside_the_known_box_needs_no_second_look() {
+        let mut search = Search::check(Moment::default());
+        let (number, found) = results(&mut search, &[Some((0.5, 0.9)), None]).unwrap();
+        assert_eq!((number, found.places.unwrap().areas), (0, areas(0.5)));
     }
 }

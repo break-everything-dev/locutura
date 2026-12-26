@@ -140,7 +140,9 @@ impl Desk {
                 }
             }
             SceneNews::Found(result) => {
-                let Some(found) = game.search.as_mut().and_then(|search| search.note(result, now)) else {
+                let known = game.areas();
+                let Some(found) = game.search.as_mut().and_then(|search| search.note(result, known, now))
+                else {
                     return;
                 };
                 game.search = None;
