@@ -65,3 +65,20 @@ impl Keyboard {
         u8::try_from(place).ok()?.checked_add(self.first)
     }
 }
+
+/// Moves the mouse there and presses its left button.
+#[cfg(any(test, feature = "testing"))]
+pub fn click(left: i32, top: i32) -> Result<(), PlatformError> {
+    use x11rb::protocol::xproto::{BUTTON_PRESS_EVENT, BUTTON_RELEASE_EVENT, MOTION_NOTIFY_EVENT};
+
+    let Desk { link, root } = Desk::connect()?;
+    let (left, top) = (left as i16, top as i16);
+    for (event, button) in [(MOTION_NOTIFY_EVENT, 0), (BUTTON_PRESS_EVENT, 1), (BUTTON_RELEASE_EVENT, 1)] {
+        link.xtest_fake_input(event, button, CURRENT_TIME, root, left, top, 0)
+            .map_err(ReplyError::from)
+            .and_then(x11rb::cookie::VoidCookie::check)
+            .map_err(failed("Clicking"))?;
+        sleep(HELD);
+    }
+    Ok(())
+}
