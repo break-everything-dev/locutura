@@ -10,13 +10,15 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
-use locutura_platform::{OnScreen, Seen, on_show, press, set_up_process};
+use locutura_platform::{OnScreen, Seen, click, on_show, press, set_up_process};
 
 /// How long anything may take. A computer that does it for the first time is slow.
 const LONGEST: Duration = Duration::from_secs(40);
 
 /// What the system makes of the panel's title.
 const PANEL: &str = "Panel — Locutura";
+/// The same for the marking.
+const MARKING: &str = "Mark the text box — Locutura";
 
 /// A program that is ended together with the test, whatever happens.
 struct Running(Child);
@@ -119,7 +121,10 @@ fn every_window_can_be_seen_and_the_panel_leaves_the_keyboard_to_the_game() {
     assert!(place.width >= 700 && place.height >= 500, "it is large enough to be read: {place:?}");
     photograph("first-start");
 
-    within_time("the new window has the keyboard", || window.has_keyboard().then_some(()));
+    // Windows gives the keyboard to what people have started themselves, and to what they click on. At the
+    // bottom left there is nothing to press.
+    click(place.left + 20, place.top + place.height as i32 - 20).unwrap();
+    within_time("the window has the keyboard", || window.has_keyboard().then_some(()));
     press("Alt+F4".parse().unwrap()).unwrap();
     window.hides("Locutura");
     photograph("closed");
@@ -148,6 +153,19 @@ fn every_window_can_be_seen_and_the_panel_leaves_the_keyboard_to_the_game() {
     press("Shift+F1".parse().unwrap()).unwrap();
     window.hides(PANEL);
     assert!(game.has_keyboard());
+
+    press("Shift+F1".parse().unwrap()).unwrap();
+    let OnScreen { left, top, width, height } = window.shows(PANEL).place;
+    // The last button of the panel, at the bottom right, is the one for the text box.
+    click(left + width as i32 * 3 / 4, top + height as i32 - 37).unwrap();
+    within_time("the marking lies exactly on the game", || {
+        (window.shows(MARKING).place == screen).then_some(())
+    });
+    photograph("marking");
+    within_time("the marking has the keyboard", || window.has_keyboard().then_some(()));
+    window.hides(PANEL);
+    press("Alt+F4".parse().unwrap()).unwrap();
+    window.hides(MARKING);
     let _ = beside_the_window("locutura").arg("quit").status();
     drop((window, game));
     let _ = fs::remove_dir_all(home);

@@ -27,19 +27,28 @@ Window {
     height: Math.min(860, Screen.height * 0.9)
     minimumWidth: 720
     minimumHeight: 560
-    visible: true
-    onOverGameChanged: if (overGame) {
-        const rect = onScreen(place);
-        minimumWidth = 0;
-        minimumHeight = 0;
-        x = rect.x;
-        y = rect.y;
-        width = rect.width;
-        height = rect.height;
-    }
+    // Not before it is known where: a window that loses its frame while it can be seen ends up too low.
+    visible: false
     onClosing: finished()
-    // The arrow keys are for the frames now, not for the game.
-    Component.onCompleted: requestActivate()
+
+    readonly property bool placed: marking.view.placed
+
+    onPlacedChanged: Qt.callLater(appear)
+
+    function appear() {
+        if (overGame) {
+            const rect = onScreen(place);
+            minimumWidth = 0;
+            minimumHeight = 0;
+            x = rect.x;
+            y = rect.y;
+            width = rect.width;
+            height = rect.height;
+        }
+        show();
+        // The arrow keys are for the frames now, not for the game.
+        requestActivate();
+    }
 
     Marking {
         id: marking

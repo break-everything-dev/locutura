@@ -20,8 +20,9 @@ Window {
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | (unmanaged ? Qt.X11BypassWindowManagerHint : 0)
     color: "transparent"
     title: "Panel" // The system adds our name.
-    width: card.width
-    height: Math.min(card.implicitHeight, Screen.height - 2 * Theme.gap5)
+    // Windows have whole pixels. A fraction less, and there would be something to scroll.
+    width: Math.ceil(card.width)
+    height: Math.min(Math.ceil(card.implicitHeight), Screen.height - 2 * Theme.gap5)
     visible: true
 
     // At first at the top right: most games write at the bottom.
