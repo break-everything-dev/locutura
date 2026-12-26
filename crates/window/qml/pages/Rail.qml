@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Templates as T
 import Locutura
 
 // The curtain on the left: where one can go, and how things stand there.
@@ -49,7 +48,7 @@ Rectangle {
                 rows: rail.pages
             }
 
-            T.AbstractButton {
+            Pressable {
                 id: entry
 
                 required property var row

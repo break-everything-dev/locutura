@@ -42,7 +42,7 @@ Item {
                 width: people.width
                 height: Math.max(words.implicitHeight, hear.height) + 2 * Theme.gap3
 
-                T.AbstractButton {
+                Pressable {
                     id: opener
 
                     anchors.fill: parent

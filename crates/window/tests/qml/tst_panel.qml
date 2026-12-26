@@ -61,6 +61,11 @@ Item {
             main.window.close();
             see("The reading goes on", main.window.contentItem);
             verify(main.window !== null);
+            // As in every dialogue: Enter takes the button that is offered first.
+            settle();
+            keyClick(Qt.Key_Return);
+            tryVerify(() => main.window === null || main.window.visibility === Window.Minimized);
+            verify(main.shell.knowsAboutClosing());
         }
     }
 }

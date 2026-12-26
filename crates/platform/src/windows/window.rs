@@ -159,6 +159,17 @@ impl Window {
         Some(Candidate { target, class, path, size, fills_screen: self.fills_screen(size) })
     }
 
+    /// What somebody in front of the screen sees of it, or nothing if they do not.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn as_seen(self, has_keyboard: bool) -> Option<crate::Seen> {
+        if !self.is_visible() || self.is_minimised() || self.is_cloaked() {
+            return None;
+        }
+        // SAFETY: as in `as_candidate`.
+        let title = text(|buffer| unsafe { GetWindowTextW(self.0, buffer) }).unwrap_or_default();
+        Some(crate::Seen { process: self.process()?, title, place: self.on_screen()?, has_keyboard })
+    }
+
     /// Neither a tool palette nor the dialogue of another window.
     fn stands_alone(self) -> bool {
         // SAFETY: as in `process`.
