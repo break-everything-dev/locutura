@@ -8,8 +8,15 @@ Column {
 
     required property Play play
 
+    // Looks as soon as the reader is there to be asked, and again when it has come back.
+    readonly property bool connected: play.view.connected
+
+    onConnectedChanged: {
+        if (connected)
+            play.lookAgain();
+    }
+
     spacing: 0
-    Component.onCompleted: play.lookAgain()
 
     Words {
         width: parent.width

@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use super::engines::{Row, lacks_essentials, needed_first};
-use super::known::Known;
+use super::known::{Connection, Known};
 use super::words::{list, size};
 
 /// The steps, in this order.
@@ -26,7 +26,7 @@ const STEPS: [Step; 4] = [Step::Voices, Step::Game, Step::Box, Step::Listen];
 pub struct View {
     /// The steps on the left.
     pub steps: Vec<Entry>,
-    /// The one that is open.
+    /// The one that is open. Empty as long as nobody knows with which one to begin.
     pub step: &'static str,
     /// Its title.
     pub title: &'static str,
@@ -34,7 +34,7 @@ pub struct View {
     pub words: String,
     /// Whether it is done.
     pub done: bool,
-    /// What the button says that leads on.
+    /// What the button says that leads on. Empty if there is nothing to go on to yet.
     pub next: &'static str,
     /// Whether it is the last one.
     pub last: bool,
@@ -141,14 +141,24 @@ fn origins(known: &Known) -> String {
 /// The steps that there are to take. Players get everything together with the program, and are not sent to
 /// fetch what they have. Whoever has fetched something keeps the step, ticked off.
 fn steps(known: &Known) -> Vec<Step> {
-    let nothing_said_yet = known.engines.is_empty() && known.downloads.is_empty();
     let all_shipped = Step::Voices.done(known) && known.downloads.iter().all(|one| one.shipped || !one.here);
-    let without_voices = nothing_said_yet || all_shipped;
-    STEPS.into_iter().filter(|step| *step != Step::Voices || !without_voices).collect()
+    STEPS.into_iter().filter(|step| *step != Step::Voices || !all_shipped).collect()
+}
+
+/// Before the reader has said what is on this computer, nobody knows which step comes first. What is in the
+/// way of the reader itself is said above the page.
+fn waiting(known: &Known) -> Option<View> {
+    let coming = matches!(known.connection, Connection::Looking | Connection::Here);
+    let words = if coming { "Locutura is starting. This takes a moment." } else { "" };
+    let unknown = known.engines.is_empty() || known.downloads.is_empty();
+    unknown.then(|| View { title: "Welcome", words: words.into(), ..View::default() })
 }
 
 /// What the page shows while somebody is at a step, counted from 0.
 pub fn view(known: &Known, at: usize) -> View {
+    if let Some(view) = waiting(known) {
+        return view;
+    }
     let steps = steps(known);
     let step = steps[at.min(steps.len() - 1)];
     let entry =
@@ -235,6 +245,16 @@ mod tests {
         assert_eq!((view(&known, 0).step, length(&known)), ("game", 3));
         known.downloads[0].shipped = false;
         assert_eq!(keys(&known).len(), 4, "a step that somebody has taken does not vanish under their feet");
+    }
+
+    #[test]
+    fn no_step_is_shown_before_it_is_known_which_one_is_first() {
+        let known = known();
+        for (engines, downloads) in [(vec![], vec![]), (vec![], known.downloads), (known.engines, vec![])] {
+            let view = view(&Known { engines, downloads, ..Known::default() }, 0);
+            assert_eq!((view.step, view.next, view.steps.len()), ("", "", 0));
+            assert!(!view.last, "the steps can still be left out");
+        }
     }
 
     #[test]
