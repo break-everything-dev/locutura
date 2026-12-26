@@ -82,7 +82,8 @@ impl BoxReader {
     }
 
     /// The box to look at from now on, if the last complete page ran over the edges of the one that is
-    /// looked at now. It may have to grow more than once.
+    /// looked at now. It may have to grow more than once. It grows neither over the name plate
+    /// nor over buttons at the foot of the screen.
     pub fn wider(&self, now: Area) -> Option<Area> {
         self.0.wider(now)
     }
@@ -108,6 +109,8 @@ struct Reader<N> {
     /// How they looked on earlier pages.
     wardrobe: Wardrobe,
     places: Places,
+    /// Whether the name stands on a plate of its own.
+    has_plate: bool,
     page: Page,
     plate: Plate,
     /// Since when nothing but a name has stood in the box.
@@ -160,6 +163,7 @@ impl<N: Networks> Reader<N> {
             doubt: Doubt::default(),
             wardrobe: Wardrobe::default(),
             places: Places::default(),
+            has_plate: false,
             page: Page::default(),
             plate: Plate::default(),
             alone: None,
@@ -192,6 +196,7 @@ impl<N: Networks> Reader<N> {
         if changed {
             self.doubt.see_change(at);
         }
+        self.has_plate = name.is_some();
         self.look_for_style(text, at)?;
         let change = self.see(text, at);
         let mut news = match change {
@@ -377,7 +382,15 @@ impl<N: Networks> Reader<N> {
             found.extend(name);
         }
         self.alone = since;
-        self.page.see(&found, style, at)
+        let change = self.page.see(&found, style, at);
+        let is_new = change == Change::Turned;
+        if is_new && self.places.are_covered(first.as_ref(), style.em, (None, at), ink, self.page.is_typed())
+        {
+            self.doubt.end();
+            self.page.clear(at);
+            return Change::Emptied;
+        }
+        change
     }
 
     /// When to look again if the picture stays as it is now.
@@ -425,11 +438,17 @@ impl<N: Networks> Reader<N> {
     }
 
     fn wider(&self, now: Area) -> Option<Area> {
+        /// Below this, as a part of the height of the screen, are buttons.
+        const FOOT: f32 = 0.975;
+
         let [left, top, right, bottom] = self.cramped?;
         let (width, height) = (now.width(), now.height());
+        // Right above the text is the name plate.
+        let top = if self.has_plate { 0.0 } else { top };
         let (left, top) = ((now.left() - left * width).max(0.0), (now.top() - top * height).max(0.0));
         let right = (now.left() + width + right * width).min(1.0);
-        let bottom = (now.top() + height + bottom * height).min(1.0);
+        let foot = now.top() + height;
+        let bottom = (foot + bottom * height).min(FOOT.max(foot));
         Area::new(left, top, right - left, bottom - top).ok().filter(|wider| *wider != now)
     }
 
