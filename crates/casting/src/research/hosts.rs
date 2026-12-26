@@ -21,10 +21,11 @@ pub(super) const VNDB: Host = Host {
 pub(super) const STEAM: Host = Host {
     name: "Steam",
     host: "store.steampowered.com",
-    purpose: "whether a game has voices, for games that the database above does not know",
+    purpose: "which games have a title like yours, in every search, and whether one of them has voices",
     learns: "the title you search for and the game you choose",
 };
 
 /// Every host that research contacts, and only when somebody searches or looks up a game. The assistant is
-/// not among them: its address is in the settings, and there is none until the player sets it.
+/// not among them: its address is in the settings, and there is none until the player sets it. The reader
+/// adds it when it tells whom it may contact.
 pub const HOSTS: [Host; 2] = [VNDB, STEAM];
