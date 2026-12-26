@@ -106,6 +106,12 @@ impl Follower {
         news
     }
 
+    /// Forgets the text that is in the box, as if nobody had looked yet. For when somebody looks elsewhere from
+    /// now on: what is there comes as a new passage.
+    pub fn forget(&mut self) {
+        (self.current, self.rival, self.empty_since) = (None, None, None);
+    }
+
     /// When to call [`Self::unchanged`] if the picture does not change until then: only time can tell
     /// that a text is complete. Nothing if there is nothing to wait for.
     pub fn due(&self) -> Option<Moment> {
