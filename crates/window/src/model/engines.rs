@@ -133,7 +133,8 @@ pub fn row(known: &Known, download: &Download) -> Row {
         name: download.name.clone(),
         purpose: download.purpose.clone(),
         origin: format!("{} from {}", size(download.bytes), download.from),
-        licence: download.licence.clone(),
+        // Some end like a sentence, and the page puts a full stop behind each.
+        licence: download.licence.trim_end_matches('.').to_owned(),
         button: if trouble.is_empty() { format!("Fetch {}", size(download.bytes)) } else { "Go on".into() },
         here: download.here,
         whence: match (download.here, download.shipped) {

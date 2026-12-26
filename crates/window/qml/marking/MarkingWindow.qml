@@ -21,7 +21,7 @@ Window {
         return Qt.rect(screen.virtualX + (place.left - screen.virtualX) / scale, screen.virtualY + (place.top - screen.virtualY) / scale, place.width / scale, place.height / scale);
     }
 
-    title: "Locutura: mark the text box"
+    title: "Mark the text box" // The system adds our name.
     flags: overGame ? Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint : Qt.Window
     width: Math.min(1180, Screen.width * 0.9)
     height: Math.min(860, Screen.height * 0.9)
