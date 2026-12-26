@@ -26,7 +26,7 @@ impl Desk {
     pub(super) fn look_around(&mut self) {
         let now = self.now;
         let is_due = |due: Option<Moment>| due.is_some_and(|due| due <= now);
-        let looks = self.settings.scene.words && !self.is_blind || self.describes_changes();
+        let looks = self.looks_for_words() || self.describes_changes();
         let Some(game) = &mut self.game else { return };
         if is_due(game.search_due()) {
             game.search.as_mut().map(Search::begin);
@@ -37,6 +37,12 @@ impl Desk {
             game.scenery.begin();
             self.photograph(Self::look_at_surroundings);
         }
+    }
+
+    /// Whether to look for words on the picture: because the player wants to hear them, or because nobody may
+    /// press "next" where there is something to choose.
+    pub(super) fn looks_for_words(&self) -> bool {
+        (self.settings.scene.words || self.settings.reading.press_next) && !self.is_blind
     }
 
     /// Whether every new scene is to be described.
@@ -69,8 +75,9 @@ impl Desk {
             _ => return game.scenery.done(now, game.box_rests),
         };
         self.notice_new_scene(&photo);
+        let looks_for_words = self.looks_for_words();
         let Some(game) = &mut self.game else { return };
-        if !self.settings.scene.words || self.is_blind {
+        if !looks_for_words {
             return game.scenery.done(now, game.box_rests);
         }
         let (session, areas, waits) = (game.number, game.profile.areas, game.on_screen.is_some());
@@ -113,8 +120,11 @@ impl Desk {
             SceneNews::Words(words) => {
                 game.scenery.done(now, game.box_rests);
                 self.troubles.set(Place::Scene, None);
-                for (kind, text) in words {
-                    self.add_aside(kind, text);
+                game.has_choice |= words.iter().any(|(kind, _)| *kind == Kind::Choice);
+                if self.settings.scene.words {
+                    for (kind, text) in words {
+                        self.add_aside(kind, text);
+                    }
                 }
             }
             SceneNews::Found(result) => {
@@ -126,7 +136,7 @@ impl Desk {
             }
             SceneNews::Cannot(why) => {
                 self.is_blind = why.is_none();
-                game.scenery.done(now, game.box_rests);
+                game.scenery.failed(now, game.box_rests);
                 if let Some(search) = &mut game.search {
                     search.give_up(why.as_deref().unwrap_or(NOT_FETCHED), now);
                 }

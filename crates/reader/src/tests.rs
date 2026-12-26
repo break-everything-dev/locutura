@@ -17,7 +17,7 @@ use tempfile::TempDir;
 
 use crate::rehearsal::{Humming, Rehearsal, rehearse, rehearse_with};
 use crate::runner::Runner;
-use crate::world::{BoxReader, EngineCard, Failure, Sight, Speech, World};
+use crate::world::{AreaFinder, BoxReader, EngineCard, Failure, SceneReader, Sight, Speech, World};
 
 const SHORT: &str = "Cast: Ada, Ben\n\
     The harbour was quiet, and nobody had lit the lamps yet.\n\
@@ -453,7 +453,7 @@ fn a_line_that_brings_the_voice_down_does_not_silence_the_next_one() {
 }
 
 /// Somebody who reads and comes down when they have read so many looks.
-struct ClumsyEyes(Arc<dyn Sight>, AtomicU32);
+struct ClumsyEyes(Arc<dyn Sight>, AtomicU32, AtomicU32);
 
 struct ClumsyReader(Box<dyn BoxReader>, u32);
 
@@ -467,12 +467,13 @@ impl Sight for ClumsyEyes {
             .map(|reader| Box::new(ClumsyReader(reader, looks)) as Box<dyn BoxReader>))
     }
 
-    fn area_finder(&self) -> Result<Option<Box<dyn crate::world::AreaFinder>>, Failure> {
+    fn area_finder(&self) -> Result<Option<Box<dyn AreaFinder>>, Failure> {
         self.0.area_finder()
     }
 
-    fn scene_reader(&self) -> Result<Option<Box<dyn crate::world::SceneReader>>, Failure> {
-        panic!("this one always fails");
+    fn scene_reader(&self) -> Result<Option<Box<dyn SceneReader>>, Failure> {
+        assert!(self.2.fetch_add(1, Relaxed) > 0, "the first one fails");
+        self.0.scene_reader()
     }
 }
 
@@ -496,7 +497,7 @@ impl BoxReader for ClumsyReader {
 }
 
 #[test]
-fn eyes_that_fail_are_opened_again_and_a_second_pass_that_fails_holds_nothing_up() {
+fn eyes_that_fail_are_opened_again_and_so_is_the_second_pass() {
     let mut settings = Settings::default();
     settings.reading.press_next = true;
     let home = tempfile::tempdir().unwrap();
@@ -504,7 +505,7 @@ fn eyes_that_fail_are_opened_again_and_a_second_pass_that_fails_holds_nothing_up
     let stage = Stage::new(Story::parse(story).unwrap(), Style::default(), 1280, 720);
     let play = Playthrough::new(stage, None);
     let mut rehearsal = rehearse_with(play, settings, home.path(), |world| {
-        let sight = Arc::new(ClumsyEyes(world.sight.clone(), AtomicU32::new(0)));
+        let sight = Arc::new(ClumsyEyes(world.sight.clone(), AtomicU32::new(0), AtomicU32::new(0)));
         World { sight, ..world }
     });
     rehearsal.watch(Profile::default(), Some(areas()));
@@ -523,4 +524,95 @@ fn a_clerk_who_fails_at_one_file_saves_the_next() {
     clerk.run(|| panic!("a file that cannot be"));
     clerk.run(move || done.send(()).unwrap());
     assert_eq!(saved.recv_timeout(ms(5000)), Ok(()));
+}
+
+#[test]
+fn next_is_not_pressed_into_a_choice_of_which_the_player_does_not_want_to_hear() {
+    let mut settings = Settings::default();
+    settings.reading.press_next = true;
+    settings.scene.words = false;
+    let story = "Cast: Ada\nAda: Good morning.\nWhat now?\n- Go left.\n- Go right.\nNever.";
+    let (mut rehearsal, _home) = stage(story, 40.0, None, settings);
+    rehearsal.play(ms(25_000));
+    assert_eq!(rehearsal.game.presses(), 1);
+    assert_eq!(rehearsal.words(), "Good morning. What now?");
+}
+
+#[test]
+fn a_window_that_is_closed_before_its_text_box_is_known_is_left() {
+    for has_files in [true, false] {
+        let home = tempfile::tempdir().unwrap();
+        let stage = Stage::new(Story::parse("Yes.").unwrap(), Style::default(), 640, 360);
+        let play = Playthrough::new(stage, None);
+        let mut rehearsal = rehearse_with(play, Settings::default(), home.path(), |world| {
+            let sight: Arc<dyn Sight> = if has_files { Arc::new(NoBox) } else { Arc::new(NoFiles) };
+            World { sight, ..world }
+        });
+        rehearsal.watch(Profile::default(), (!has_files).then(areas));
+        rehearsal.play(ms(5000));
+        assert!(rehearsal.status.target.is_some());
+        rehearsal.game.close();
+        rehearsal.play(ms(2000));
+        assert_eq!(rehearsal.status.target, None, "with files: {has_files}");
+    }
+}
+
+/// Sight without its files.
+struct NoFiles;
+
+impl Sight for NoFiles {
+    fn box_reader(&self, _: bool) -> Result<Option<Box<dyn BoxReader>>, Failure> {
+        Ok(None)
+    }
+
+    fn area_finder(&self) -> Result<Option<Box<dyn AreaFinder>>, Failure> {
+        Ok(None)
+    }
+
+    fn scene_reader(&self) -> Result<Option<Box<dyn SceneReader>>, Failure> {
+        Ok(None)
+    }
+}
+
+/// Sight that finds no text box, as on a title screen.
+struct NoBox;
+
+impl Sight for NoBox {
+    fn box_reader(&self, _: bool) -> Result<Option<Box<dyn BoxReader>>, Failure> {
+        Ok(None)
+    }
+
+    fn area_finder(&self) -> Result<Option<Box<dyn AreaFinder>>, Failure> {
+        Ok(Some(Box::new(Self)))
+    }
+
+    fn scene_reader(&self) -> Result<Option<Box<dyn SceneReader>>, Failure> {
+        Ok(None)
+    }
+}
+
+impl AreaFinder for NoBox {
+    fn find(&mut self, _: &Picture) -> Result<Option<(Areas, f32)>, Failure> {
+        Ok(None)
+    }
+}
+
+#[test]
+fn going_back_to_a_text_box_reads_what_stands_in_it() {
+    // Without a mark that blinks, so that really nothing is drawn.
+    let style = Style { letters_per_second: 0.0, marker: false, ..Style::default() };
+    let story = Story::parse("The harbour was quiet.\nNobody came.").unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let play = Playthrough::new(Stage::new(story, style, 1280, 720), None);
+    let mut rehearsal = rehearse(play, Settings::default(), home.path());
+    rehearsal.watch(Profile::default(), Some(areas()));
+    listen(&mut rehearsal);
+    let elsewhere = Areas { text: Area::new(0.0, 0.0, 0.5, 0.3).ok(), name: None, approved: true };
+    rehearsal.ask(Request::SetAreas { areas: elsewhere }).unwrap().unwrap();
+    listen(&mut rehearsal);
+    let before = rehearsal.words().matches("quiet").count();
+    // The camera knows this place, and the game has not drawn since.
+    rehearsal.ask(Request::SetAreas { areas: areas() }).unwrap().unwrap();
+    listen(&mut rehearsal);
+    assert_eq!(rehearsal.words().matches("quiet").count(), before + 1);
 }

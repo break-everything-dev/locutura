@@ -41,6 +41,8 @@ pub struct Game {
     texts: u32,
     /// When the picture was taken that shows the end of a clause for the first time, if nobody has said it yet.
     pub waiting_since: Option<Moment>,
+    /// Whether there is something to choose from on the picture.
+    pub has_choice: bool,
     /// "Next" is to be pressed.
     pub press: Option<PressNext>,
     /// How the picture looked from far away when it was last looked at.
@@ -75,6 +77,7 @@ impl Game {
             last_passage: PassageId::default(),
             texts: 0,
             waiting_since: None,
+            has_choice: false,
             press: None,
             glance: None,
             describe_at: Moment::default(),
@@ -84,6 +87,7 @@ impl Game {
     /// The next text is there.
     pub fn turn_to(&mut self, passage: PassageId) {
         (self.on_screen, self.last_passage, self.press) = (Some(passage), passage, None);
+        self.has_choice = false;
         self.texts += 1;
     }
 

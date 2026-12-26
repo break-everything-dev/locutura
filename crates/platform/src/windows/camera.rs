@@ -50,6 +50,12 @@ impl WindowCamera {
 }
 
 impl Camera for WindowCamera {
+    fn forget(&mut self) {
+        if let Some(capture) = &mut self.capture {
+            capture.forget();
+        }
+    }
+
     fn size(&self) -> (u32, u32) {
         self.window.inside().map_or((0, 0), |inside| (inside.width, inside.height))
     }
