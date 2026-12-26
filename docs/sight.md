@@ -52,6 +52,9 @@ with pauses of up to ten seconds, but without end, and never twice for a picture
 there all at once and in another place than the first line of a page is none. The look is empty then, and the line
 is there again when the menu has gone.
 
+The title of the game is not read either: one line in letters much larger than those of the line below it, on the very
+first picture.
+
 A short first line may be a name. It is believed to be one if it stands apart from the rest, or if there was
 one in the same place on the page before. Reading a name aloud once does less harm than leaving out a line.
 

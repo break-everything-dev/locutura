@@ -9,7 +9,7 @@ use tracing::debug;
 
 use crate::SightError;
 use crate::ink::{Finder, Ink, Style, Typing, USUAL_BLANK};
-use crate::layout::{InBox, Kind, Row, without_buttons};
+use crate::layout::{InBox, Kind, Row, is_title, without_buttons};
 use crate::networks::{Networks, Region};
 use crate::page::is_blankless;
 use crate::style::{Blanks, learn_ink, learn_size};
@@ -42,6 +42,15 @@ pub(super) enum Checked {
     Strange,
 }
 
+/// What the first look at a box has shown.
+#[derive(Debug)]
+pub(super) struct Begun {
+    pub(super) style: Style,
+    pub(super) layout: InBox,
+    /// Whether it seems to be the title of the game and not the story.
+    pub(super) is_title: bool,
+}
+
 /// What a second look at letters has shown that make no sense.
 #[derive(Debug)]
 pub(super) enum Doubted {
@@ -60,12 +69,12 @@ impl Lessons {
         picture: &Picture,
         finder: &mut Finder,
         networks: &mut impl Networks,
-    ) -> Result<Option<(Style, InBox)>, SightError> {
+    ) -> Result<Option<Begun>, SightError> {
         let (regions, buttons) = without_buttons(networks.find(picture, LONGEST)?, picture.height() as f32);
         let Some(style) = learn(picture, &regions, finder) else { return Ok(None) };
         *self = Self::default();
         debug!(?style, "learnt how the letters look");
-        Ok(Some((style, InBox::of(&regions, buttons))))
+        Ok(Some(Begun { style, layout: InBox::of(&regions, buttons), is_title: is_title(&regions) }))
     }
 
     /// Looks again at letters of which no page has come. A style is only given up for one that fits this
