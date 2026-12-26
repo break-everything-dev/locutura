@@ -199,7 +199,8 @@ At the level `debug`, the reader says in the log what it learns and why it takes
 - **The first page.** Until it is complete, sizes and colours are guesses. Handwriting and pixel fonts may
   be misread on it.
 - **Dots.** `...` is sometimes read as `..`. A page of nothing but dots is not seen before the reader knows the letters
-  of the game from another page, nor where no page has begun before.
+  of the game from another page, nor where no page has begun before. If the same person is silent twice in a row, and
+  the game shows its texts all at once, the two pages look the same.
 - **A marked word** is missed the first time its colour appears, until the page is checked.
 - **Text without a box** on a picture that has the colour of the letters loses words where they cross.
 - **Centred lines, coloured words, pages that fill the screen and names inside the box** are covered by tests
