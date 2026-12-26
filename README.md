@@ -71,7 +71,13 @@ All of them can be changed. Ctrl is not used because it skips text in most visua
   For other languages there are the voices that Windows brings along.
 - **Reading is good, not perfect.** Plain text in a box is read nearly without mistakes. Handwritten and pixel fonts, and
   text that stands on a moving picture without any box, are harder. [docs/sight.md](docs/sight.md) has numbers.
-- **The first page** is where Locutura learns what the letters look like, so it may come late or with a mistake.
+- **The first line or two** of a new game may come late: that is when Locutura learns where the text is and what the
+  letters look like. Once you have confirmed the text box, it starts at once.
+- **It is new.** It has been tried with games made in Ren'Py and with a made-up one, not yet with every engine there is. If a
+  game is read badly, an [issue](https://github.com/break-everything-dev/locutura/issues) with its name and a picture of its
+  text box helps.
+- **A thin yellow line** around the game is drawn by Windows while a program looks at a window. Windows 11 can be told not to:
+  *Settings*, *Privacy & security*, *Screenshot borders*.
 - **It never touches the game.** Nothing is loaded into it or read from its memory; Locutura only looks at the window.
 - **What it costs**, measured on two cores of a server without a graphics card: from the last letter of a clause to its first
   sound about 0.2 seconds; 12 to 19 % of one core while a game types and somebody speaks, 0.2 % while nothing moves;
