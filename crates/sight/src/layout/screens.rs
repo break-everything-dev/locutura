@@ -1,6 +1,50 @@
 //! Screens that are filled with text: menus, and pages like those of a book.
 
 use super::Row;
+use crate::networks::Region;
+
+/// Separates a row of buttons at the foot of a box from the text above it. `height` is that of the box.
+///
+/// The detector takes a line of text for one long piece, or two, but labels for several. In some fonts words
+/// stand far apart as well, so such a row must not go on with a text: that begins at the top.
+pub(crate) fn without_buttons(regions: Vec<Region>, height: f32) -> (Vec<Region>, Option<Row>) {
+    const PIECES: usize = 4;
+    /// Where the row stands, as a part of the height.
+    const FOOT: f32 = 0.75;
+    /// The longest piece, as a part of the row: some labels run together.
+    const LONGEST: f32 = 0.6;
+
+    let rows: Vec<Row> = regions.iter().map(Row::from).collect();
+    let foot = || rows.iter().filter(|row| row.centre() > FOOT * height);
+    let tallest = foot().map(Row::height).fold(0.0, f32::max);
+    // Specks between the labels do not count.
+    let labels = || foot().filter(|row| row.height() > 0.6 * tallest && row.width() > row.height());
+    let edge = |place: fn(&Row) -> f32, choose: fn(f32, f32) -> f32, from: f32| {
+        labels().map(place).fold(from, choose)
+    };
+    let row = Row {
+        left: edge(|row| row.left, f32::min, f32::MAX),
+        top: edge(|row| row.top, f32::min, f32::MAX),
+        right: edge(|row| row.right, f32::max, 0.0),
+        bottom: edge(|row| row.bottom, f32::max, 0.0),
+    };
+    let is_line = labels().all(|label| (label.centre() - row.centre()).abs() < 0.5 * tallest);
+    let is_long = labels().any(|label| label.width() > LONGEST * row.width());
+    if labels().count() < PIECES || !is_line || is_long {
+        return (regions, None);
+    }
+    let goes_on = rows.iter().any(|above| {
+        above.width() > above.height()
+            && above.centre() < row.top
+            && row.centre() - above.centre() < 2.2 * tallest
+            && (0.8..1.25).contains(&(above.height() / tallest))
+    });
+    if goes_on {
+        return (regions, None);
+    }
+    let kept = regions.into_iter().filter(|region| region.y < row.top || region.y > row.bottom);
+    (kept.collect(), Some(row))
+}
 
 /// Whether there is a list of buttons: many short labels of one size below each other, all of them the same
 /// distance apart. Options are fewer, and lines of text are longer.
@@ -104,6 +148,26 @@ mod tests {
 
     fn row(left: f32, top: f32, width: f32) -> Row {
         Row { left, top, right: left + width, bottom: top + 27.0 }
+    }
+
+    #[test]
+    fn a_row_of_buttons_is_no_text() {
+        let region = |left: f32, top: f32, width: f32| Region {
+            x: left + width / 2.0,
+            y: top + 9.0,
+            width,
+            height: 18.0,
+            lean: 0.0,
+        };
+        let labels = [(162.0, 52.0), (218.0, 52.0), (340.0, 38.0), (394.0, 40.0), (512.0, 63.0)];
+        let row = |top: f32| labels.map(|(left, width)| region(left, top, width)).to_vec();
+        let text = [region(20.0, 10.0, 500.0), region(20.0, 38.0, 90.0), region(118.0, 38.0, 200.0)];
+        let (kept, buttons) = without_buttons([&text[..], &row(122.0)].concat(), 141.0);
+        assert_eq!((kept, buttons.is_some()), (text.to_vec(), true));
+        // Words with wide gaps, as the first line of a text and as the last one.
+        assert_eq!(without_buttons(row(20.0), 141.0).1, None);
+        let lines = [row(80.0), row(104.0), row(128.0)].concat();
+        assert_eq!(without_buttons(lines, 141.0).1, None);
     }
 
     #[test]

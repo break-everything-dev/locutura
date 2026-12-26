@@ -5,5 +5,5 @@ mod screens;
 mod stack;
 
 pub(crate) use self::in_box::{InBox, Kind};
-pub(crate) use self::screens::{has_menu, page_of_text};
+pub(crate) use self::screens::{has_menu, page_of_text, without_buttons};
 pub(crate) use self::stack::{FirstRow, Row, Stack, rows, stacks};

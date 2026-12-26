@@ -9,6 +9,8 @@ pub(crate) struct InBox {
     middle: Option<f32>,
     /// Small texts that are not part of the story, such as "Save" and "Skip".
     furniture: Vec<Row>,
+    /// A row of buttons at the foot of the box. It stays, even if the detector overlooks it once.
+    buttons: Option<Row>,
     /// The line above the text with the name of whoever speaks.
     pub(crate) name: Option<Row>,
     /// A short first line that may be a name, and on how many pages more there was one than there was
@@ -32,7 +34,9 @@ const MOST_LINES: usize = 5;
 
 impl InBox {
     /// Sorts what the detector has found on a complete page.
-    pub(crate) fn of(regions: &[Region]) -> Self {
+    ///
+    /// `buttons` is a row of buttons that was found in the box.
+    pub(crate) fn of(regions: &[Region], buttons: Option<Row>) -> Self {
         let rows = rows(regions);
         // Text is larger than what surrounds it, even if there are only a few words of it.
         let weight = |stack: &Stack| {
@@ -42,7 +46,7 @@ impl InBox {
         let Some(mut text) =
             stacks(&rows).into_iter().max_by(|one, other| weight(one).total_cmp(&weight(other)))
         else {
-            return Self::default();
+            return Self { buttons, ..Self::default() };
         };
         let height = text.height();
         let above = |row: &&Row| {
@@ -73,17 +77,23 @@ impl InBox {
         let may_be_centred = text.rows.len() == 1 || text.is_centred();
         let middle =
             may_be_centred.then(|| text.rows.iter().map(Row::middle).sum::<f32>() / text.rows.len() as f32);
-        Self { left: text.left(), middle, furniture, name, perhaps }
+        Self { left: text.left(), middle, furniture, buttons, name, perhaps }
+    }
+
+    /// Keeps the row of buttons that was known before, if there is no other.
+    pub(crate) fn with_buttons_of(mut self, before: &Self) -> Self {
+        self.buttons = self.buttons.or(before.buttons);
+        self
     }
 
     /// Takes over what the next complete page shows.
-    pub(crate) fn follow(&mut self, regions: &[Region]) {
+    pub(crate) fn follow(&mut self, regions: &[Region], buttons: Option<Row>) {
         /// Pages with a short first line after which it is believed to be a name.
         const ENOUGH: u8 = 2;
         /// More are not counted, so that a wrong belief ends soon.
         const MOST: u8 = 4;
 
-        let mut now = Self::of(regions);
+        let mut now = Self::of(regions, buttons);
         let same_place = |row: &Row, other: &Row| row.shared(other) > 0.5 * row.height().min(other.height());
         now.perhaps = match (self.perhaps, now.perhaps) {
             (Some((before, pages)), Some((row, _))) if same_place(&before, &row) => {
@@ -94,6 +104,7 @@ impl InBox {
         };
         let believed = now.perhaps.filter(|&(_, pages)| pages >= ENOUGH).map(|(row, _)| row);
         now.name = now.name.or(believed);
+        now.buttons = now.buttons.or(self.buttons);
         *self = now;
     }
 
@@ -111,7 +122,10 @@ impl InBox {
         let in_place = line.width() >= 0.9 * em
             || near(line.left, self.left)
             || self.middle.is_some_and(|middle| near(line.middle(), middle));
-        if self.name.as_ref().is_some_and(is_name) {
+        let is_button = |row: &Row| row.shared(line) > 0.5 * line.height().min(row.height());
+        if self.buttons.as_ref().is_some_and(is_button) {
+            Kind::Other
+        } else if self.name.as_ref().is_some_and(is_name) {
             Kind::Name
         } else if in_place && !self.furniture.iter().any(covers) {
             Kind::Text
@@ -137,7 +151,7 @@ mod tests {
 
     #[test]
     fn a_menu_is_no_text() {
-        let layout = InBox::of(&[region(50.0, 10.0, 200.0, 26.0), region(300.0, 120.0, 400.0, 12.0)]);
+        let layout = InBox::of(&[region(50.0, 10.0, 200.0, 26.0), region(300.0, 120.0, 400.0, 12.0)], None);
         assert_eq!(layout.kind(&line(50.0, 10.0, 200.0), EM), Kind::Text);
         assert_eq!(layout.kind(&line(50.0, 40.0, 300.0), EM), Kind::Text, "the next line");
         assert_eq!(layout.kind(&line(310.0, 118.0, 380.0), EM), Kind::Other);
@@ -147,17 +161,17 @@ mod tests {
     fn a_short_first_line_is_a_name_if_there_is_one_on_the_next_page_too() {
         let page =
             [region(50.0, 10.0, 90.0, 26.0), region(54.0, 44.0, 500.0, 26.0), region(54.0, 76.0, 60.0, 26.0)];
-        let mut layout = InBox::of(&page);
+        let mut layout = InBox::of(&page, None);
         assert_eq!(layout.kind(&line(52.0, 12.0, 120.0), EM), Kind::Text, "one page is no proof");
-        layout.follow(&page);
+        layout.follow(&page, None);
         assert_eq!(layout.kind(&line(52.0, 12.0, 120.0), EM), Kind::Text);
-        layout.follow(&page);
+        layout.follow(&page, None);
         assert_eq!(layout.kind(&line(52.0, 12.0, 120.0), EM), Kind::Name, "another name");
         assert_eq!(layout.kind(&line(54.0, 12.0, 480.0), EM), Kind::Text, "too long for a name");
         assert_eq!(layout.kind(&line(54.0, 46.0, 100.0), EM), Kind::Text);
         // Pages whose first line is full speak against it.
         for _ in 0..2 {
-            layout.follow(&[region(54.0, 10.0, 480.0, 26.0), region(54.0, 44.0, 500.0, 26.0)]);
+            layout.follow(&[region(54.0, 10.0, 480.0, 26.0), region(54.0, 44.0, 500.0, 26.0)], None);
         }
         assert_eq!(layout.name, None);
     }
@@ -166,12 +180,12 @@ mod tests {
     fn a_line_that_stands_apart_is_a_name_at_once() {
         let page =
             [region(50.0, 10.0, 90.0, 26.0), region(54.0, 56.0, 500.0, 26.0), region(54.0, 88.0, 60.0, 26.0)];
-        assert_eq!(InBox::of(&page).name.map(|name| name.width()), Some(90.0));
+        assert_eq!(InBox::of(&page, None).name.map(|name| name.width()), Some(90.0));
     }
 
     #[test]
     fn a_marker_is_told_from_the_first_letter_of_a_line() {
-        let layout = InBox::of(&[region(50.0, 10.0, 400.0, 26.0)]);
+        let layout = InBox::of(&[region(50.0, 10.0, 400.0, 26.0)], None);
         assert_eq!(layout.kind(&line(52.0, 40.0, 8.0), EM), Kind::Text);
         assert_eq!(layout.kind(&line(600.0, 90.0, 12.0), EM), Kind::Other);
     }

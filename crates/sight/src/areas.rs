@@ -56,6 +56,8 @@ impl AreaFinder {
 
 /// Below this, as a part of the height of the screen, stand rows of buttons and notes, but no story.
 const FOOT: f32 = 0.955;
+/// No proposal reaches further down, because the detector does not see pale buttons every time.
+const LOWEST: f32 = 0.965;
 
 /// Decides which of the texts on a picture is the one in the box.
 fn propose(regions: &[Region], width: f32, height: f32) -> Option<Proposal> {
@@ -78,7 +80,7 @@ fn propose(regions: &[Region], width: f32, height: f32) -> Option<Proposal> {
     let inside = text.take_name();
     let name = inside.or_else(|| name_above(&rows, &text));
     let menu = rows.iter().filter(|row| row.top > text.bottom() && row.height() < 0.75 * letters);
-    let floor = menu.map(|row| row.top - 0.05 * letters).fold(1.02 * FOOT * height, f32::min);
+    let floor = menu.map(|row| row.top - 0.12 * letters).fold(LOWEST * height, f32::min);
     let area = room_for(&text, name.as_ref(), floor, width);
     let areas = Areas {
         text: Some(as_area(area, width, height)?),
