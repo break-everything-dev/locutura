@@ -239,6 +239,7 @@ impl Desk {
         self.now = now;
         self.wait_for_text();
         self.give_orders();
+        self.enlarge_box();
         self.look_around();
         self.press_next();
         self.let_loudspeaker_rest();
@@ -253,7 +254,8 @@ impl Desk {
         let listen = self.mouth.being_heard().filter(|_| !self.paused).map(|_| self.now + LISTEN);
         let rest = self.silent_since.filter(|_| self.awake).map(|since| since + REST);
         let tell = self.has_news().then(|| self.told_at + TELL);
-        let game = self.game.as_ref().and_then(Game::due);
+        let looks_around = self.looks_around();
+        let game = self.game.as_ref().and_then(|game| game.due(looks_around));
         [listen, rest, tell, game, self.save_settings_at].into_iter().flatten().min()
     }
 
@@ -290,7 +292,8 @@ impl Desk {
             profile: game.map(|game| game.profile.id.clone()),
             paused: self.paused,
             has_text_box: game.is_some_and(|game| game.profile.areas.text.is_some()),
-            speaking: !self.paused && !self.mouth.is_empty(),
+            // Without a loudspeaker the words only wait for one.
+            speaking: !self.paused && !self.mouth.is_empty() && self.mouth.feed().is_some(),
             line: self.shown.line().cloned(),
             pace: game.map_or(self.settings.speech.pace, |game| game.pacing.pace()),
             trouble: self.troubles.worst().to_owned(),

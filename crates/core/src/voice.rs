@@ -30,6 +30,10 @@ pub struct VoiceCard {
     pub pace: f32,
     /// How well it is understood and how clean it is, from 0 to 1. Poor ones are cast last.
     pub quality: f32,
+    /// Voices of the same engine that people take for this one, by their ids. They should not meet in one
+    /// game.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alike: Vec<String>,
 }
 
 /// The voice that somebody has been given. It has to be enough to sound the same after a restart.

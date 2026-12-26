@@ -72,6 +72,7 @@ pub fn sixty_voices() -> Vec<VoiceCard> {
         brightness: step(number, 9, 29),
         pace: 0.88 + 0.24 * step(number, 4, 17),
         quality: 0.35 + 0.6 * step(number, 11, 31),
+        alike: Vec::new(),
     };
     let women = (0..32).map(|number| card(number, Gender::Female, ages[number % 5], 165.0, 245.0));
     let men = (0..26).map(|number| card(number, Gender::Male, ages[number % 5], 88.0, 150.0));

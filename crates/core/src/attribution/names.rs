@@ -1,7 +1,7 @@
 //! Whose name it is that a game shows, although games write names in many ways and recognisers misread
 //! them.
 
-use crate::text::{Letters, closes, has_words, is_title, opens};
+use crate::text::{Letters, closes, has_words, is_title, may_be_name, opens};
 use crate::{Character, CharacterId};
 
 /// What a name plate says about who speaks.
@@ -11,6 +11,39 @@ pub(super) enum Match<'a> {
     Known(&'a Character),
     /// Somebody whom the profile does not know. The name is cleaned.
     Stranger(String),
+}
+
+/// What stands where the names stand.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum OnPlate<'a> {
+    /// Something that looks like a name.
+    Name,
+    /// Something that could be one, such as "Voice from the radio", in a place where names have been seen.
+    Perhaps,
+    /// A sentence, or a part of one.
+    Text(&'a str),
+    /// Numbers and signs.
+    Nothing,
+}
+
+/// Judges what stands there. `has_place` is whether the name plate of the game is known. Otherwise it is only
+/// a line that stands apart from the others.
+pub(super) fn on_plate(name: &str, has_place: bool) -> OnPlate<'_> {
+    /// Nobody writes more on a plate.
+    const WORDS: usize = 5;
+    const LETTERS: usize = 32;
+
+    let name = name.trim();
+    let hides = name.contains(['?', '？']) && !has_words(name);
+    if may_be_name(name) || hides {
+        return OnPlate::Name;
+    }
+    if !name.chars().any(char::is_alphabetic) {
+        return OnPlate::Nothing;
+    }
+    let is_short = name.split_whitespace().count() <= WORDS && name.chars().count() <= LETTERS;
+    let ends_like_text = name.ends_with(['.', ',', ';', '!', '…', '-', '—', '"', '”']);
+    if has_place && is_short && !ends_like_text { OnPlate::Perhaps } else { OnPlate::Text(name) }
 }
 
 /// Finds the character. The first of these that fits decides:
