@@ -522,6 +522,24 @@ fn what_was_learnt_from_the_title_of_the_game_does_not_stay() {
 }
 
 #[test]
+fn a_row_of_buttons_that_is_there_first_is_not_taken_for_the_text() {
+    let mut around = Sheet::dark();
+    let small = Pen { size: 18, colour: [200; 3], ..Pen::default() };
+    for (at, label) in ["Back", "Skip", "Auto", "Save"].iter().enumerate() {
+        around.write(200 + 90 * at as u32, 170, label, small);
+    }
+    let mut play = Play::on(around);
+    play.show("", 4000);
+    for text in ["The ferry leaves at half past six.", "Nobody has seen it come back."] {
+        play.type_text(text);
+        play.show(text, 1500);
+        assert_eq!(play.said(), text.to_owned() + "~");
+        play.show("", 400);
+        assert_eq!(play.said(), "");
+    }
+}
+
+#[test]
 fn a_game_that_changes_its_letters_is_followed_and_its_old_ones_are_known_again() {
     let mut play = Play::known();
     let usual = play.pen;
