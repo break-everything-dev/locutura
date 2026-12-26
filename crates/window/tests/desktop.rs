@@ -15,6 +15,9 @@ use locutura_platform::{OnScreen, Seen, on_show, press, set_up_process};
 /// How long anything may take. A computer that does it for the first time is slow.
 const LONGEST: Duration = Duration::from_secs(40);
 
+/// What the system makes of the panel's title.
+const PANEL: &str = "Panel — Locutura";
+
 /// A program that is ended together with the test, whatever happens.
 struct Running(Child);
 
@@ -133,17 +136,17 @@ fn every_window_can_be_seen_and_the_panel_leaves_the_keyboard_to_the_game() {
     let _ = beside_the_window("locutura").args(["play", "--window", &title]).status();
 
     press("Shift+F1".parse().unwrap()).unwrap();
-    let panel = window.shows("Locutura, panel");
+    let panel = window.shows(PANEL);
     photograph("panel");
     assert!(panel.place.width >= 200 && panel.place.height >= 200, "{:?}", panel.place);
     assert!(lies_in(panel.place, screen), "{:?} is not within {screen:?}", panel.place);
     assert!(game.has_keyboard(), "the game keeps the keyboard");
     let order: Vec<String> = on_show().unwrap().into_iter().map(|seen| seen.title).collect();
     let at = |wanted: &str| order.iter().position(|title| title == wanted);
-    assert!(at("Locutura, panel") < at(&title), "the panel lies above the game: {order:?}");
+    assert!(at(PANEL) < at(&title), "the panel lies above the game: {order:?}");
 
     press("Shift+F1".parse().unwrap()).unwrap();
-    window.hides("Locutura, panel");
+    window.hides(PANEL);
     assert!(game.has_keyboard());
     let _ = beside_the_window("locutura").arg("quit").status();
     drop((window, game));
