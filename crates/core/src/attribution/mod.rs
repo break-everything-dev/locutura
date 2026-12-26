@@ -59,6 +59,8 @@ pub struct Attributed {
     /// What there is to say, in order. All of it, whether the player wants to hear it or not:
     /// [`Pacing`](crate::Pacing) knows what is left out.
     pub utterances: Vec<Utterance>,
+    /// What the text begins with, if no voice can say it: "...". For those who look at what is read.
+    pub unspoken: Option<Utterance>,
     /// Somebody who speaks for the first time and is not in the cast. Add them to the profile, or they
     /// are new again the next time.
     pub newcomer: Option<Character>,
@@ -143,6 +145,14 @@ impl Attribution {
             self.passage.lists_options = true;
             let choice = (teller, Kind::Choice, option.to_owned());
             return Attributed { utterances: self.utterances(vec![choice], true, reading), ..who };
+        }
+        if !has_words(text) {
+            let named = self.passage.speaker.clone().map(Speaker::Character);
+            let kind = if named.is_some() { Kind::Dialogue } else { Kind::Narration };
+            let unspoken = self.utterance(named.unwrap_or(teller), kind, text.to_owned(), true);
+            // A bracket may open here for what follows.
+            self.passage.parts.of(text, true);
+            return Attributed { unspoken: begins.then_some(unspoken), ..who };
         }
         let quotes = self.quotes_matter(text);
         let mut said = Vec::new();
