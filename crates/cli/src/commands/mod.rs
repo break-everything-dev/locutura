@@ -28,19 +28,34 @@ pub struct Session {
 
 /// Does what was typed.
 pub fn run(command: Command, json: bool) -> Done {
-    // Whoever asks how things are does not want to change them by asking.
-    let client =
-        if matches!(command, Command::Status { .. }) { Client::call() } else { Client::call_or_start() };
-    let mut session = Session { client: client?, json };
+    // Whoever asks how things are does not want to change them by asking, and where nobody runs there is nothing
+    // to stop.
+    let needs_nobody = matches!(
+        command,
+        Command::Status { .. }
+            | Command::Stop
+            | Command::Pause
+            | Command::Resume
+            | Command::Skip
+            | Command::Repeat
+            | Command::Describe
+    );
+    let client = match if needs_nobody { Client::call() } else { Client::call_or_start() } {
+        Err(Trouble::NotRunning) if matches!(command, Command::Stop) => {
+            return if json { print_json(&Answer::Done) } else { say(NOTHING_READ) };
+        }
+        client => client?,
+    };
+    let mut session = Session { client, json };
     match command {
         Command::Play { window, game } => session.play(window.as_deref(), game),
-        Command::Stop => session.tell(Request::Leave),
+        Command::Stop => session.stop(),
         Command::Targets => session.show(Request::Targets),
         Command::Status { follow } => session.status(follow),
-        Command::Pause => session.tell(Request::Pause),
-        Command::Resume => session.tell(Request::Resume),
-        Command::Skip => session.tell(Request::Skip),
-        Command::Repeat => session.tell(Request::Repeat),
+        Command::Pause => session.tell_and_say(Request::Pause, "Paused. `locutura resume` goes on."),
+        Command::Resume => session.tell_and_say(Request::Resume, "It goes on."),
+        Command::Skip => session.skip(),
+        Command::Repeat => session.repeat(),
         Command::Describe => session.tell(Request::Describe),
         Command::Pace { pace: Some(pace) } => session.tell(Request::SetPace { pace }),
         Command::Pace { pace: None } => session.setting("speech.pace"),
@@ -80,6 +95,12 @@ impl Session {
         self.show(request)
     }
 
+    /// Asks for something that is done without a word, and says that it has been.
+    fn tell_and_say(&mut self, request: Request, text: &str) -> Done {
+        let answer = self.client.ask(request)?;
+        if self.json { print_json(&answer) } else { say(text) }
+    }
+
     fn print(&self, answer: &Answer) -> Done {
         if self.json {
             return print_json(answer);
@@ -104,6 +125,9 @@ impl Session {
         }
     }
 }
+
+/// What `stop` says if there is nothing to stop.
+const NOTHING_READ: &str = "Nothing is being read.";
 
 /// What should not happen between a reader and a client of the same version.
 const NONSENSE: &str = "The reader gave an answer that does not belong to the question.";

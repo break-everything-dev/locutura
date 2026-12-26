@@ -11,6 +11,7 @@ use locutura_protocol::{Answer, Request};
 use super::{Done, NONSENSE, Session, print_json, say};
 use crate::arguments::{Game, Research};
 use crate::client::Trouble;
+use crate::show;
 
 impl Session {
     pub(super) fn game(&mut self, game: Game) -> Done {
@@ -73,6 +74,9 @@ impl Session {
             return self.show(Request::Research { key, profile });
         }
         let games = self.client.ask(Request::SearchGames { title: title.clone() })?;
+        if matches!(&games, Answer::Games { games } if games.is_empty()) && !self.json {
+            return Err(show::text(&games).into());
+        }
         self.print(&games)?;
         if self.json { Ok(()) } else { say(&format!("Take one: locutura research \"{title}\" --take KEY")) }
     }
