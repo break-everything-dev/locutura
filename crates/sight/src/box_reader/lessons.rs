@@ -79,6 +79,8 @@ impl Lessons {
     ) -> Result<Doubted, SightError> {
         /// So much better, from 0 to 1, another style has to fit than one that has proven itself.
         const BETTER: f32 = 0.1;
+        /// So many blanks tell something.
+        const TELLING: usize = 4;
         /// This part of the text at least is seen with the right style.
         const SEEN: f32 = 0.6;
 
@@ -87,17 +89,18 @@ impl Lessons {
         let layout = InBox::of(&regions, buttons);
         let rows: Vec<Row> = regions.iter().filter(|region| region.is_level()).map(Row::from).collect();
         let read = read_blanks(&rows, picture, style, networks)?;
-        let fits = if read.is_empty() {
+        let is_alike = looks_like(&now, style);
+        let fits = if read.iter().map(|(_, blanks)| blanks).sum::<usize>() < TELLING {
             // Too short to count blanks. Whoever sees the ink sees the letters.
             finder.find(picture, style, Typing::Rests);
             let width = rows.iter().map(Row::width).sum::<f32>();
-            is_proven && ink_in(&rows, finder) as f32 > SEEN * width
+            is_alike || (is_proven && ink_in(&rows, finder) as f32 > SEEN * width)
         } else {
             let (known, now) = (misfit(&read, picture, style, finder), misfit(&read, picture, &now, finder));
             debug!(known, now, "how well the styles fit");
-            if is_proven { known < now + BETTER } else { known < now }
+            known < now + if is_proven || is_alike { BETTER } else { 0.0 }
         };
-        if fits || (!is_proven && looks_like(&now, style) && read.is_empty()) {
+        if fits {
             return Ok(Doubted::Confirmed(layout));
         }
         debug!(?now, "the letters look different than was thought");
