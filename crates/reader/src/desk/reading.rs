@@ -110,6 +110,9 @@ impl Desk {
             self.move_box();
             self.search_after_title();
         }
+        if happenings.iter().any(|happening| matches!(happening, Happening::Began { .. })) {
+            self.search_for_name();
+        }
     }
 
     /// A box that nobody knows well may have been the title of the game, or a menu. When that has gone, the

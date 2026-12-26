@@ -15,6 +15,7 @@ use crate::clock::Clock;
 use crate::desk::Message;
 use crate::guard::{guarded, has_stumbled};
 use crate::runner::yield_to_game;
+use crate::scene::fingerprint;
 use crate::world::{BoxReader, Failure, Sight};
 
 /// Between two looks while the game types. Letters come every 10 to 50 ms, and nothing can be said before
@@ -100,6 +101,8 @@ struct Watching {
     text: Picture,
     name: Picture,
     whole: Arc<Picture>,
+    /// The fingerprint of that picture, and how many different ones there were.
+    looks: Option<u64>,
     number: u64,
     lively_until: Moment,
     /// The box to look at when the page turns. In the middle of a page all lines would seem to move.
@@ -273,7 +276,13 @@ impl Eyes {
         }
         let Some(watching) = &mut self.watching else { return Err(PlatformError::Closed.to_string()) };
         match shot.map_err(|error| error.to_string())? {
-            Shot::New => watching.number += 1,
+            Shot::New => {
+                // Many games draw the same picture sixty times a second.
+                let looks = fingerprint(&watching.whole);
+                if watching.looks.replace(looks) != Some(looks) {
+                    watching.number += 1;
+                }
+            }
             Shot::Same => {}
             Shot::Hidden => return Err(MINIMISED.to_owned()),
         }
@@ -294,6 +303,7 @@ impl Watching {
             text: Picture::default(),
             name: Picture::default(),
             whole: Arc::default(),
+            looks: None,
             number: 0,
             lively_until: Moment::default(),
             wider: None,

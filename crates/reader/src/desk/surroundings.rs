@@ -181,7 +181,6 @@ impl Desk {
     /// Nobody has asked, so nobody will decide: what was found counts until the player says otherwise, or
     /// until the box has been read well for a few lines. Then only the plate with the names is taken over.
     fn use_found(&mut self, found: Option<Areas>) {
-        let now = self.now;
         let (Some(game), Some(found)) = (&mut self.game, found) else { return };
         let known = game.profile.areas;
         // One line is enough against a box that is nearly the same: every look gives slightly different edges.
@@ -198,13 +197,22 @@ impl Desk {
                 self.move_box();
             }
         }
-        // Where nobody has spoken yet, there is no name plate to be found. It comes with a later page.
+    }
+
+    /// Where nobody has spoken yet, there is no name plate to be found. It comes with a later line, so every
+    /// new one is worth a search, but no line is worth two.
+    pub(super) fn search_for_name(&mut self) {
+        let now = self.now;
         if let Some(game) = &mut self.game
+            && !game.profile.areas.approved
+            && game.profile.areas.text.is_some()
             && game.profile.areas.name.is_none()
             && game.searches_for_name < SEARCHES_FOR_NAME
+            && game.search.is_none()
+            && !self.is_blind
         {
             game.searches_for_name += 1;
-            game.search = Some(Search::later(now));
+            game.search = Some(Search::new(now));
         }
     }
 
