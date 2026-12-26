@@ -1,9 +1,10 @@
 //! From looks to orders.
 
-use locutura_core::{Happening, Kind, Look, Order, PassageId, Speaker, Utterance};
+use locutura_core::{Happening, Kind, Look, OnNext, Order, PassageId, Speaker, Utterance};
 use locutura_protocol::News;
 
 use super::Desk;
+use super::search::Search;
 use super::troubles::Place;
 use super::watching::PressNext;
 use crate::eyes::EyesNews;
@@ -25,6 +26,11 @@ impl Desk {
                 if let Some(game) = self.game.as_mut().filter(|game| !game.profile.areas.approved) {
                     game.profile.areas.text = Some(area);
                     self.save_profile();
+                }
+            }
+            EyesNews::Resized => {
+                if let Some(game) = &mut self.game {
+                    game.echoes.disturb();
                 }
             }
             EyesNews::Closed => {
@@ -65,22 +71,56 @@ impl Desk {
     fn take_in(&mut self, happenings: &[Happening]) {
         for happening in happenings {
             let Some(game) = &mut self.game else { return };
+            if game.found.is_some() && matches!(happening, Happening::Began { .. }) {
+                // This line is read again in the right place.
+                break;
+            }
+            let heard = matches!(happening, Happening::Gone { passage }
+                if self.settings.reading.on_next == OnNext::FinishAll || game.pacing.has_said(*passage));
+            let is_proven = game.note_line(happening);
             match happening {
                 Happening::Began { passage, .. } => game.turn_to(*passage),
-                Happening::Clause { since, .. } if game.knows_its_letters() => {
-                    game.waiting_since = Some(*since);
+                Happening::Clause { since, text, .. } => {
+                    game.introductions.listen(text);
+                    if game.knows_its_letters() {
+                        game.waiting_since = Some(*since);
+                    }
                 }
                 Happening::Gone { .. } => (game.on_screen, game.press) = (None, None),
-                _ => {}
+                Happening::Finished { .. } => {}
             }
             game.pacing.happened(happening);
             let attributed = game.attribution.attribute(happening, &game.profile, &self.settings.reading);
+            let say = game.echoes.let_through(happening, attributed.utterances, heard, self.now);
+            for utterance in say {
+                game.pacing.add(utterance);
+            }
             if let Some(newcomer) = attributed.newcomer {
                 self.welcome(newcomer);
             }
-            if let Some(game) = &mut self.game {
-                attributed.utterances.into_iter().for_each(|utterance| game.pacing.add(utterance));
+            if let Some(somebody) = attributed.proven {
+                self.remember(&somebody);
             }
+            if is_proven {
+                self.save_profile();
+                self.tell_profile();
+            }
+        }
+        if happenings.iter().any(|happening| matches!(happening, Happening::Gone { .. })) {
+            self.move_box();
+            self.search_after_title();
+        }
+    }
+
+    /// A box that nobody knows well may have been the title of the game, or a menu. When that has gone, the
+    /// real one can be found.
+    fn search_after_title(&mut self) {
+        let now = self.now;
+        if let Some(game) = &mut self.game
+            && !game.profile.areas.are_kept()
+            && !game.good_lines.protect()
+        {
+            game.search.get_or_insert_with(|| Search::new(now));
         }
     }
 

@@ -253,7 +253,8 @@ impl Desk {
         let listen = self.mouth.being_heard().filter(|_| !self.paused).map(|_| self.now + LISTEN);
         let rest = self.silent_since.filter(|_| self.awake).map(|since| since + REST);
         let tell = self.has_news().then(|| self.told_at + TELL);
-        let game = self.game.as_ref().and_then(Game::due);
+        let looks_around = self.looks_around();
+        let game = self.game.as_ref().and_then(|game| game.due(looks_around));
         [listen, rest, tell, game, self.save_settings_at].into_iter().flatten().min()
     }
 

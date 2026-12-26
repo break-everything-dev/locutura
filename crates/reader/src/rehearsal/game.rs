@@ -32,6 +32,8 @@ struct Inside {
     size: (u32, u32),
     closed: bool,
     hidden: bool,
+    /// Whether a menu is open on top of everything.
+    covered: bool,
     presses: u32,
     has_keyboard: bool,
     title: String,
@@ -67,6 +69,7 @@ impl MadeUpGame {
             size,
             closed: false,
             hidden: false,
+            covered: false,
             presses: 0,
             has_keyboard: true,
             title: "The Last Lamp of Averley".to_owned(),
@@ -129,6 +132,18 @@ impl MadeUpGame {
         self.shared.lock().hidden = hidden;
     }
 
+    /// Opens a menu on top of the game, or closes it. There is no text on it.
+    pub fn cover(&self, covered: bool) {
+        let mut inside = self.shared.lock();
+        (inside.covered, inside.truth) = (covered, None);
+    }
+
+    /// Gives the window another size.
+    pub fn resize(&self, width: u32, height: u32) {
+        let mut inside = self.shared.lock();
+        (inside.size, inside.truth) = ((width, height), None);
+    }
+
     /// Gives the keyboard to the game or to another window.
     pub fn focus(&self, has_keyboard: bool) {
         self.shared.lock().has_keyboard = has_keyboard;
@@ -158,7 +173,11 @@ impl Shared {
         if inside.truth.is_none() || inside.stale_at.is_some_and(|at| at <= now) {
             let begun = Instant::now();
             inside.picture.reset(inside.size.0, inside.size.1);
-            let truth = inside.play.draw(now, &mut inside.picture);
+            let mut truth = inside.play.draw(now, &mut inside.picture);
+            if inside.covered {
+                inside.picture.reset(inside.size.0, inside.size.1);
+                (truth.text, truth.lines, truth.plate) = (String::new(), Vec::new(), None);
+            }
             inside.drawing += begun.elapsed();
             let sight = Sight { at: now, beat: truth.beat, letters: truth.text.chars().count() };
             if inside.seen.last().is_none_or(|last| (last.beat, last.letters) != (sight.beat, sight.letters))

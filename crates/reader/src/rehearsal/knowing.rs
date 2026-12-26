@@ -63,8 +63,12 @@ impl KnowsBox {
 }
 
 impl BoxReader for KnowsBox {
-    fn look(&mut self, _: &Picture, name: Option<&Picture>, at: Moment) -> Result<Option<Look>, Failure> {
-        let truth = self.game.truth();
+    fn look(&mut self, text: &Picture, name: Option<&Picture>, at: Moment) -> Result<Option<Look>, Failure> {
+        let mut truth = self.game.truth();
+        if text.width() < truth.text_box.width * 3 / 4 {
+            // Whoever looks at the wrong place sees no text there.
+            (truth.text, truth.lines) = (String::new(), Vec::new());
+        }
         let turned = self.beat.replace(truth.beat) != Some(truth.beat);
         if turned {
             (self.letters, self.grown_at) = (0, at);
@@ -144,7 +148,7 @@ impl AreaFinder for KnowsPlaces {
             // Other names are longer.
             Area::new(place.left(), place.top(), place.width().max(0.25), place.height()).ok()
         });
-        Ok(Some((Areas { text: part(truth.text_box), name, approved: false }, 0.9)))
+        Ok(Some((Areas { text: part(truth.text_box), name, ..Areas::default() }, 0.9)))
     }
 }
 

@@ -1,9 +1,13 @@
 //! The life of a window: chosen, read, minimised, closed.
 
+use std::collections::HashSet;
 use std::time::Duration;
 
-use locutura_casting::StoreError;
-use locutura_core::{Areas, Attribution, Follower, Moment, Pacing, PassageId, Profile, Settings};
+use locutura_casting::{Introductions, StoreError};
+use locutura_core::{
+    Areas, Attribution, CharacterId, Echoes, Follower, Happening, Moment, Pacing, PassageId, Profile,
+    Settings,
+};
 use locutura_platform::{Camera, Target};
 use locutura_sight::Glance;
 
@@ -29,6 +33,17 @@ pub struct Game {
     pub scenery: Scenery,
     /// The search for the text box, while there is one.
     pub search: Option<Search>,
+    /// Areas that were found and are used as soon as the line that is there has gone.
+    pub found: Option<Areas>,
+    /// How many different lines have been read well where we look now.
+    pub good_lines: GoodLines,
+    /// Those who are in the cast only for as long as this game is being read, because nobody knows yet whether
+    /// they are anybody.
+    pub strangers: HashSet<CharacterId>,
+    /// What people in the game call each other.
+    pub introductions: Introductions,
+    /// Holds back lines that come back.
+    pub echoes: Echoes,
     /// How often a name plate has been looked for after the text box had been found.
     pub searches_for_name: u32,
     /// Whether the text in the box is complete, or there is none.
@@ -51,6 +66,57 @@ pub struct Game {
     pub describe_at: Moment,
 }
 
+/// Lines that say that the text box is the right one.
+#[derive(Debug, Default)]
+pub struct GoodLines {
+    count: u32,
+    /// The words of the text that is there, and of the last one that counted.
+    now: String,
+    last: String,
+}
+
+impl GoodLines {
+    /// So many protect the box from what else is found. One could be the title of the game.
+    const PROTECT: u32 = 2;
+    /// So many prove it.
+    const PROVE: u32 = 3;
+    /// Shorter ones prove nothing.
+    const WORDS: usize = 3;
+
+    /// Takes note of what happens to the text. Says whether the box has just been proven.
+    fn note(&mut self, happening: &Happening) -> bool {
+        match happening {
+            Happening::Began { .. } => self.now.clear(),
+            Happening::Clause { text, .. } => {
+                self.now.push_str(text);
+                self.now.push(' ');
+            }
+            Happening::Finished { .. } => {
+                let has_letters = |word: &&str| word.chars().any(char::is_alphabetic);
+                let is_line = self.now.split_whitespace().filter(has_letters).count() >= Self::WORDS;
+                // A menu stays the same however often one comes back to it.
+                if is_line && self.now != self.last {
+                    self.last.clone_from(&self.now);
+                    self.count += 1;
+                    return self.count == Self::PROVE;
+                }
+            }
+            Happening::Gone { .. } => {}
+        }
+        false
+    }
+
+    /// Whether anything has been read well there.
+    pub const fn are_there(&self) -> bool {
+        self.count > 0
+    }
+
+    /// Whether nothing that is found takes the place of this box any more.
+    pub const fn protect(&self) -> bool {
+        self.count >= Self::PROTECT
+    }
+}
+
 /// That "next" is to be pressed.
 #[derive(Debug, Clone, Copy)]
 pub struct PressNext {
@@ -61,7 +127,7 @@ pub struct PressNext {
 
 impl Game {
     fn new(number: u64, target: Target, profile: Profile, settings: &Settings, now: Moment) -> Self {
-        let search = (!profile.areas.approved).then(|| Search::new(now));
+        let search = (!profile.areas.are_kept()).then(|| Search::new(now));
         Self {
             number,
             target,
@@ -71,6 +137,11 @@ impl Game {
             pacing: Pacing::new(settings.reading.clone(), settings.speech.pace),
             scenery: Scenery::default(),
             search,
+            found: None,
+            good_lines: GoodLines::default(),
+            strangers: HashSet::new(),
+            introductions: Introductions::default(),
+            echoes: Echoes::default(),
             searches_for_name: 0,
             box_rests: true,
             on_screen: None,
@@ -103,10 +174,24 @@ impl Game {
         search.and_then(Search::due)
     }
 
-    /// When something is due although nothing comes in.
-    pub fn due(&self) -> Option<Moment> {
+    /// Takes note of what happens to the text in the box. Once enough lines have been read well, the box is
+    /// kept, and nobody searches for another one. Says whether that has just happened.
+    pub fn note_line(&mut self, happening: &Happening) -> bool {
+        let is_new = self.good_lines.note(happening) && !self.profile.areas.are_kept();
+        if is_new {
+            self.profile.areas.proven = true;
+            self.found = None;
+            self.search.take_if(|search| !search.is_asked_for() && self.profile.areas.name.is_some());
+        }
+        is_new
+    }
+
+    /// When something is due although nothing comes in. `looks_around` is whether anybody looks at the
+    /// surroundings. If not, they are never due, or the desk would wake up for them again and again.
+    pub fn due(&self, looks_around: bool) -> Option<Moment> {
         let press = self.press.filter(|press| !press.under_way).map(|press| press.next);
-        let own = [self.follower.due(), self.pacing.due(), self.scenery.due(), self.search_due(), press];
+        let scenery = self.scenery.due().filter(|_| looks_around);
+        let own = [self.follower.due(), self.pacing.due(), scenery, self.search_due(), press];
         own.into_iter().flatten().min()
     }
 }
@@ -188,33 +273,36 @@ impl Desk {
         }
         let before = std::mem::replace(&mut game.profile.areas, areas);
         if areas.approved {
-            game.search = None;
+            (game.search, game.found) = (None, None);
+        }
+        if before.text != areas.text {
+            game.good_lines = GoodLines::default();
         }
         self.look_at(before, areas);
         self.save_profile();
     }
 
-    /// Has the eyes look somewhere else, if that is somewhere else.
+    /// Has the eyes look somewhere else, if that is somewhere else. Whether another text stands there, or
+    /// the same one that is being said, is seen by those who follow the text.
     pub(super) fn look_at(&mut self, before: Areas, areas: Areas) {
-        if before.text != areas.text {
-            self.read_anew();
+        if (before.text, before.name) == (areas.text, areas.name) {
+            return;
         }
-        if (before.text, before.name) != (areas.text, areas.name) {
-            self.order_eyes(EyesOrder::Areas(areas));
+        if let Some(game) = &mut self.game {
+            game.echoes.disturb();
         }
+        self.order_eyes(EyesOrder::Areas(areas));
     }
 
-    /// Forgets the text. What was read in one place has nothing to do with what is read in another one.
-    fn read_anew(&mut self) {
-        let Some(game) = &mut self.game else { return };
-        game.follower = Follower::default();
-        game.pacing = Pacing::new(self.settings.reading.clone(), self.settings.speech.pace);
-        (game.on_screen, game.last_passage, game.texts) = (None, PassageId::default(), 0);
-        (game.press, game.waiting_since) = (None, None);
-        self.mouth.hush();
-        if self.paused {
-            self.pause(true);
+    /// Uses what was found while a line was there. To be called when that has gone: whoever moves the box in
+    /// the middle of a line reads the line again.
+    pub(super) fn move_box(&mut self) {
+        let Some(found) = self.game.as_mut().and_then(|game| game.found.take()) else { return };
+        if let Some(game) = &mut self.game {
+            // If the next line has begun already, that was read in the wrong place.
+            game.follower.forget();
         }
+        self.use_areas(found);
     }
 
     pub(super) fn order_eyes(&self, order: EyesOrder) {

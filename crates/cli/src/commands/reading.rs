@@ -102,12 +102,14 @@ impl Session {
                 let before = self.present_areas()?;
                 let text = places.text.or(before.text);
                 let name = places.name.or(before.name);
-                self.tell(Request::SetAreas { areas: Places { text, name, approved: true } })
+                self.tell(Request::SetAreas {
+                    areas: Places { text, name, approved: true, ..Places::default() },
+                })
             }
             Areas::Try(places) => {
                 let before = self.present_areas()?;
                 let (text, name) = (places.text.or(before.text), places.name.or(before.name));
-                self.show(Request::TryAreas { areas: Places { text, name, approved: false } })
+                self.show(Request::TryAreas { areas: Places { text, name, ..Places::default() } })
             }
             Areas::Picture { file } => {
                 let Answer::Picture { png } = self.client.ask(Request::Picture { widest: u32::MAX })? else {
