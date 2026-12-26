@@ -15,7 +15,7 @@ use crate::{Camera, OnScreen, PlatformError, Target, ranking::Candidate};
 
 pub use keys::press_next;
 pub use pipes::{hang_up, only_this_user};
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub use shortcuts::press;
 pub use shortcuts::{Listening, listen};
 pub use threads::{memory_in_use, processor_time, set_up_process, step_back};
@@ -35,6 +35,14 @@ pub fn candidates() -> Result<Vec<Candidate>, PlatformError> {
 #[expect(clippy::unnecessary_wraps, reason = "every system has the same functions, and others can fail")]
 pub fn foreground() -> Result<Option<Candidate>, PlatformError> {
     Ok(Window::in_front().and_then(Window::as_candidate))
+}
+
+/// All windows that are on the screen, from front to back.
+#[cfg(any(test, feature = "testing"))]
+pub fn on_show() -> Result<Vec<crate::Seen>, PlatformError> {
+    let front = Window::in_front();
+    let windows = window::all().map_err(failed("Looking for windows"))?;
+    Ok(windows.into_iter().filter_map(|window| window.as_seen(front == Some(window))).collect())
 }
 
 /// Opens a camera on a window.

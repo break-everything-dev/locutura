@@ -1692,6 +1692,7 @@ dependencies = [
  "locutura-core",
  "locutura-platform",
  "locutura-protocol",
+ "locutura-testkit",
  "locutura-window",
  "serde",
  "serde_json",
