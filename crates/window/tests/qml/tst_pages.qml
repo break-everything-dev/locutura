@@ -83,6 +83,20 @@ Item {
             see("A Borrowed Cast");
         }
 
+        function test_enter_alone_deletes_nothing() {
+            begin("playing", true);
+            show("cast");
+            press("About the game");
+            press("Forget this game");
+            see("Its cast, their voices");
+            keyClick(Qt.Key_Return);
+            tryVerify(() => !words().includes("Its cast, their voices"));
+            compare(asked("delete_profile").length, 0);
+            press("Forget this game");
+            press("Forget it");
+            compare(lastAsked("delete_profile").id, asked("profile")[0].id);
+        }
+
         function test_a_word_is_said_differently() {
             begin("playing", true);
             show("cast");

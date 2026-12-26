@@ -51,3 +51,28 @@ pub fn turn(key: VIRTUAL_KEY, down: bool) -> Result<(), PlatformError> {
         Err(PlatformError::System { what: "Pressing a key for you", why })
     }
 }
+
+/// Moves the mouse there and presses its left button.
+#[cfg(any(test, feature = "testing"))]
+pub fn click(left: i32, top: i32) -> Result<(), PlatformError> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT_MOUSE, MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::SetCursorPos;
+
+    let failed = super::failed("Clicking");
+    // SAFETY: a call without pointers.
+    unsafe { SetCursorPos(left, top) }.map_err(&failed)?;
+    let button = |what: MOUSE_EVENT_FLAGS| {
+        sleep(HELD);
+        let press = MOUSEINPUT { dwFlags: what, ..Default::default() };
+        let input = INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: press } };
+        // SAFETY: as in `turn`, except that it is about the mouse.
+        match unsafe { SendInput(&[input], SIZE) } {
+            1 => Ok(()),
+            _ => Err(failed(windows::core::Error::from_thread())),
+        }
+    };
+    button(MOUSEEVENTF_LEFTDOWN)?;
+    button(MOUSEEVENTF_LEFTUP)
+}
