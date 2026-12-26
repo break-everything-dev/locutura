@@ -25,6 +25,8 @@ pub struct Wish {
     pub age: AgeGroup,
     /// Semitones above what is usual for people like that.
     pub pitch: f32,
+    /// Whether a word asks for that, such as "deep". Otherwise it is only there to tell people apart.
+    pub pitch_by_word: bool,
     /// How much the melody moves, from -1 (hardly) to 1 (a lot).
     pub liveliness: f32,
     /// How fast, 1 being usual.
@@ -74,9 +76,11 @@ impl Wish {
             reasons.push(because(sounds(age.value), &age.why));
         }
         let mut pulls = Pulls::default();
+        let mut pitch_by_word = false;
         for manner in &somebody.manner {
             for (word, clue) in clues_in(&manner.value) {
                 pulls.add([clue.pitch, clue.liveliness, clue.pace, clue.brightness]);
+                pitch_by_word |= clue.pitch != 0.0;
                 reasons.push(because(&format!("{} for ‘{word}’", direction(clue)), &manner.why));
             }
         }
@@ -94,6 +98,7 @@ impl Wish {
             register,
             age: age.value,
             pitch: pitch.clamp(-4.0, 4.0),
+            pitch_by_word,
             liveliness: liveliness.clamp(-1.0, 1.0),
             pace: (1.0 + pace).clamp(0.85, 1.15),
             brightness: brightness.clamp(-1.0, 1.0),
@@ -108,6 +113,7 @@ impl Wish {
             register: Register::Any,
             age: AgeGroup::Middle,
             pitch: 0.0,
+            pitch_by_word: false,
             liveliness: -0.5,
             pace: 1.0,
             brightness: 0.1,
@@ -122,6 +128,7 @@ impl Wish {
             register: Register::Between,
             age: AgeGroup::Young,
             pitch: 0.0,
+            pitch_by_word: false,
             liveliness: -0.5,
             pace: 0.97,
             brightness: 0.0,

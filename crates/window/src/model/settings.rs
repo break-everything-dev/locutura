@@ -132,6 +132,8 @@ fn reading(settings: &Settings) -> Group {
                 .note("Puts the name before each line. For those who cannot see the picture."),
             switch("reading.choices", "Read the choices", reading.choices)
                 .note("Reads the options one after the other when the game wants a decision."),
+            switch("reading.light", "Read with less effort", reading.light)
+                .note("For weak computers: a fifth of the load, but more mistakes, and no Japanese."),
         ],
     }
 }

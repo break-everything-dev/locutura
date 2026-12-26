@@ -15,6 +15,7 @@ locutura-core.workspace = true
 locutura-onnx.workspace = true
 locutura-platform.workspace = true
 locutura-protocol.workspace = true
+locutura-sight.workspace = true
 locutura-speech.workspace = true
 locutura-testkit.workspace = true
 base64 = "0.23"
@@ -25,6 +26,7 @@ png = "0.18"
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
+tempfile = "3"
 thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
@@ -35,8 +37,6 @@ ureq = { version = "3.6", default-features = false }
 [target.'cfg(windows)'.dependencies]
 widestring = "1"
 
-[dev-dependencies]
-tempfile = "3"
 
 [lints]
 workspace = true

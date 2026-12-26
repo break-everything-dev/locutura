@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crossbeam_channel::{Receiver, Sender};
-use locutura_core::{Areas, Kind, Moment};
+use locutura_core::{Areas, Kind, Moment, PIXEL, Picture, PixelArea};
 use locutura_platform::Work;
 use locutura_protocol::Answer;
 
@@ -41,6 +41,8 @@ pub enum SceneOrder {
         areas: Areas,
         /// Who wants to know.
         question: Question,
+        /// Whether to read with the small network.
+        light: bool,
     },
 }
 
@@ -64,12 +66,18 @@ pub struct Scene {
     reader: Option<Box<dyn SceneReader>>,
     finder: Option<Box<dyn AreaFinder>>,
     session: u64,
+    /// What the last picture looked like outside the text box, whether the text was complete, and how often
+    /// that has been looked at.
+    known: Option<(u64, bool, u32)>,
 }
+
+/// So many looks at the same picture see everything that there is to be seen.
+const LOOKS: u32 = 2;
 
 impl Scene {
     /// Nothing is loaded yet.
     pub fn new(sight: Arc<dyn Sight>, news: Sender<Message>) -> Self {
-        Self { sight, news, reader: None, finder: None, session: 0 }
+        Self { sight, news, reader: None, finder: None, session: 0, known: None }
     }
 
     /// Follows orders until nobody can give any more.
@@ -85,8 +93,8 @@ impl Scene {
                 (session, self.look(session, &photo, &areas, waits).map(|words| words.map(SceneNews::Words)))
             }
             SceneOrder::Find { session, photo } => (session, self.find(&photo)),
-            SceneOrder::Try { photo, areas, question } => {
-                return match self.sight.box_reader() {
+            SceneOrder::Try { photo, areas, question, light } => {
+                return match self.sight.box_reader(light) {
                     Ok(Some(reader)) => question.settle(read_still(reader, &photo, &areas)),
                     Ok(None) => question.fail(NOT_FETCHED),
                     Err(failure) => question.fail(failure),
@@ -112,12 +120,20 @@ impl Scene {
         self.finder = None;
         if session != self.session {
             // It remembers what it has seen, which belongs to another game.
-            (self.reader, self.session) = (None, session);
+            (self.reader, self.session, self.known) = (None, session, None);
         }
         if self.reader.is_none() {
             self.reader = self.sight.scene_reader()?;
         }
         let Some(reader) = &mut self.reader else { return Ok(None) };
+        // In the text box a mark blinks, which makes every picture a new one. A look costs a tenth of a second.
+        let around = fingerprint_around(&photo.picture, areas);
+        let looks =
+            self.known.filter(|known| (known.0, known.1) == (around, waits)).map_or(0, |known| known.2);
+        self.known = Some((around, waits, (looks + 1).min(LOOKS)));
+        if looks >= LOOKS {
+            return Ok(Some(Vec::new()));
+        }
         reader.look(&photo.picture, areas, waits).map(Some)
     }
 
@@ -130,8 +146,38 @@ impl Scene {
     }
 }
 
+/// A number that is another one if anything has changed outside these areas.
+fn fingerprint_around(picture: &Picture, areas: &Areas) -> u64 {
+    /// Two pixels, without the bytes that mean nothing.
+    const COLOURS: u64 = 0x00ff_ffff_00ff_ffff;
+    const PRIME: u64 = 0x0100_0000_01b3;
+
+    let (width, height) = (picture.width(), picture.height());
+    let inside: Vec<PixelArea> =
+        [areas.text, areas.name].into_iter().flatten().map(|area| area.in_pixels(width, height)).collect();
+    let mut sum = 0xcbf2_9ce4_8422_2325_u64;
+    for y in 0..height {
+        let row = picture.row(y);
+        let mut from = 0;
+        while from < width {
+            let ahead = inside.iter().filter(|area| {
+                (area.top..area.top + area.height).contains(&y) && area.left + area.width > from
+            });
+            let next = ahead.min_by_key(|area| area.left);
+            let to = next.map_or(width, |area| area.left.max(from));
+            for pixels in row[from as usize * PIXEL..to as usize * PIXEL].chunks(8) {
+                let mut two = [0; 8];
+                two[..pixels.len()].copy_from_slice(pixels);
+                sum = (sum ^ (u64::from_le_bytes(two) & COLOURS)).wrapping_mul(PRIME);
+            }
+            from = next.map_or(width, |area| area.left + area.width);
+        }
+    }
+    sum
+}
+
 /// What is said if a player wants something that cannot be done without the files for reading.
-pub const NOT_FETCHED: &str = "The files for reading are not on this computer yet. Fetch them in the settings or with `locutura fetch`.";
+pub const NOT_FETCHED: &str = "The files for reading are not on this computer yet.";
 
 /// Reads a picture that does not change, as if it had been there for a while.
 fn read_still(
@@ -157,4 +203,31 @@ fn read_still(
     let look = last.unwrap_or_default();
     let words: Vec<&str> = look.words().map(|word| word.text.as_str()).collect();
     Ok(Answer::Read { text: words.join(" "), name: look.name })
+}
+
+#[cfg(test)]
+mod tests {
+    use locutura_core::Area;
+
+    use super::*;
+
+    #[test]
+    fn only_what_is_outside_the_text_box_makes_another_picture() {
+        let areas = Areas {
+            text: Area::new(0.1, 0.5, 0.8, 0.4).ok(),
+            name: Area::new(0.1, 0.4, 0.2, 0.1).ok(),
+            approved: true,
+        };
+        let with_dot = |x: usize, y: usize, colour: u8| {
+            let mut picture = Picture::new(100, 50);
+            picture.reset(100, 50)[(y * 100 + x) * PIXEL] = colour;
+            fingerprint_around(&picture, &areas)
+        };
+        let empty = with_dot(50, 30, 0);
+        assert_eq!(with_dot(50, 30, 9), empty, "in the text box");
+        assert_eq!(with_dot(15, 22, 9), empty, "on the name plate");
+        for (x, y) in [(5, 30), (95, 30), (50, 22), (50, 48), (0, 0), (99, 49)] {
+            assert_ne!(with_dot(x, y, 9), empty, "at {x}, {y}");
+        }
+    }
 }
