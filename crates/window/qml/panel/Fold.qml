@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Templates as T
 import Locutura
 
 // A line that says how things stand and opens to change them.
@@ -16,7 +15,7 @@ Item {
     implicitHeight: head.height + (open ? inside.childrenRect.height + Theme.gap4 : 0)
     clip: true
 
-    T.AbstractButton {
+    Pressable {
         id: head
 
         width: parent.width

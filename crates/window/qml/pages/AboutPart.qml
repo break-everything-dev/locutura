@@ -343,6 +343,7 @@ Column {
 
         title: "Forget " + part.cast.view.title + "?"
         yes: "Forget it"
+        grave: true
         onAccepted: part.cast.forgetGame()
 
         contentItem: Words {

@@ -21,25 +21,34 @@ Window {
         return Qt.rect(screen.virtualX + (place.left - screen.virtualX) / scale, screen.virtualY + (place.top - screen.virtualY) / scale, place.width / scale, place.height / scale);
     }
 
-    title: "Locutura: mark the text box"
+    title: "Mark the text box" // The system adds our name.
     flags: overGame ? Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint : Qt.Window
     width: Math.min(1180, Screen.width * 0.9)
     height: Math.min(860, Screen.height * 0.9)
     minimumWidth: 720
     minimumHeight: 560
-    visible: true
-    onOverGameChanged: if (overGame) {
-        const rect = onScreen(place);
-        minimumWidth = 0;
-        minimumHeight = 0;
-        x = rect.x;
-        y = rect.y;
-        width = rect.width;
-        height = rect.height;
-    }
+    // Not before it is known where: a window that loses its frame while it can be seen ends up too low.
+    visible: false
     onClosing: finished()
-    // The arrow keys are for the frames now, not for the game.
-    Component.onCompleted: requestActivate()
+
+    readonly property bool placed: marking.view.placed
+
+    onPlacedChanged: Qt.callLater(appear)
+
+    function appear() {
+        if (overGame) {
+            const rect = onScreen(place);
+            minimumWidth = 0;
+            minimumHeight = 0;
+            x = rect.x;
+            y = rect.y;
+            width = rect.width;
+            height = rect.height;
+        }
+        show();
+        // The arrow keys are for the frames now, not for the game.
+        requestActivate();
+    }
 
     Marking {
         id: marking

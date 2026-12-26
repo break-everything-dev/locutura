@@ -184,7 +184,7 @@ fn symbol(key: Key) -> Keysym {
 }
 
 /// Presses a shortcut as a hand would.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub fn press(shortcut: Shortcut) -> Result<(), PlatformError> {
     let held = [
         (shortcut.shift, 0xFFE1),
@@ -196,7 +196,7 @@ pub fn press(shortcut: Shortcut) -> Result<(), PlatformError> {
     press_together(&held.chain([symbol(shortcut.key)]).collect::<Vec<_>>())
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 fn press_together(symbols: &[Keysym]) -> Result<(), PlatformError> {
     use super::keys::turn;
 

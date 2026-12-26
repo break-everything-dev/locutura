@@ -108,15 +108,15 @@ It needs an item in `model/settings.rs`, whose key is its path in `Settings`. A 
 - The panel never takes the keyboard (`Qt.WindowDoesNotAcceptFocus`). Whoever works with the keyboard finds
   everything that it can do on the page *Play*.
 
-Measured on two virtual cores without a graphics card, the development build, while an invented game typed and
-spoke line after line:
+Measured on two virtual cores without a graphics card, the development build on an X server, while an invented
+game typed and spoke line after line:
 
 | | Memory (proportional set size) | One core |
 |---|---|---|
-| nothing but the icon next to the clock | 38 MB | 0.05 % |
-| the panel open | 48 MB | 0.4 % |
-| the panel closed again | 49 MB, of which 14 MB are only ours | 0.05 % |
-| the window open on the page *Play* | 54 MB | 0.6 % |
+| nothing but the icon next to the clock | 37 MB | 0.05 % |
+| the panel open | 49 MB | 0.7 % |
+| the panel closed again | 49 MB, of which 15 MB are only ours | 0.05 % |
+| the window open on the page *Play* | 53 MB | 0.8 % |
 
 ## On Linux
 
@@ -126,7 +126,8 @@ server we start with Qt's `xcb`, and the panel is a window that no window manage
 (`Qt.X11BypassWindowManagerHint`): it places and moves itself and never gets the keyboard. All of it is in
 `src/desktop.rs` and at the top of `Panel.qml`.
 
-**This has not been tried on a real desktop yet**, only its rules are tested. If a desktop differs:
+CI tries this on an X server with the window manager openbox, where the panel lies above a game in full screen.
+**With Wayland, KWin or GNOME it has not been tried yet**, only its rules are tested. If a desktop differs:
 
 - `QT_QPA_PLATFORM=wayland` turns the detour off, `QT_QPA_PLATFORM=xcb` insists on it. Whatever is set there
   is left alone.
@@ -161,6 +162,11 @@ is due.
 `src/model` is tested as plain functions. `tests/qml` runs the whole window without a screen against the
 pretend reader, finds things by the names that a screen reader would say, and fails if Qt complains about
 anything. `Stage.qml` has the words for it: `press("Pause")`, `see("Paused")`, `lastAsked("pause")`.
+
+All of that can be right while nobody sees a window. `scripts/check-desktop.sh` looks at the screen itself, with
+the real reader and the made-up game in full screen: whether each of the three windows is there and how large,
+which lies above which, and who has the keyboard. With a folder as its argument it takes pictures of the whole
+screen on the way.
 
 ```bash
 cargo test -p locutura-window --test window -- Panel       # one group

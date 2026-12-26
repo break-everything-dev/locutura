@@ -52,6 +52,9 @@ with pauses of up to ten seconds, but without end, and never twice for a picture
 there all at once and in another place than the first line of a page is none. The look is empty then, and the line
 is there again when the menu has gone.
 
+The title of the game is not read either: one line in letters much larger than those of the line below it, on the very
+first picture.
+
 A short first line may be a name. It is believed to be one if it stands apart from the rest, or if there was
 one in the same place on the page before. Reading a name aloud once does less harm than leaving out a line.
 
@@ -116,16 +119,33 @@ noticed, every name is right but `???`, and the last word comes at most 0.16 s a
 when the reader corrected the colour it had learnt).
 `cargo test` checks that, in CI as well.
 
+**A real engine.** Films of a small game and of scenes of our own in Ren'Py 8.6, begun at the title menu, with the box
+marked. (The films are not part of this repository.)
+
+| | words right | too many |
+|---|---|---|
+| The sample game, 24 lines at 30 letters a second | 246 of 246 | 9 |
+| The same, stopped at random for 0.1 to 0.3 s | 244 of 246 | 11 |
+| The box drawn so far down that it holds the row of buttons | 246 of 246 | 9 |
+| Other font, border, colour, no box, a moving picture, one after the other | 185 of 185 | 6 |
+| Full HD, on a machine that made the game stop for up to 0.7 s | 193 of 196 | 3 |
+| Full pages of text, area found by itself | 107 of 125 | 51 |
+| Full pages of text, area given | 124 of 125 | 1 |
+
+"Too many" is mostly a line that began before the letters were known and is given again as a whole, and a question that
+the log of the game does not have. The row of buttons, the title menu, the history and the menu for saving are never
+told, and all five options are.
+
 **The rest of the picture**, judged on pages of our own that the rules had never seen:
 
 | | |
 |---|---|
-| The text box is found from one complete page, and holds the text of five more | 97 % (usual), 87 % (a portrait on the left), 93 % (a portrait on the right, a box at the top) |
-| The name plate is found | 100 %, 97 %, 97 %, 87 % |
-| Sounds written into the picture are read | 32 of 33 |
-| Choices are read | 28 of 29 |
-| Titles and captions are read | 20 of 20 |
-| Words that are not there | none in 60 pictures |
+| The text box is found from one complete page, and holds the text of five more | 97 % (usual), 90 % (a portrait on the left), 95 % (a box at the top) |
+| The name plate is found | 100 %, 98 %, 92 % |
+| Sounds written into the picture are read | 54 of 61 |
+| Choices are read | 59 of 59 |
+| Titles and captions are read | 40 of 40 |
+| Words that are not there | none in 120 pictures |
 
 Finding the box takes the detector about 0.1 s, once. A look at the whole scene takes about 0.14 s of one
 core, so it has its own networks and belongs on a thread of its own with a low priority. The text box never
