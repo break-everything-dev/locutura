@@ -15,6 +15,8 @@ pub(super) struct Plate {
     name: Option<String>,
     /// How often it has been read on this page.
     readings: u8,
+    /// Whether the page seemed to be complete.
+    complete: bool,
 }
 
 impl Plate {
@@ -32,6 +34,11 @@ impl Plate {
         page_is_complete: bool,
         networks: &mut impl Networks,
     ) -> Result<bool, SightError> {
+        if std::mem::replace(&mut self.complete, page_is_complete) && !page_is_complete {
+            // On a busy computer a short page may be followed by the next one between two looks. That looks as if
+            // the same page went on, but somebody else may be speaking.
+            self.readings = 0;
+        }
         let wanted = self.readings == 0 || (self.readings == 1 && page_is_complete);
         if !wanted {
             return Ok(false);
@@ -79,4 +86,30 @@ fn read(picture: &Picture, networks: &mut impl Networks) -> Result<Option<String
     let says_something =
         name.contains(|letter: char| letter.is_alphanumeric() || matches!(letter, '?' | '？'));
     Ok((is_short && says_something && reading.confidence() >= LEGIBLE).then(|| name.to_owned()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::drawn::{Knowing, Pen, Sheet};
+
+    #[test]
+    fn a_page_that_goes_on_may_be_the_next_one_with_another_name() {
+        let mut networks = Knowing::default();
+        let mut plate = Plate::default();
+        let drawn = |name: &str| {
+            let mut sheet = Sheet::new(320, 60, [20, 20, 30]);
+            sheet.write(10, 10, name, Pen::default());
+            sheet
+        };
+        let mut see = |name: &str, complete: bool| {
+            let sheet = drawn(name);
+            networks.show(&sheet);
+            plate.see(&sheet.picture, complete, &mut networks).unwrap();
+            plate.name().unwrap_or_default().to_owned()
+        };
+        assert_eq!(see("Wren", false), "Wren");
+        assert_eq!(see("Wren", true), "Wren");
+        assert_eq!(see("Ines", false), "Ines", "nobody has said that a new page has begun");
+    }
 }
