@@ -55,10 +55,16 @@ fn failed(error: windows::core::Error) -> SpeechError {
     SpeechError::Failed { engine: "Windows".to_owned(), why: error.message() }
 }
 
+/// Windows names a voice by its place in the registry. What tells voices apart is the end of that, and a
+/// profile takes no name with a path in it.
+fn last_part(id: &str) -> &str {
+    id.rsplit(['\\', '/']).next().unwrap_or(id)
+}
+
 fn card(voice: &VoiceInformation) -> windows::core::Result<VoiceCard> {
     let is_man = voice.Gender()? == VoiceGender::Male;
     Ok(VoiceCard {
-        id: voice.Id()?.to_string_lossy(),
+        id: last_part(&voice.Id()?.to_string_lossy()).to_owned(),
         name: voice.DisplayName()?.to_string_lossy(),
         gender: if is_man { Gender::Male } else { Gender::Female },
         age: AgeGroup::Young,
@@ -114,5 +120,17 @@ impl Engine for System {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_voice_is_named_by_the_end_of_its_place_in_the_registry() {
+        let id = r"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech_OneCore\Voices\Tokens\MSTTS_V110_enUS_ZiraM";
+        assert_eq!(last_part(id), "MSTTS_V110_enUS_ZiraM");
+        assert_eq!(last_part("Zira"), "Zira");
     }
 }

@@ -40,6 +40,7 @@ fn keeps_the_contract(id: &str) {
     let voices: Vec<String> = engine.voices().iter().map(|card| card.id.clone()).collect();
     let voice = voices[0].as_str();
     assert_eq!(engine.id(), id);
+    assert!(voices.iter().all(|voice| !voice.contains(['/', '\\'])), "a profile takes no paths: {voices:?}");
     engine.prepare(voice).unwrap();
 
     let text = "I keep thinking about that summer, and about the promise we made.";
