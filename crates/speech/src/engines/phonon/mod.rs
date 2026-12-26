@@ -99,6 +99,7 @@ pub(crate) fn info() -> EngineInfo {
             .iter()
             .map(|(name, bytes, sha256)| file(NETWORKS, (*name).to_owned(), *bytes, sha256))
             .collect(),
+        needs_runtime: true,
         voice_files: VOICES
             .iter()
             .map(|voice| file(VOICE_FILES, voice_file(&voice.id), VOICE_BYTES, &voice.sha256))

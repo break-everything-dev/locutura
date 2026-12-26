@@ -21,6 +21,7 @@ pub(crate) fn info() -> Option<EngineInfo> {
         voices: Vec::new(),
         files: Vec::new(),
         voice_files: Vec::new(),
+        needs_runtime: false,
     })
 }
 

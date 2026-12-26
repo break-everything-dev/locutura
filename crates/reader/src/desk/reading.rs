@@ -7,6 +7,7 @@ use super::Desk;
 use super::troubles::Place;
 use super::watching::PressNext;
 use crate::eyes::EyesNews;
+use crate::guard::guarded;
 use crate::sound::SoundOrder;
 
 impl Desk {
@@ -20,7 +21,8 @@ impl Desk {
                 self.troubles.set(Place::Window, trouble);
             }
             EyesNews::Wider(area) => {
-                if let Some(game) = &mut self.game {
+                // What a person has drawn meanwhile counts more.
+                if let Some(game) = self.game.as_mut().filter(|game| !game.profile.areas.approved) {
                     game.profile.areas.text = Some(area);
                     self.save_profile();
                 }
@@ -87,10 +89,6 @@ impl Desk {
     pub(super) fn add_aside(&mut self, kind: Kind, text: String) {
         let Some(game) = &mut self.game else { return };
         let passage = game.on_screen.unwrap_or(PassageId(game.last_passage.0 + 1));
-        if kind == Kind::Choice {
-            // Whoever has to choose does so themselves.
-            game.press = None;
-        }
         game.pacing.add(Utterance { passage, speaker: Speaker::Narrator, kind, text, ends_sentence: true });
     }
 
@@ -131,9 +129,12 @@ impl Desk {
     /// Presses "next" when the voice has finished and nothing on the picture asks the player to choose.
     pub(super) fn press_next(&mut self) {
         let now = self.now;
-        let looks_for_choices = self.settings.scene.words && !self.is_blind;
         let Some(game) = &mut self.game else { return };
-        let is_settled = !looks_for_choices || game.scenery.is_settled();
+        if game.has_choice {
+            // Whoever has to choose does so themselves.
+            game.press = None;
+        }
+        let is_settled = game.scenery.is_settled();
         let Some(press) = &mut game.press else { return };
         if !is_settled || press.under_way || now < press.next || self.paused {
             return;
@@ -142,7 +143,7 @@ impl Desk {
         let (target, passage) = (game.target.clone(), press.passage);
         self.later(
             &self.ways.errands,
-            move |ways| ways.world.windows.press_next(&target),
+            move |ways| guarded(|| ways.world.windows.press_next(&target)).unwrap_or(Ok(false)),
             move |desk, pressed| desk.has_pressed(passage, pressed),
         );
     }

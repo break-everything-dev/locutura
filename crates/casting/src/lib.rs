@@ -21,4 +21,5 @@ pub use research::{
     save_assistant_key,
 };
 pub use store::{Folders, LoadedSettings, Profiles, SettingsFile, Shelf, StoreError};
+pub use text::tidy;
 pub use voices::{Register, Wish, cast, recast, weight, welcome};

@@ -13,6 +13,7 @@ use locutura_platform::{Camera, PlatformError, Shot, Work};
 
 use crate::clock::Clock;
 use crate::desk::Message;
+use crate::guard::{guarded, has_stumbled};
 use crate::runner::yield_to_game;
 use crate::world::{BoxReader, Failure, Sight};
 
@@ -28,6 +29,8 @@ const LIVELY: Duration = Duration::from_millis(600);
 const HIDDEN: Duration = Duration::from_millis(500);
 /// After something has gone wrong. The camera needs a moment to help itself.
 const TROUBLE: Duration = Duration::from_secs(1);
+/// How often to see whether the window is still there while there is nothing to read in it.
+const IDLE: Duration = Duration::from_secs(1);
 
 /// What the eyes are told.
 pub enum EyesOrder {
@@ -104,6 +107,8 @@ struct Watching {
 enum Seen {
     News(Look),
     Nothing,
+    /// There is no text box yet, or nobody who could read it.
+    NoBox,
     Hidden,
 }
 
@@ -160,22 +165,42 @@ impl Eyes {
                         watching.reader = None;
                     }
                     watching.areas = areas;
+                    // The pictures that we have are of other places, even if the game has not drawn since.
+                    watching.camera.forget();
                     self.due = Some(now);
                 }
             }
             EyesOrder::Light(light) => {
                 if let Some(watching) = &mut self.watching {
                     (watching.light, watching.reader) = (light, None);
+                    watching.camera.forget();
                 }
             }
             EyesOrder::TryAgain => self.due = self.watching.as_ref().map(|_| now),
-            EyesOrder::Photograph(whom) => whom(self.photograph()),
+            EyesOrder::Photograph(whom) => {
+                let photo = guarded(|| self.photograph()).unwrap_or_else(|| Err(has_stumbled("The camera")));
+                guarded(|| whom(photo));
+            }
             EyesOrder::Leave => (self.watching, self.due) = (None, None),
         }
     }
 
     /// Looks once.
     pub fn step(&mut self, now: Moment) {
+        if guarded(|| self.look(now)).is_some() {
+            return;
+        }
+        self.due = Some(now + TROUBLE);
+        let Some(watching) = &mut self.watching else { return };
+        let broken = watching.reader.take();
+        guarded(|| drop(broken));
+        // It is taken back with the first look that works.
+        watching.trouble = Some(has_stumbled("The reading"));
+        let news = EyesNews::Trouble(watching.trouble.clone());
+        let _ = self.news.send(Message::Eyes(watching.session, news));
+    }
+
+    fn look(&mut self, now: Moment) {
         let Some(watching) = &mut self.watching else {
             self.due = None;
             return;
@@ -186,12 +211,9 @@ impl Eyes {
             let _ = self.news.send(Message::Eyes(session, news));
         };
         let (pause, trouble) = match watching.look(&*self.sight, now) {
-            Ok(None) => {
-                self.due = None;
-                return;
-            }
-            Ok(Some(Seen::Hidden)) => (HIDDEN, Some(MINIMISED.to_owned())),
-            Ok(Some(seen)) => {
+            Ok(Seen::NoBox) => (IDLE, None),
+            Ok(Seen::Hidden) => (HIDDEN, Some(MINIMISED.to_owned())),
+            Ok(seen) => {
                 if let Seen::News(look) = seen {
                     let page_turns = look.fresh_page || look.is_empty();
                     tell(EyesNews::Look(look));
@@ -203,11 +225,7 @@ impl Eyes {
                 let pause = if watching.is_lively(now) { TYPING } else { RESTING };
                 (pause, watching.reader.as_ref().and_then(|reader| reader.trouble()))
             }
-            Err(failure) if is_closed(&failure) => {
-                tell(EyesNews::Closed);
-                (self.watching, self.due) = (None, None);
-                return;
-            }
+            Err(failure) if is_closed(&failure) => return self.close(),
             Err(failure) => (TROUBLE, Some(failure.to_string())),
         };
         if trouble != watching.trouble {
@@ -219,6 +237,15 @@ impl Eyes {
         self.due = Some(reader_due.map_or(next, |due| due.max(now + Duration::from_millis(1)).min(next)));
     }
 
+    /// The window has gone.
+    fn close(&mut self) {
+        if let Some(watching) = self.watching.take() {
+            // If nobody listens, the program is about to end.
+            let _ = self.news.send(Message::Eyes(watching.session, EyesNews::Closed));
+        }
+        self.due = None;
+    }
+
     fn is_lively(&self, now: Moment) -> bool {
         self.watching.as_ref().is_some_and(|watching| watching.is_lively(now))
     }
@@ -227,6 +254,10 @@ impl Eyes {
         let watching = self.watching.as_mut().ok_or("No game is being read.")?;
         // Somebody may still be looking at the last picture. Then they keep it and we get a copy.
         let shot = watching.camera.shoot(Area::WHOLE, Arc::make_mut(&mut watching.whole));
+        if matches!(shot, Err(PlatformError::Closed)) {
+            self.close();
+        }
+        let Some(watching) = &mut self.watching else { return Err(PlatformError::Closed.to_string()) };
         match shot.map_err(|error| error.to_string())? {
             Shot::New => watching.number += 1,
             Shot::Same => {}
@@ -260,22 +291,22 @@ impl Watching {
         now < self.lively_until
     }
 
-    /// Looks at the text box. Nothing if there is none, or nobody who could read it.
-    fn look(&mut self, sight: &dyn Sight, now: Moment) -> Result<Option<Seen>, Failure> {
-        let Some(text) = self.areas.text else { return Ok(None) };
+    /// Looks at the text box.
+    fn look(&mut self, sight: &dyn Sight, now: Moment) -> Result<Seen, Failure> {
+        let Some(text) = self.areas.text else { return self.is_there() };
         if self.reader.is_none() {
             self.reader = sight.box_reader(self.light)?;
         }
-        let Some(reader) = &mut self.reader else { return Ok(None) };
+        let Some(reader) = &mut self.reader else { return self.is_there() };
         let mut shots = [self.camera.shoot(text, &mut self.text)?, Shot::Same];
         if let Some(name) = self.areas.name {
             shots[1] = self.camera.shoot(name, &mut self.name)?;
         }
         if shots.contains(&Shot::Hidden) {
-            return Ok(Some(Seen::Hidden));
+            return Ok(Seen::Hidden);
         }
         if !shots.contains(&Shot::New) && reader.due().is_none_or(|due| due > now) {
-            return Ok(Some(Seen::Nothing));
+            return Ok(Seen::Nothing);
         }
         let name = self.areas.name.map(|_| &self.name).filter(|name| !name.is_empty());
         let look = reader.look(&self.text, name, now)?;
@@ -283,7 +314,14 @@ impl Watching {
             self.lively_until = now + LIVELY;
         }
         self.wider = reader.wider(text).filter(|_| !self.areas.approved).or(self.wider);
-        Ok(Some(look.map_or(Seen::Nothing, Seen::News)))
+        Ok(look.map_or(Seen::Nothing, Seen::News))
+    }
+
+    /// Sees whether the window is still there, with a picture as small as can be.
+    fn is_there(&mut self) -> Result<Seen, Failure> {
+        let corner = Area::new(0.0, 0.0, 0.01, 0.01)?;
+        let shot = self.camera.shoot(corner, &mut Picture::default())?;
+        Ok(if shot == Shot::Hidden { Seen::Hidden } else { Seen::NoBox })
     }
 }
 

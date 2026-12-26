@@ -1,15 +1,23 @@
 //! The whole chain, from the picture to the ear, in simulated time.
 
+use std::ops::ControlFlow;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::Duration;
 
 use locutura_casting::{Http, Request as Asked, Response};
-use locutura_core::{Area, Areas, AssistantKind, Character, Describe, OnNext, Profile, Reading, Settings};
-use locutura_protocol::{Answer, News, Request};
+use locutura_core::{
+    Area, Areas, Assistant, AssistantKind, Character, Describe, Look, Moment, OnNext, Picture, Profile,
+    Reading, Settings, VoiceCard, VoiceChoice,
+};
+use locutura_protocol::{Answer, Host, News, Request};
+use locutura_speech::{Engine, Line, SpeechError};
 use locutura_testkit::{Playthrough, Stage, Story, Style};
 use tempfile::TempDir;
 
-use crate::rehearsal::{Rehearsal, rehearse, rehearse_with};
+use crate::rehearsal::{Humming, Rehearsal, rehearse, rehearse_with};
+use crate::runner::Runner;
+use crate::world::{AreaFinder, BoxReader, EngineCard, Failure, SceneReader, Sight, Speech, World};
 
 const SHORT: &str = "Cast: Ada, Ben\n\
     The harbour was quiet, and nobody had lit the lamps yet.\n\
@@ -338,7 +346,8 @@ fn every_new_scene_is_described_if_the_player_wants_that_and_never_over_a_line()
     let home = tempfile::tempdir().unwrap();
     let stage = Stage::new(Story::parse(story).unwrap(), Style::default(), 1280, 720);
     let play = Playthrough::new(stage, None);
-    let mut rehearsal = rehearse_with(play, settings, home.path(), Arc::new(SeesHarbour));
+    let mut rehearsal =
+        rehearse_with(play, settings, home.path(), |world| World { web: Arc::new(SeesHarbour), ..world });
     rehearsal.watch(Profile::default(), Some(areas()));
     for _ in 0..3 {
         listen(&mut rehearsal);
@@ -353,4 +362,281 @@ fn every_new_scene_is_described_if_the_player_wants_that_and_never_over_a_line()
     );
     rehearsal.ask(Request::Leave);
     assert!(matches!(rehearsal.ask(Request::Describe), Some(Err(_))), "there is nothing to describe");
+}
+
+#[test]
+fn a_window_with_a_strange_title_is_read_like_any_other() {
+    let home = tempfile::tempdir().unwrap();
+    let stage = Stage::new(Story::parse("Yes.").unwrap(), Style::default(), 640, 360);
+    let mut rehearsal = rehearse(Playthrough::new(stage, None), Settings::default(), home.path());
+    rehearsal.game.rename(&format!("Harbour \u{200b}Edge\u{1b}[2J {}", "very long ".repeat(60)));
+    let Some(Ok(Answer::Targets { targets })) = rehearsal.ask(Request::Targets) else { panic!("no windows") };
+    assert!(targets[0].title.starts_with("Harbour Edge [2J very long"), "{}", targets[0].title);
+    rehearsal.ask(Request::Watch { target: 7, profile: None }).unwrap().unwrap();
+    assert!(rehearsal.status.profile.is_some());
+}
+
+#[test]
+fn voices_of_every_engine_can_be_kept_in_a_profile() {
+    let home = tempfile::tempdir().unwrap();
+    let profiles = locutura_casting::Profiles::in_folder(home.path().to_owned());
+    for engine in locutura_speech::catalogue() {
+        for card in &engine.voices {
+            let mut profile = Profile { title: "Harbour".into(), ..Profile::default() };
+            let (engine, voice) = (engine.id.to_owned(), card.id.clone());
+            profile.narrator.give(VoiceChoice {
+                engine,
+                voice,
+                shift: 0.0,
+                pace: 1.0,
+                chosen_by_player: true,
+            });
+            profiles.save(&mut profile).unwrap();
+        }
+    }
+}
+
+/// An engine that comes down at a certain word, and only there.
+struct Fragile;
+
+struct FragileEngine(Box<dyn Engine>);
+
+impl Speech for Fragile {
+    fn engines(&self) -> Vec<EngineCard> {
+        Humming.engines()
+    }
+
+    fn open(&self, id: &str) -> Result<Box<dyn Engine>, SpeechError> {
+        Ok(Box::new(FragileEngine(Humming.open(id)?)))
+    }
+}
+
+impl Engine for FragileEngine {
+    fn id(&self) -> &'static str {
+        self.0.id()
+    }
+
+    fn sample_rate(&self) -> u32 {
+        self.0.sample_rate()
+    }
+
+    fn voices(&self) -> &[VoiceCard] {
+        self.0.voices()
+    }
+
+    fn speak(
+        &mut self,
+        line: &Line<'_>,
+        sound: &mut dyn FnMut(&[f32]) -> ControlFlow<()>,
+    ) -> Result<(), SpeechError> {
+        assert!(!line.text.contains("Sss"), "a hiss");
+        self.0.speak(line, sound)
+    }
+}
+
+#[test]
+fn a_line_that_brings_the_voice_down_does_not_silence_the_next_one() {
+    let home = tempfile::tempdir().unwrap();
+    let stage = Stage::new(Story::parse("Sss...\nIt was a snake.").unwrap(), Style::default(), 1280, 720);
+    let play = Playthrough::new(stage, None);
+    let settings = Settings::default();
+    let mut rehearsal =
+        rehearse_with(play, settings, home.path(), |world| World { speech: Arc::new(Fragile), ..world });
+    rehearsal.watch(Profile::default(), Some(areas()));
+    rehearsal.play(ms(3000));
+    assert!(rehearsal.status.trouble.contains("stumbled"), "{:?}", rehearsal.status.trouble);
+    assert!(!rehearsal.status.speaking, "nobody waits for a line that will never be said");
+    rehearsal.game.next();
+    listen(&mut rehearsal);
+    assert_eq!(rehearsal.words(), "It was a snake.");
+    assert_eq!(rehearsal.status.trouble, "", "what is over is over");
+}
+
+/// Somebody who reads and comes down when they have read so many looks.
+struct ClumsyEyes(Arc<dyn Sight>, AtomicU32, AtomicU32);
+
+struct ClumsyReader(Box<dyn BoxReader>, u32);
+
+impl Sight for ClumsyEyes {
+    fn box_reader(&self, light: bool) -> Result<Option<Box<dyn BoxReader>>, Failure> {
+        // The first reader fails, the second one is fine.
+        let looks = if self.1.fetch_add(1, Relaxed) == 0 { 5 } else { u32::MAX };
+        Ok(self
+            .0
+            .box_reader(light)?
+            .map(|reader| Box::new(ClumsyReader(reader, looks)) as Box<dyn BoxReader>))
+    }
+
+    fn area_finder(&self) -> Result<Option<Box<dyn AreaFinder>>, Failure> {
+        self.0.area_finder()
+    }
+
+    fn scene_reader(&self) -> Result<Option<Box<dyn SceneReader>>, Failure> {
+        assert!(self.2.fetch_add(1, Relaxed) > 0, "the first one fails");
+        self.0.scene_reader()
+    }
+}
+
+impl BoxReader for ClumsyReader {
+    fn look(&mut self, text: &Picture, name: Option<&Picture>, at: Moment) -> Result<Option<Look>, Failure> {
+        self.1 = self.1.checked_sub(1).unwrap_or_else(|| panic!("clumsy"));
+        self.0.look(text, name, at)
+    }
+
+    fn due(&self) -> Option<Moment> {
+        self.0.due()
+    }
+
+    fn trouble(&self) -> Option<String> {
+        self.0.trouble()
+    }
+
+    fn wider(&self, now: Area) -> Option<Area> {
+        self.0.wider(now)
+    }
+}
+
+#[test]
+fn eyes_that_fail_are_opened_again_and_so_is_the_second_pass() {
+    let mut settings = Settings::default();
+    settings.reading.press_next = true;
+    let home = tempfile::tempdir().unwrap();
+    let story = "The harbour was quiet tonight, and nobody had lit the lamps.\nNobody came.\nNobody left.";
+    let stage = Stage::new(Story::parse(story).unwrap(), Style::default(), 1280, 720);
+    let play = Playthrough::new(stage, None);
+    let mut rehearsal = rehearse_with(play, settings, home.path(), |world| {
+        let sight = Arc::new(ClumsyEyes(world.sight.clone(), AtomicU32::new(0), AtomicU32::new(0)));
+        World { sight, ..world }
+    });
+    rehearsal.watch(Profile::default(), Some(areas()));
+    assert!(rehearsal.play_until(ms(3000), |it| it.status.trouble.contains("reading has stumbled")));
+    assert!(
+        rehearsal.play_until(ms(30_000), |it| it.words().ends_with("Nobody left.")),
+        "{}",
+        rehearsal.words()
+    );
+}
+
+#[test]
+fn a_clerk_who_fails_at_one_file_saves_the_next() {
+    let clerk = Runner::clerk();
+    let (done, saved) = crossbeam_channel::bounded(1);
+    clerk.run(|| panic!("a file that cannot be"));
+    clerk.run(move || done.send(()).unwrap());
+    assert_eq!(saved.recv_timeout(ms(5000)), Ok(()));
+}
+
+#[test]
+fn next_is_not_pressed_into_a_choice_of_which_the_player_does_not_want_to_hear() {
+    let mut settings = Settings::default();
+    settings.reading.press_next = true;
+    settings.scene.words = false;
+    let story = "Cast: Ada\nAda: Good morning.\nWhat now?\n- Go left.\n- Go right.\nNever.";
+    let (mut rehearsal, _home) = stage(story, 40.0, None, settings);
+    rehearsal.play(ms(25_000));
+    assert_eq!(rehearsal.game.presses(), 1);
+    assert_eq!(rehearsal.words(), "Good morning. What now?");
+}
+
+#[test]
+fn a_window_that_is_closed_before_its_text_box_is_known_is_left() {
+    for has_files in [true, false] {
+        let home = tempfile::tempdir().unwrap();
+        let stage = Stage::new(Story::parse("Yes.").unwrap(), Style::default(), 640, 360);
+        let play = Playthrough::new(stage, None);
+        let mut rehearsal = rehearse_with(play, Settings::default(), home.path(), |world| {
+            let sight: Arc<dyn Sight> = if has_files { Arc::new(NoBox) } else { Arc::new(NoFiles) };
+            World { sight, ..world }
+        });
+        rehearsal.watch(Profile::default(), (!has_files).then(areas));
+        rehearsal.play(ms(5000));
+        assert!(rehearsal.status.target.is_some());
+        rehearsal.game.close();
+        rehearsal.play(ms(2000));
+        assert_eq!(rehearsal.status.target, None, "with files: {has_files}");
+    }
+}
+
+/// Sight without its files.
+struct NoFiles;
+
+impl Sight for NoFiles {
+    fn box_reader(&self, _: bool) -> Result<Option<Box<dyn BoxReader>>, Failure> {
+        Ok(None)
+    }
+
+    fn area_finder(&self) -> Result<Option<Box<dyn AreaFinder>>, Failure> {
+        Ok(None)
+    }
+
+    fn scene_reader(&self) -> Result<Option<Box<dyn SceneReader>>, Failure> {
+        Ok(None)
+    }
+}
+
+/// Sight that finds no text box, as on a title screen.
+struct NoBox;
+
+impl Sight for NoBox {
+    fn box_reader(&self, _: bool) -> Result<Option<Box<dyn BoxReader>>, Failure> {
+        Ok(None)
+    }
+
+    fn area_finder(&self) -> Result<Option<Box<dyn AreaFinder>>, Failure> {
+        Ok(Some(Box::new(Self)))
+    }
+
+    fn scene_reader(&self) -> Result<Option<Box<dyn SceneReader>>, Failure> {
+        Ok(None)
+    }
+}
+
+impl AreaFinder for NoBox {
+    fn find(&mut self, _: &Picture) -> Result<Option<(Areas, f32)>, Failure> {
+        Ok(None)
+    }
+}
+
+#[test]
+fn going_back_to_a_text_box_reads_what_stands_in_it() {
+    // Without a mark that blinks, so that really nothing is drawn.
+    let style = Style { letters_per_second: 0.0, marker: false, ..Style::default() };
+    let story = Story::parse("The harbour was quiet.\nNobody came.").unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let play = Playthrough::new(Stage::new(story, style, 1280, 720), None);
+    let mut rehearsal = rehearse(play, Settings::default(), home.path());
+    rehearsal.watch(Profile::default(), Some(areas()));
+    listen(&mut rehearsal);
+    let elsewhere = Areas { text: Area::new(0.0, 0.0, 0.5, 0.3).ok(), name: None, approved: true };
+    rehearsal.ask(Request::SetAreas { areas: elsewhere }).unwrap().unwrap();
+    listen(&mut rehearsal);
+    let before = rehearsal.words().matches("quiet").count();
+    // The camera knows this place, and the game has not drawn since.
+    rehearsal.ask(Request::SetAreas { areas: areas() }).unwrap().unwrap();
+    listen(&mut rehearsal);
+    assert_eq!(rehearsal.words().matches("quiet").count(), before + 1);
+}
+
+#[test]
+fn whoever_asks_whom_the_reader_contacts_hears_of_the_assistant() {
+    let home = tempfile::tempdir().unwrap();
+    let hosts = |kind: AssistantKind, address: &str| {
+        let assistant = Assistant { kind, address: address.into(), model: "sees".into() };
+        let settings = Settings { assistant, ..Settings::default() };
+        let mut rehearsal = rehearse(
+            Playthrough::new(Stage::new(Story::parse(SHORT).unwrap(), Style::default(), 640, 360), None),
+            settings,
+            home.path(),
+        );
+        let Some(Ok(Answer::Hosts { hosts })) = rehearsal.ask(Request::Hosts) else { panic!("no hosts") };
+        hosts
+    };
+    let names = |hosts: &[Host]| hosts.iter().map(|host| host.name.clone()).collect::<Vec<_>>();
+    let without = hosts(AssistantKind::None, "http://localhost:11434");
+    assert_eq!(names(&without), ["api.vndb.org", "store.steampowered.com"]);
+    let with = hosts(AssistantKind::Compatible, "http://models.example/v1");
+    assert_eq!(names(&with)[2], "http://models.example/v1");
+    assert!(with[2].purpose.contains("a picture of the game"), "{}", with[2].purpose);
+    assert!(with[2].purpose.contains("not encrypted"), "{}", with[2].purpose);
+    assert!(!hosts(AssistantKind::Ollama, "http://localhost:11434")[2].purpose.contains("not encrypted"));
 }

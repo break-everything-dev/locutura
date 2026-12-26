@@ -16,6 +16,7 @@ use locutura_platform::Work;
 use locutura_speech::{Engine, Line, SpeechError};
 
 use crate::desk::Message;
+use crate::guard::{guarded, has_stumbled};
 use crate::runner::yield_to_game;
 use crate::world::Speech;
 
@@ -90,6 +91,8 @@ pub enum VoiceNews {
 pub struct Voice {
     speech: Arc<dyn Speech>,
     news: Sender<Message>,
+    /// The name of the engine that should speak.
+    id: String,
     engine: Option<Box<dyn Engine>>,
     words: Vec<Pronunciation>,
     to_prepare: VecDeque<String>,
@@ -98,7 +101,7 @@ pub struct Voice {
 impl Voice {
     /// A voice without an engine.
     pub fn new(speech: Arc<dyn Speech>, news: Sender<Message>) -> Self {
-        Self { speech, news, engine: None, words: Vec::new(), to_prepare: VecDeque::new() }
+        Self { speech, news, id: String::new(), engine: None, words: Vec::new(), to_prepare: VecDeque::new() }
     }
 
     /// Follows orders until nobody can give any more.
@@ -115,8 +118,31 @@ impl Voice {
         }
     }
 
-    /// Does what it is told.
+    /// Does what it is told. A line that brings the engine down is reported as one that could not be said, and
+    /// the engine is opened again for the next one.
     pub fn obey(&mut self, order: VoiceOrder) {
+        let tag = if let VoiceOrder::Say(speaking) = &order { Some(speaking.tag) } else { None };
+        if guarded(|| self.do_as_told(order)).is_none() {
+            self.begin_anew(tag);
+        }
+    }
+
+    fn begin_anew(&mut self, tag: Option<u64>) {
+        let why = has_stumbled("The voice");
+        if let Some(tag) = tag {
+            self.tell(VoiceNews::Failed { tag, why: why.clone() });
+        }
+        let broken = self.engine.take();
+        // Whatever is broken may break once more when it is put away.
+        guarded(|| drop(broken));
+        let id = self.id.clone();
+        if guarded(|| self.change_engine(id.clone())).is_none() {
+            self.engine = None;
+            self.tell(VoiceNews::NotReady { engine: id, why });
+        }
+    }
+
+    fn do_as_told(&mut self, order: VoiceOrder) {
         match order {
             VoiceOrder::Engine(id) => self.change_engine(id),
             VoiceOrder::Learn(words) => {
@@ -132,6 +158,13 @@ impl Voice {
 
     /// Makes the next voice ready. Returns whether there was one.
     pub fn prepare_one(&mut self) -> bool {
+        guarded(|| self.prepare_next()).unwrap_or_else(|| {
+            self.begin_anew(None);
+            false
+        })
+    }
+
+    fn prepare_next(&mut self) -> bool {
         let Some(voice) = self.to_prepare.pop_front() else { return false };
         if let Some(engine) = &mut self.engine
             && let Err(error) = engine.prepare(&voice)
@@ -146,6 +179,7 @@ impl Voice {
         if self.engine.as_ref().is_some_and(|engine| engine.id() == id) {
             return;
         }
+        self.id.clone_from(&id);
         // First the old one goes, so that the two are never in memory together.
         (self.engine, self.to_prepare) = (None, VecDeque::new());
         match self.open(&id) {
