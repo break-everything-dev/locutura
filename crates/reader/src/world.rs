@@ -104,8 +104,19 @@ pub trait BoxReader: Send {
 
 /// Finds text box and name plate on a picture of the whole game.
 pub trait AreaFinder: Send {
-    /// What seems to be them, and how sure that is, from 0 to 1.
-    fn find(&mut self, picture: &Picture) -> Result<Option<(Areas, f32)>, Failure>;
+    /// What seems to be them. If some are known already, nothing as long as those are right.
+    fn find(&mut self, picture: &Picture, known: Option<&Areas>) -> Result<Option<Places>, Failure>;
+}
+
+/// Where the text stands, as far as one can see.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Places {
+    /// The text box and the name plate.
+    pub areas: Areas,
+    /// How sure that is, from 0 to 1.
+    pub sure: f32,
+    /// Whether the text fills the whole picture for a while, like the page of a book.
+    pub is_page: bool,
 }
 
 /// Reads words outside the text box.

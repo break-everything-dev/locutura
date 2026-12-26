@@ -212,6 +212,7 @@ fn profile_of(story: &Story) -> Profile {
             text: Area::new(0.07, 0.70, 0.86, 0.27).ok(),
             name: Area::new(0.09, 0.66, 0.3, 0.06).ok(),
             approved: true,
+            ..Areas::default()
         },
         cast: story.cast.iter().map(|name| Character::named(name)).collect(),
         ..Profile::default()
