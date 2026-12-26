@@ -84,8 +84,10 @@ hand, mark it like that.
 - **What Locutura does not know, it ignores**, so a profile from a newer version works. It is gone once the
   profile is saved again, and so are comments. In `settings.toml` both stay.
 - **Which profile fits a window?** The one that knows its program; among several, the one whose title is
-  in the title of the window. Names that many games share, such as `game.exe` or `renpy.exe`, only count
-  together with the title.
+  in the title of the window. Programs that play many games are told apart by the title alone: browsers,
+  emulators, and engines whose program has the same name in every game (`game.exe`, `renpy.exe`, `nw.exe`,
+  `BGI.exe`, …). So the title of such a profile should be something that always stands in the title of the
+  window. An emulator that does not name the game there needs to be told: choose the profile by hand.
 
 ## Files from strangers
 
