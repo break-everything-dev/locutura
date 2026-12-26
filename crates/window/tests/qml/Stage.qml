@@ -33,9 +33,10 @@ TestCase {
         verify(!complained(), "Nobody is greeted with a complaint.");
     }
 
-    // Starts the program, as somebody does who has used it before or not, whatever it remembers.
+    // Starts the program, as somebody does who has used it before or not, whatever it remembers. It stands in
+    // no window of ours, just as in real life: Qt does not show a window that waits for the one around it.
     function launch() {
-        main = createTemporaryObject(program, stage.parent) as Main;
+        main = program.createObject(null) as Main;
         tryVerify(() => main.shell.view.connected, 5000, "The reader answers.");
         stage.parent = main.window.contentItem;
     }

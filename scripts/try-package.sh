@@ -34,6 +34,10 @@ sleep 10
 kill -0 "$window" || { cat window.log; echo "The window has ended by itself." >&2; exit 1; }
 ./locutura status
 if [[ $archive == *.zip ]]; then
+    # A program that runs and is content may still show nothing. What a window looks like is up to
+    # scripts/check-desktop.sh; here it is enough that the packed one has any.
+    powershell -NoProfile -Command 'if ((Get-Process locutura-window).MainWindowHandle -eq 0) { exit 1 }' ||
+        { cat window.log; echo "The program runs, but no window can be seen." >&2; exit 1; }
     # What a player sees after the first double click, to be looked at by people.
     powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$sources/scripts/photograph-desktop.ps1")" \
         "$(cygpath -w "$sources/dist/first-start.png")"
