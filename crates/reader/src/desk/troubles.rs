@@ -9,6 +9,7 @@ pub enum Place {
     Profile,
     Settings,
     Shortcuts,
+    Errands,
 }
 
 /// Everything that stands in the way at the moment.

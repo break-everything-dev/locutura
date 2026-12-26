@@ -121,7 +121,8 @@ impl Feed {
         self.inside.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Puts samples into the stream, and waits if it is full. Breaks if the piece was cut.
+    /// Puts samples into the stream, and waits if it is full. Breaks if the piece was cut, or if there is no
+    /// sound card any more at the other end.
     fn put(&self, tag: u64, mut samples: &[f32], mut before: Option<Sounding>) -> ControlFlow<()> {
         loop {
             {
@@ -130,6 +131,9 @@ impl Feed {
                 let Some(place) = places.iter_mut().find(|place| place.tag == tag) else {
                     return ControlFlow::Break(());
                 };
+                if stream.is_abandoned() {
+                    return ControlFlow::Break(());
+                }
                 let here = self.controls.written.load(Relaxed);
                 if let Some(what) = before.take() {
                     // If there is no room, hundreds of pieces are waiting; one report less does no harm.
@@ -291,6 +295,16 @@ mod tests {
         assert!(piece.push(&hum(0.1)).is_continue());
         feed.cut(1);
         assert!(piece.push(&hum(0.1)).is_break());
+    }
+
+    #[test]
+    fn a_loudspeaker_that_has_gone_keeps_nobody_waiting() {
+        let (feed, mixer, _news) = stream();
+        let mut piece = feed.begin(1, RATE, 0.0);
+        assert!(piece.push(&hum(1.0)).is_continue());
+        drop(mixer);
+        // More than there is room for: without anybody to take it out, this would wait for ever.
+        assert!(piece.push(&hum(60.0)).is_break());
     }
 
     #[test]

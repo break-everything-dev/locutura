@@ -75,6 +75,7 @@ pub(crate) fn info() -> EngineInfo {
         voices: cards(&VOICES),
         files: Vec::new(),
         voice_files: Vec::new(),
+        needs_runtime: true,
     }
 }
 

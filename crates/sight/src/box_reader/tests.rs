@@ -468,10 +468,25 @@ fn a_box_without_text_is_reported_after_a_while() {
     assert_eq!(play.reader.trouble, Some(Trouble::NoText));
     let (reads, finds) = play.networks.asked();
     assert_eq!(reads, 0);
-    assert!(finds < 12, "it searches less and less often: {finds}");
+    assert_eq!(finds, 2, "the same picture says the same");
+    play.show_sheet(&empty, 600_000);
+    assert_eq!(play.networks.asked(), (0, 0));
     play.show("Here I am, at last.", 6000);
     assert_eq!(play.said(), "Here I am, at last.~");
     assert_eq!(play.reader.trouble, None);
+}
+
+#[test]
+fn a_few_letters_that_stay_are_not_doubted_for_ever() {
+    let mut play = Play::new();
+    play.show("No.", 5000);
+    assert!(play.networks.asked().1 > 0);
+    play.show("No.", 600_000);
+    assert_eq!(play.networks.asked().1, 0);
+    // They may have been too few to learn from, so the next page is looked at with fresh eyes.
+    play.show("Nobody had told him about the harbour.", 2000);
+    assert!(play.networks.asked().1 > 0);
+    assert_eq!(play.said(), "Nobody had told him about the harbour.~");
 }
 
 #[test]

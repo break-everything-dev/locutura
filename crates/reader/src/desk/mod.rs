@@ -51,6 +51,7 @@ use self::watching::Game;
 use crate::client::{Client, Question};
 use crate::clock::Clock;
 use crate::eyes::{EyesNews, EyesOrder};
+use crate::guard::{guarded, has_stumbled};
 use crate::runner::Runner;
 use crate::scene::{SceneNews, SceneOrder};
 use crate::sound::{SoundNews, SoundOrder};
@@ -269,9 +270,16 @@ impl Desk {
     ) {
         let ways = self.ways.clone();
         by.run(move || {
-            let result = work(&ways);
+            let what: Box<dyn FnOnce(&mut Self) + Send> = match guarded(|| work(&ways)) {
+                Some(result) => Box::new(|desk| {
+                    desk.troubles.set(Place::Errands, None);
+                    then(desk, result);
+                }),
+                // If somebody waits for an answer, their question says itself that nothing came of it.
+                None => Box::new(|desk| desk.troubles.set(Place::Errands, Some(has_stumbled("An errand")))),
+            };
             // If there is no desk any more, nothing follows.
-            let _ = ways.desk.send(Message::Then(Box::new(|desk| then(desk, result))));
+            let _ = ways.desk.send(Message::Then(what));
         });
     }
 

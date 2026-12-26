@@ -24,5 +24,8 @@ windows = { version = "0.101", features = [
     "Storage_Streams",
 ] }
 
+[dev-dependencies]
+proptest.workspace = true
+
 [lints]
 workspace = true

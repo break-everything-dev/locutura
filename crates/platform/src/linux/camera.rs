@@ -182,6 +182,10 @@ impl WindowCamera {
 }
 
 impl Camera for WindowCamera {
+    fn forget(&mut self) {
+        self.delivered.clear();
+    }
+
     fn size(&self) -> (u32, u32) {
         (self.size.0.into(), self.size.1.into())
     }

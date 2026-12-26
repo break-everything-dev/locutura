@@ -19,6 +19,7 @@ serde.workspace = true
 serde_json.workspace = true
 tempfile = "3"
 toml.workspace = true
+rpassword = "8"
 
 [dev-dependencies]
 locutura-testkit.workspace = true

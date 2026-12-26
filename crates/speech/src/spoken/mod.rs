@@ -257,4 +257,22 @@ mod tests {
             assert_eq!(as_text(line), "", "{line}");
         }
     }
+
+    #[test]
+    fn a_hiss_is_no_word_with_an_ending() {
+        for hiss in ["Sss...", "Ssss", "Sssss!", "Fuuul", "$s", "+s", "s", "eeed", "lyyy", "'s"] {
+            // How it sounds is a matter of taste. That it does not end the program is not.
+            let _ = spoken(hiss, &Taught::default());
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(2000))]
+
+        /// Whatever a game writes and a recogniser makes of it.
+        #[test]
+        fn no_text_is_too_strange(text in "([a-zA-Z]{0,4}[sedlyingfut]{0,6}[ '.,!?$+*~0-9\\-…—]{0,3}){0,8}|\\PC{0,40}") {
+            let _ = spoken(&text, &Taught::default());
+        }
+    }
 }
