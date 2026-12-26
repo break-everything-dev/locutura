@@ -26,7 +26,9 @@ pub(crate) enum Kind {
 }
 
 /// No name is longer, in heights of a line.
-const LONGEST_NAME: f32 = 16.0;
+const LONGEST_NAME: f32 = 12.0;
+/// More lines fill the screen, and there names stand beside the text or nowhere.
+const MOST_LINES: usize = 5;
 
 impl InBox {
     /// Sorts what the detector has found on a complete page.
@@ -49,8 +51,13 @@ impl InBox {
                 && row.width() < LONGEST_NAME * height
                 && (0.6..1.7).contains(&(row.height() / height))
         };
-        let stands_above =
-            rows.iter().filter(above).max_by(|one, other| one.top.total_cmp(&other.top)).copied();
+        let is_box = rows.iter().filter(|row| row.height() > 0.72 * height).count() <= MOST_LINES;
+        let stands_above = rows
+            .iter()
+            .filter(above)
+            .filter(|_| is_box)
+            .max_by(|one, other| one.top.total_cmp(&other.top))
+            .copied();
         let first = text.rows[0];
         let (name, perhaps) = match text.first_row() {
             FirstRow::Name => (Some(first), None),

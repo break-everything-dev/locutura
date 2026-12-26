@@ -1,0 +1,144 @@
+//! Screens that are filled with text: menus, and pages like those of a book.
+
+use super::Row;
+
+/// Whether there is a list of buttons: many short labels of one size below each other, all of them the same
+/// distance apart. Options are fewer, and lines of text are longer.
+pub(crate) fn has_menu(rows: &[Row], height: f32) -> bool {
+    const LABELS: usize = 5;
+    /// In heights of the label.
+    const LONGEST: f32 = 9.0;
+    /// So much the distances may differ, as a part of them.
+    const TREMBLING: f32 = 0.12;
+
+    let is_label = |row: &&Row| row.width() < LONGEST * row.height() && row.height() < 0.09 * height;
+    let labels: Vec<Row> = rows.iter().filter(is_label).copied().collect();
+    labels.iter().any(|first| {
+        let same = |row: &&Row| {
+            let near = |one: f32, other: f32| (one - other).abs() < 0.6 * first.height();
+            (near(row.left, first.left) || near(row.middle(), first.middle()))
+                && (0.65..1.5).contains(&(row.height() / first.height()))
+        };
+        let mut places: Vec<f32> = labels.iter().filter(same).map(Row::centre).collect();
+        places.sort_by(f32::total_cmp);
+        let distances: Vec<f32> = places.windows(2).map(|two| two[1] - two[0]).collect();
+        // The longest run of equal distances.
+        let (mut run, mut longest) = (1, 1);
+        for two in distances.windows(2) {
+            run = if (two[0] - two[1]).abs() < TREMBLING * two[0] { run + 1 } else { 1 };
+            longest = longest.max(run);
+        }
+        longest + 1 >= LABELS
+    })
+}
+
+/// The place of a text that fills the screen like a page of a book. Its paragraphs may stand apart, and the
+/// names of whoever speaks may stand beside them.
+pub(crate) fn page_of_text(rows: &[Row], width: f32, height: f32) -> Option<Row> {
+    /// So many lines, and so much of the height of the screen. It begins at the top.
+    const LINES: usize = 3;
+    const TALL: f32 = 0.33;
+    const TOP: f32 = 0.2;
+    /// More than labels have, in heights of a line.
+    const LINE: f32 = 9.0;
+    /// Nothing on a page is farther away from the next line. A box is, from a caption or an option.
+    const APART: f32 = 6.5;
+
+    let usual = usual_height(rows)?;
+    let lines = || rows.iter().filter(|row| (0.72..1.45).contains(&(row.height() / usual)));
+    let extreme = |place: fn(&Row) -> f32, choose: fn(f32, f32) -> f32, from: f32| {
+        lines().map(place).fold(from, choose)
+    };
+    let (top, bottom) =
+        (extreme(|row| row.top, f32::min, f32::MAX), extreme(|row| row.bottom, f32::max, 0.0));
+    let mut centres: Vec<f32> = lines().map(Row::centre).collect();
+    centres.sort_by(f32::total_cmp);
+    let apart = centres.windows(2).map(|two| two[1] - two[0]).fold(0.0, f32::max);
+    let long = || lines().filter(|row| row.width() > LINE * usual);
+    if centres.len() < LINES
+        || long().count() * 2 < centres.len()
+        || bottom - top < TALL * height
+        || top > TOP * height
+        || apart > APART * usual
+        || are_centred(long(), usual)
+    {
+        return None;
+    }
+    // The page grows down to the buttons.
+    let buttons = rows.iter().filter(|row| row.top > bottom && row.height() < 0.8 * usual);
+    let floor = buttons.map(|row| row.top - 0.1 * usual).fold(height, f32::min);
+    let left = (extreme(|row| row.left, f32::min, f32::MAX) - usual).max(0.0);
+    let right = (width - left).max(extreme(|row| row.right, f32::max, 0.0) + usual).min(width);
+    Some(Row { left, top: (top - 0.8 * usual).max(0.0), right, bottom: floor })
+}
+
+/// The height of most of the text, by its length: a row of small buttons has many parts.
+fn usual_height(rows: &[Row]) -> Option<f32> {
+    let mut sizes: Vec<(f32, f32)> = rows.iter().map(|row| (row.height(), row.width())).collect();
+    sizes.sort_by(|one, other| one.0.total_cmp(&other.0));
+    let half = sizes.iter().map(|size| size.1).sum::<f32>() / 2.0;
+    let mut length = 0.0;
+    let usual = sizes.iter().find(|size| {
+        length += size.1;
+        length >= half
+    });
+    usual.map(|size| size.0)
+}
+
+/// Whether lines of different lengths have the same middle, as options have.
+fn are_centred<'a>(lines: impl Iterator<Item = &'a Row>, height: f32) -> bool {
+    let (mut middles, mut lefts) = ((f32::MAX, f32::MIN), (f32::MAX, f32::MIN));
+    for line in lines {
+        middles = (middles.0.min(line.middle()), middles.1.max(line.middle()));
+        lefts = (lefts.0.min(line.left), lefts.1.max(line.left));
+    }
+    middles.1 - middles.0 < height && lefts.1 - lefts.0 > height
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WIDTH: f32 = 1280.0;
+    const HEIGHT: f32 = 720.0;
+
+    fn row(left: f32, top: f32, width: f32) -> Row {
+        Row { left, top, right: left + width, bottom: top + 27.0 }
+    }
+
+    #[test]
+    fn paragraphs_that_are_spread_over_the_screen_are_a_page() {
+        let mut page = vec![row(448.0, 17.0, 434.0), row(320.0, 124.0, 642.0)];
+        assert_eq!(page_of_text(&page, WIDTH, HEIGHT), None, "it might be anything");
+        page.push(row(317.0, 241.0, 388.0));
+        // Small buttons at the foot of the screen.
+        page.extend((0..7).map(|at| Row { bottom: 718.0, ..row(400.0 + 60.0 * at as f32, 702.0, 45.0) }));
+        let area = page_of_text(&page, WIDTH, HEIGHT).unwrap();
+        assert!(area.top < 5.0 && area.bottom > 680.0 && area.bottom < 702.0, "{area:?}");
+    }
+
+    #[test]
+    fn options_above_a_box_are_no_page() {
+        let mut screen: Vec<_> = [300.0, 420.0, 360.0, 500.0, 330.0, 440.0]
+            .iter()
+            .enumerate()
+            .map(|(at, &width)| row(640.0 - width / 2.0, 150.0 + 58.0 * at as f32, width))
+            .collect();
+        assert_eq!(page_of_text(&screen, WIDTH, HEIGHT), None);
+        screen.truncate(3);
+        screen.extend([row(265.0, 584.0, 700.0), row(265.0, 611.0, 500.0)]);
+        assert_eq!(page_of_text(&screen, WIDTH, HEIGHT), None);
+        assert!(!has_menu(&screen, HEIGHT));
+    }
+
+    #[test]
+    fn a_list_of_buttons_is_a_menu() {
+        let buttons: Vec<_> = [84.0, 58.0, 56.0, 144.0, 130.0, 70.0]
+            .iter()
+            .enumerate()
+            .map(|(at, &width)| row(44.0, 206.0 + 40.0 * at as f32, width))
+            .collect();
+        assert!(has_menu(&buttons, HEIGHT));
+        assert!(!has_menu(&buttons[..3], HEIGHT), "options may be as short as that");
+    }
+}

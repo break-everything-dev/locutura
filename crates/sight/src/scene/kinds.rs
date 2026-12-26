@@ -1,14 +1,38 @@
 use locutura_core::Kind;
 
 use super::Sighting;
-use crate::layout::{Row, stacks};
+use crate::layout::{Row, Stack, stacks};
+
+/// Text that is higher than this, as a part of the height of the picture, is there to be seen at once.
+pub(super) const LARGE: f32 = 0.045;
+
+/// What a text on the picture probably is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Guess {
+    /// It is this, and two looks are enough to believe it.
+    Is(Kind),
+    /// It is this if it stays the same for some looks: a word or two, which a pattern may look like.
+    MayBe(Kind),
+    /// A list. Options are offered when the text in the box is complete, so that has to be awaited.
+    List,
+    /// Something on the picture that only looks like a word, or a word that belongs to a thing.
+    Nothing,
+}
 
 /// Says of each text what it probably is.
 ///
 /// Options are several lines of one size below each other in the middle of the picture, while the game
 /// waits. Titles, places and times stand level, and either in the middle or at the edge. What leans, or
-/// is written large where nothing else would be, is a sound.
-pub(super) fn kinds(sightings: &[Sighting], width: f32, height: f32, waits: bool) -> Vec<Kind> {
+/// is written large where nothing else would be, is a sound. A small word anywhere else belongs to a thing
+/// in the picture, or is none: the spiral of a notebook looks like "story".
+pub(super) fn guesses(sightings: &[Sighting], width: f32, height: f32, waits: bool) -> Vec<Guess> {
+    /// As a part of the height of the picture.
+    const SMALL: f32 = 0.022;
+    /// Options that are not centred are shorter than this, as a part of the width.
+    const LONGEST_OPTION: f32 = 0.33;
+    /// So sure the recogniser has to be of a word or two, from 0 to 1.
+    const SURE: f32 = 0.85;
+
     let rows: Vec<Row> = sightings.iter().map(|sighting| Row::from(&sighting.region)).collect();
     let level: Vec<Row> = rows
         .iter()
@@ -23,21 +47,42 @@ pub(super) fn kinds(sightings: &[Sighting], width: f32, height: f32, waits: bool
     let is_option = |row: &Row| {
         let spread = spread_out(&[*row]);
         let list = lists.iter().find(|list| list.rows.contains(&spread[0]));
-        waits && list.is_some_and(|list| list.rows.len() > 1 && list.rows.iter().all(in_the_middle))
+        // The lines of a page begin at the same place and are long.
+        let is_page = |list: &Stack| {
+            !list.is_centred() && list.rows.iter().any(|row| row.width() > LONGEST_OPTION * width)
+        };
+        list.is_some_and(|list| list.rows.len() > 1 && list.rows.iter().all(in_the_middle) && !is_page(list))
     };
-    let kind = |(row, sighting): (&Row, &Sighting)| {
-        let words = sighting.text.split_whitespace().count();
+    let guess = |(row, sighting): (&Row, &Sighting)| {
+        let is_level = sighting.region.is_level();
+        if is_level && is_option(row) {
+            return if waits { Guess::Is(Kind::Choice) } else { Guess::List };
+        }
+        let place = row.centre() / height;
         let centred = (row.middle() / width - 0.5).abs() < 0.04;
-        let at_the_edge = row.centre() < 0.08 * height || row.centre() > 0.92 * height;
-        let large = row.height() > 0.045 * height;
-        match () {
-            () if !sighting.region.is_level() => Kind::Sound,
-            () if is_option(row) => Kind::Choice,
-            () if at_the_edge || centred || words > 3 || !large => Kind::Caption,
-            () => Kind::Sound,
+        let at_the_edge = !(0.08..=0.92).contains(&place);
+        let large = row.height() > LARGE * height;
+        let letters = sighting.text.chars().filter(|letter| letter.is_alphabetic()).count();
+        let words = sighting.words();
+        let kind = if is_level && (at_the_edge || centred || words > 3 || !large) {
+            Kind::Caption
+        } else {
+            Kind::Sound
+        };
+        match words {
+            _ if letters < 2 => Guess::Nothing,
+            3.. => Guess::Is(kind),
+            _ if sighting.confidence < SURE => Guess::Nothing,
+            // A place or a time stands in a corner or in the middle.
+            _ if kind == Kind::Caption
+                && !(large || row.height() > SMALL * height && (centred || place < 0.15)) =>
+            {
+                Guess::Nothing
+            }
+            _ => Guess::MayBe(kind),
         }
     };
-    rows.iter().zip(sightings).map(kind).collect()
+    rows.iter().zip(sightings).map(guess).collect()
 }
 
 /// Options stand further apart than the lines of a text, because each of them is a button. Their heights
@@ -60,11 +105,11 @@ mod tests {
 
     fn sighting(text: &str, x: f32, y: f32, height: f32, lean: f32) -> Sighting {
         let region = Region { x, y, width: text.len() as f32 * height * 0.5, height, lean };
-        Sighting { region, text: text.to_owned() }
+        Sighting { region, text: text.to_owned(), confidence: 0.95 }
     }
 
-    fn kinds_of(sightings: &[Sighting], waits: bool) -> Vec<Kind> {
-        kinds(sightings, 1920.0, 1080.0, waits)
+    fn guesses_of(sightings: &[Sighting], waits: bool) -> Vec<Guess> {
+        guesses(sightings, 1920.0, 1080.0, waits)
     }
 
     #[test]
@@ -74,9 +119,9 @@ mod tests {
             sighting("Go away", 958.0, 300.0, 41.0, 0.0),
             sighting("Ask what it wants", 961.0, 400.0, 40.0, 0.0),
         ];
-        assert_eq!(kinds_of(&options, true), [Kind::Choice; 3]);
-        assert_eq!(kinds_of(&options, false), [Kind::Caption; 3]);
-        assert_eq!(kinds_of(&options[..1], true), [Kind::Caption], "one line is no choice");
+        assert_eq!(guesses_of(&options, true), [Guess::Is(Kind::Choice); 3]);
+        assert_eq!(guesses_of(&options, false), [Guess::List; 3]);
+        assert_eq!(guesses_of(&options[..1], true), [Guess::Is(Kind::Caption)], "one line is no choice");
     }
 
     #[test]
@@ -87,6 +132,14 @@ mod tests {
             sighting("Chapter 3", 960.0, 360.0, 80.0, 0.0),
             sighting("Day 12", 100.0, 30.0, 24.0, 0.0),
         ];
-        assert_eq!(kinds_of(&sightings, true), [Kind::Sound, Kind::Sound, Kind::Caption, Kind::Caption]);
+        let (sound, caption) = (Guess::MayBe(Kind::Sound), Guess::MayBe(Kind::Caption));
+        assert_eq!(guesses_of(&sightings, true), [sound, sound, caption, caption]);
+    }
+    #[test]
+    fn a_small_word_in_the_middle_of_the_scene_is_none() {
+        let story = sighting("story", 700.0, 620.0, 40.0, 0.0);
+        let number = sighting("12", 960.0, 500.0, 90.0, 0.0);
+        let unsure = Sighting { confidence: 0.78, ..sighting("THUD", 500.0, 300.0, 90.0, 0.2) };
+        assert_eq!(guesses_of(&[story, number, unsure], true), [Guess::Nothing; 3]);
     }
 }
