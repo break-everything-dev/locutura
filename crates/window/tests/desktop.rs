@@ -15,10 +15,9 @@ use locutura_platform::{OnScreen, Seen, click, on_show, press, set_up_process};
 /// How long anything may take. A computer that does it for the first time is slow.
 const LONGEST: Duration = Duration::from_secs(40);
 
-/// What the system makes of the panel's title.
-const PANEL: &str = "Panel — Locutura";
-/// The same for the marking.
-const MARKING: &str = "Mark the text box — Locutura";
+/// How the titles begin. The system adds our name, each with a dash of its own.
+const PANEL: &str = "Panel";
+const MARKING: &str = "Mark the text box";
 
 /// A program that is ended together with the test, whatever happens.
 struct Running(Child);
@@ -31,15 +30,15 @@ impl Running {
         Self(command.stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap())
     }
 
-    /// Its window with this title, as soon as it is on the screen.
+    /// Its window whose title begins like this, as soon as it is on the screen.
     fn shows(&self, title: &str) -> Seen {
-        let mine = |seen: &&Seen| seen.process == self.0.id() && seen.title == title;
+        let mine = |seen: &&Seen| seen.process == self.0.id() && seen.title.starts_with(title);
         within_time(&format!("“{title}” can be seen"), || on_show().unwrap().iter().find(mine).cloned())
     }
 
     /// Waits until there is no such window on the screen any more.
     fn hides(&self, title: &str) {
-        let mine = |seen: &Seen| seen.process == self.0.id() && seen.title == title;
+        let mine = |seen: &Seen| seen.process == self.0.id() && seen.title.starts_with(title);
         within_time(&format!("“{title}” is gone"), || {
             (!on_show().unwrap().iter().any(mine)).then_some(())
         });
@@ -147,7 +146,7 @@ fn every_window_can_be_seen_and_the_panel_leaves_the_keyboard_to_the_game() {
     assert!(lies_in(panel.place, screen), "{:?} is not within {screen:?}", panel.place);
     assert!(game.has_keyboard(), "the game keeps the keyboard");
     let order: Vec<String> = on_show().unwrap().into_iter().map(|seen| seen.title).collect();
-    let at = |wanted: &str| order.iter().position(|title| title == wanted);
+    let at = |wanted: &str| order.iter().position(|title| title.starts_with(wanted));
     assert!(at(PANEL) < at(&title), "the panel lies above the game: {order:?}");
 
     press("Shift+F1".parse().unwrap()).unwrap();
