@@ -3,7 +3,6 @@
 use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::PathBuf;
-use std::thread;
 use std::time::Duration;
 
 use crossbeam_channel::{bounded, unbounded};
@@ -14,7 +13,8 @@ use thiserror::Error;
 use crate::clock::Clock;
 use crate::desk::{Desk, Inbox, Ways};
 use crate::eyes::Eyes;
-use crate::runner::Runner;
+use crate::guard::write_failures_down;
+use crate::runner::{Runner, in_thread};
 use crate::scene::Scene;
 use crate::service::{self, Guests};
 use crate::voice::Voice;
@@ -52,6 +52,7 @@ pub enum StartError {
 pub fn run(silent: bool) -> Result<(), StartError> {
     let folders = Folders::usual()?;
     log::begin(folders.data(), std::env::var(log::VARIABLE).ok().as_deref());
+    write_failures_down();
     if let Err(error) = locutura_platform::set_up_process() {
         tracing::warn!(%error, "sizes may be wrong on screens that are scaled");
     }
@@ -107,19 +108,19 @@ impl House {
         let (desk, messages) = unbounded();
         let (keys, pressed) = unbounded();
         let (soundings_in, soundings) = bounded(SOUNDINGS);
-        thread::spawn({
+        in_thread("eyes", {
             let eyes = Eyes::new(world.sight.clone(), desk.clone());
             move || eyes.run(&eyes_orders, clock)
         });
-        thread::spawn({
+        in_thread("voice", {
             let voice = Voice::new(world.speech.clone(), desk.clone());
             move || voice.run(&voice_orders)
         });
-        thread::spawn({
+        in_thread("scene", {
             let scene = Scene::new(world.sight.clone(), desk.clone());
             move || scene.run(&scene_orders)
         });
-        thread::spawn({
+        in_thread("sound", {
             let (output, news) = (world.sound.clone(), desk.clone());
             move || sound::run(&output, &sound_orders, &news, &soundings_in)
         });
