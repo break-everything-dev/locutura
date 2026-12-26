@@ -29,7 +29,7 @@ impl Session {
     pub(super) fn setting(&mut self, key: &str) -> Done {
         let mut settings = self.all_settings()?;
         let value = place(&mut settings, key)?;
-        if self.json { print_json(value) } else { say(&show::value(value)) }
+        if self.json { print_json(value) } else { say(&show::setting(key, value)) }
     }
 
     pub(super) fn set(&mut self, key: &str, text: &str) -> Done {
@@ -38,6 +38,8 @@ impl Session {
         let old = before.clone();
         // What looks like a number may be a name, as in `speech.device`.
         *before = match (&*before, serde_json::from_str(text)) {
+            // The loudspeaker that the system uses has no name.
+            _ if key == "speech.device" && text.is_empty() => Value::Null,
             (Value::String(_), _) | (_, Err(_)) => Value::String(text.to_owned()),
             (_, Ok(value)) => value,
         };
@@ -90,6 +92,8 @@ fn place<'a>(settings: &'a mut Value, key: &str) -> Result<&'a mut Value, Troubl
 
 #[cfg(test)]
 mod tests {
+    use locutura_core::EXPLAINED;
+
     use super::*;
 
     #[test]
@@ -108,6 +112,29 @@ mod tests {
             "“reading.on_next” is one of these: `stop`, `finish_sentence`, `finish_all`."
         );
         assert_eq!(try_out("speech", "pace", "fast"), "“speech.pace” is a number, such as 1.");
+    }
+
+    #[test]
+    fn every_setting_is_explained() {
+        fn names(value: &Value, path: &str, into: &mut Vec<String>) {
+            match value {
+                Value::Object(fields) => {
+                    for (name, value) in fields {
+                        names(value, &format!("{path}.{name}"), into);
+                    }
+                }
+                _ => into.push(path.trim_start_matches('.').to_owned()),
+            }
+        }
+        let (mut there_are, settings) = (Vec::new(), serde_json::to_value(Settings::default()).unwrap());
+        names(&settings, "", &mut there_are);
+        let mut explained: Vec<_> = EXPLAINED.iter().map(|explained| explained.key.to_owned()).collect();
+        there_are.sort();
+        explained.sort();
+        assert_eq!(there_are, explained);
+        assert!(
+            EXPLAINED.iter().all(|explained| !explained.title.is_empty() && !explained.values.is_empty())
+        );
     }
 
     #[test]

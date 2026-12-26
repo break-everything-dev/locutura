@@ -1,6 +1,6 @@
 use std::{io, path::PathBuf};
 
-use locutura_core::{AssistantKind, PACES, Settings};
+use locutura_core::{AssistantKind, LETTERS, PACES, Settings};
 use toml_edit::DocumentMut;
 
 use super::{StoreError, files, layout, limits::LONGEST_NAME};
@@ -69,11 +69,12 @@ impl SettingsFile {
 fn mend(settings: &mut Settings) -> Vec<String> {
     let usual = Settings::default();
     let mut remarks = Vec::new();
-    let (reading, speech) = (&mut settings.reading, &mut settings.speech);
+    let (reading, speech, window) = (&mut settings.reading, &mut settings.speech, &mut settings.window);
     for (what, value, allowed, usual) in [
         ("pace", &mut speech.pace, PACES, usual.speech.pace),
         ("volume", &mut speech.volume, 0.0..=1.0, usual.speech.volume),
         ("fastest pace for catching up", &mut reading.fastest, 1.0..=*PACES.end(), usual.reading.fastest),
+        ("size of the letters", &mut window.letters, LETTERS, usual.window.letters),
     ] {
         if !allowed.contains(value) {
             let (least, most) = allowed.into_inner();

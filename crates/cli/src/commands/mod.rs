@@ -3,6 +3,7 @@
 mod bench;
 mod games;
 mod life;
+mod people;
 mod reading;
 mod settings;
 mod voices;
@@ -66,6 +67,8 @@ pub fn run(command: Command, json: bool) -> Done {
         Command::Research(research) => session.research(research),
         Command::Cast { game } => session.cast(game),
         Command::Voice(voice) => session.voice(&voice),
+        Command::Person(person) => session.person(&person),
+        Command::Words(words) => session.words(words),
         Command::Engines => session.show(Request::Engines),
         Command::Voices { engine } => session.voices(engine),
         Command::Say { text, voice, engine } => session.say(text, voice.as_deref(), engine),

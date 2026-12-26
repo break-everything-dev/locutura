@@ -152,6 +152,7 @@ jobs:
           name: pictures-${{ runner.os }}
           path: pictures
           if-no-files-found: ignore
+          retention-days: 14
 
   licences:
     runs-on: ubuntu-latest

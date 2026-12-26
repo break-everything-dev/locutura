@@ -78,8 +78,15 @@ fn keep(service: &str, key: Option<&Key>) -> Result<(), KeyError> {
     });
     match done {
         Ok(()) | Err(Error::NoEntry) => Ok(()),
+        // Where nothing can be kept, nothing has been.
+        Err(why) if key.is_none() && there_is_no_store(&why) => Ok(()),
         Err(why) => Err(KeyError::Store(describe(&why))),
     }
+}
+
+/// Whether the system has nothing that could keep a key, as opposed to something that does not answer or is locked.
+fn there_is_no_store(why: &Error) -> bool {
+    matches!(why, Error::NoDefaultStore)
 }
 
 /// Some of these errors carry what was in the store. That must not get into a message.

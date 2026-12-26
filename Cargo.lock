@@ -1604,10 +1604,12 @@ dependencies = [
 name = "locutura-protocol"
 version = "0.1.0"
 dependencies = [
+ "interprocess",
  "locutura-core",
  "locutura-platform",
  "serde",
  "serde_json",
+ "widestring",
 ]
 
 [[package]]
@@ -1636,7 +1638,6 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "ureq",
- "widestring",
 ]
 
 [[package]]
@@ -1687,6 +1688,7 @@ dependencies = [
 name = "locutura-window"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "cxx",
  "cxx-qt",
  "cxx-qt-build",

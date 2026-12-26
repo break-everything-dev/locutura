@@ -4,7 +4,7 @@ use std::io::{self, IsTerminal as _, Write as _};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use locutura_core::{CharacterId, Profile, VoiceCard, VoiceChoice, Voices, Wanted};
+use locutura_core::{Change, CharacterId, NARRATOR, Profile, VoiceCard, VoiceChoice, Voices, Wanted};
 use locutura_protocol::{Answer, Download, EngineEntry, News, Request};
 
 use super::{Done, NONSENSE, Session, print_json, say};
@@ -29,7 +29,7 @@ impl Session {
         self.show(Request::Voices { engine })
     }
 
-    fn voices_on(&mut self, engine: &str) -> Result<Vec<VoiceCard>, Trouble> {
+    pub(super) fn voices_on(&mut self, engine: &str) -> Result<Vec<VoiceCard>, Trouble> {
         match self.client.ask(Request::Voices { engine: engine.to_owned() })? {
             Answer::Voices { voices } => Ok(voices),
             _ => Err(NONSENSE.into()),
@@ -37,7 +37,7 @@ impl Session {
     }
 
     /// The engine that is meant: the named one, or the best one that can speak.
-    fn engine(&mut self, name: Option<String>) -> Result<String, Trouble> {
+    pub(super) fn engine(&mut self, name: Option<String>) -> Result<String, Trouble> {
         if let Some(name) = name {
             return Ok(name);
         }
@@ -70,7 +70,7 @@ impl Session {
     }
 
     /// Waits until it has been said, or says why nothing is heard.
-    fn until_it_sounds(&mut self) -> Done {
+    pub(super) fn until_it_sounds(&mut self) -> Done {
         /// Loading a voice for the first time takes a moment.
         const BEGINS: Duration = Duration::from_secs(5);
         /// Whoever has spoken for so long has been heard. Without a loudspeaker it is over at once.
@@ -114,26 +114,37 @@ impl Session {
             };
             profile = *changed;
             self.hear(&profile, who.as_ref(), &engine)?;
-        } else if let Some(name) = &what.set {
-            let choice = VoiceChoice {
-                engine: engine.clone(),
-                voice: self.known_voice(&engine, name)?,
-                shift: 0.0,
-                pace: 1.0,
-                chosen_by_player: true,
-            };
-            voices_of(&mut profile, who.as_ref()).give(choice);
+        } else if let Some(change) = self.wanted_change(voice, &engine)? {
+            if !locutura_core::change(&mut profile, key(who.as_ref()), &engine, &change) {
+                return Err("They have no voice yet. It is given as soon as the game is read.".into());
+            }
             self.client.ask(Request::SaveProfile { profile: Box::new(profile.clone()) })?;
-            self.hear(&profile, who.as_ref(), &engine)?;
+            if !matches!(change, Change::Keep(_)) {
+                self.hear(&profile, who.as_ref(), &engine)?;
+            }
         } else if what.hear {
             return self.hear(&profile, who.as_ref(), &engine);
         }
-        let choice = voices_of(&mut profile, who.as_ref()).on(&engine).cloned();
+        let choice = voices_of(&profile, who.as_ref()).on(&engine).cloned();
         if self.json {
             return print_json(&choice);
         }
         let voices = self.voices_on(&engine)?;
         say(&show::voice(choice.as_ref(), &voices))
+    }
+
+    /// What is to be different about a voice, unless it is only to be heard or replaced.
+    fn wanted_change(&mut self, voice: &Voice, engine: &str) -> Result<Option<Change>, Trouble> {
+        let what = &voice.what;
+        Ok(if let Some(name) = &what.set {
+            Some(Change::Voice { engine: engine.to_owned(), voice: self.known_voice(engine, name)? })
+        } else if what.keep || what.free {
+            Some(Change::Keep(what.keep))
+        } else if let Some(pitch) = what.pitch {
+            Some(Change::Shift(pitch))
+        } else {
+            what.pace.map(Change::Pace)
+        })
     }
 
     fn known_voice(&mut self, engine: &str, name: &str) -> Result<String, Trouble> {
@@ -144,8 +155,7 @@ impl Session {
     }
 
     fn hear(&mut self, profile: &Profile, who: Option<&CharacterId>, engine: &str) -> Done {
-        let mut profile = profile.clone();
-        let choice = voices_of(&mut profile, who).on(engine).cloned();
+        let choice = voices_of(profile, who).on(engine).cloned();
         let voice = choice.ok_or("They have no voice yet. It is given as soon as the game is read.")?;
         self.client.ask(Request::Hear { voice, text: None }).map(drop)
     }
@@ -220,7 +230,7 @@ impl Session {
 }
 
 /// Whom a name means. Nobody stands for the narrator.
-fn find(profile: &Profile, name: &str) -> Result<Option<CharacterId>, Trouble> {
+pub(super) fn find(profile: &Profile, name: &str) -> Result<Option<CharacterId>, Trouble> {
     if name.eq_ignore_ascii_case("narrator") {
         return Ok(None);
     }
@@ -241,12 +251,16 @@ fn find(profile: &Profile, name: &str) -> Result<Option<CharacterId>, Trouble> {
     }
 }
 
-fn voices_of<'a>(profile: &'a mut Profile, who: Option<&CharacterId>) -> &'a mut Voices {
-    let place = who.and_then(|id| profile.cast.iter().position(|somebody| somebody.id == *id));
-    match place {
-        Some(place) => &mut profile.cast[place].voices,
-        None => &mut profile.narrator,
-    }
+/// The voices that somebody speaks with. The narrator borrows those of whoever tells the story.
+pub(super) fn voices_of<'a>(profile: &'a Profile, who: Option<&CharacterId>) -> &'a Voices {
+    let who = who.or(profile.told_by.as_ref());
+    let somebody = who.and_then(|id| profile.cast.iter().find(|somebody| somebody.id == *id));
+    somebody.map_or(&profile.narrator, |somebody| &somebody.voices)
+}
+
+/// How a change says whom it is about.
+pub(super) fn key(who: Option<&CharacterId>) -> &str {
+    who.map_or(NARRATOR, |id| id.0.as_str())
 }
 
 #[cfg(test)]

@@ -13,12 +13,16 @@ use clap::Parser as _;
 use client::Trouble;
 
 fn main() -> ExitCode {
+    // If this ever fails, so does whatever needs the library, and says why.
+    let _ = locutura_reader::silence_libraries();
     let arguments = Arguments::parse();
     let done = match arguments.command {
         Command::Service { silent } => locutura_reader::run(silent).map_err(|error| error.to_string().into()),
         Command::Bench(options) => commands::bench(options, arguments.json),
         Command::Quit => commands::quit(),
-        Command::Uninstall { keep_profiles, yes } => commands::uninstall(keep_profiles, yes),
+        Command::Uninstall { keep_profiles, yes, asked_by_window } => {
+            commands::uninstall(keep_profiles, yes, asked_by_window)
+        }
         command => commands::run(command, arguments.json),
     };
     match done {

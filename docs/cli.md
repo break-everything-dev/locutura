@@ -1,6 +1,7 @@
 # The command line
 
-`locutura` can do everything that the window can. `locutura --help` lists the commands, and `locutura COMMAND --help`
+`locutura` can do what the window can, but for a few things that make no sense in a terminal
+([the list](window.md#what-only-one-of-the-two-can-do)). `locutura --help` lists the commands, and `locutura COMMAND --help`
 explains one.
 
 ```bash
@@ -24,10 +25,12 @@ The reader runs in the background. Commands that need it start it and say so; `s
 |---|---|
 | Choosing a game | `play [--window TITLE] [--game PROFILE]`, `stop`, `targets` |
 | While it runs | `status [--follow]`, `pause`, `resume`, `skip`, `repeat`, `describe`, `pace 1.3`, `volume 0.8` |
-| Where to look | `areas find [--use]`, `areas show`, `areas set --text L,T,W,H --name L,T,W,H`, `areas try`, `areas picture FILE` |
+| Where to look | `areas find [--use]`, `areas show`, `areas set --text L,T,W,H --name L,T,W,H`, `areas set --no-name`, `areas try`, `areas picture FILE` |
 | Profiles | `game list`, `show`, `edit`, `delete`, `import FILE`, `export PROFILE FILE` |
 | Who is in it | `research TITLE [--take KEY]`, `research TITLE --question`, `research TITLE --answer FILE` |
-| Voices | `cast`, `voice NAME --hear`, `--next`, `--woman`, `--man`, `--younger`, `--older`, `--set VOICE`, `engines`, `voices`, `say TEXT` |
+| Voices | `cast`, `voice NAME --hear`, `--next`, `--woman`, `--man`, `--younger`, `--older`, `--set VOICE`, `--keep`, `--free`, `--pitch N`, `--pace N`, `engines`, `voices`, `say TEXT` |
+| What is known about them | `person NAME`, `--gender`, `--age`, `--also NAMES`, `--manner WORDS`, `--not-manner WORDS`, `--tells-the-story`, `--remove` |
+| Pronunciation | `words`, `words WORD SOUNDS`, `words WORD --hear`, `words WORD --forget` |
 | Files | `downloads`, `fetch [NAME…]`, `discard NAME` |
 | Settings | `settings`, `settings KEY`, `settings KEY VALUE`, `key set`, `devices`, `hosts` |
 | The reader | `service [--silent]`, `bench`, `quit`, `uninstall [--keep-profiles]` |
@@ -38,9 +41,11 @@ read there.
 
 **Numbers**: the pace goes from 0.5 to 3, and 1 is usual. The volume goes from 0 to 1; `80` and `80%` mean 0.8.
 
-**Settings** have the names that `settings` prints, such as `reading.press_next`. Switches take `true` and `false`.
-`reading.on_next` takes `stop`, `finish_sentence` and `finish_all`; `scene.describe` takes `on_request` and `on_change`;
-`assistant.kind` takes `none`, `ollama` and `compatible`; `window.theme` takes `system`, `light` and `dark`.
+**Settings** have the names that `settings` prints, such as `reading.press_next`. `settings reading.press_next` says what
+that one does and what it can be. The words are in `crates/core/src/explained.rs`, and the window uses the same.
+
+**People**: what you say about somebody with `person` counts more than what was looked up, and brings them a voice that
+suits it, unless you have chosen one. `person narrator --tells-the-story` takes back that somebody of the cast does.
 
 **`fetch`** asks no questions and works without a terminal. Without names it takes what nothing works without. If you
 name something that is here, it is checked and repaired.
@@ -65,4 +70,5 @@ With `--json` every answer is one line of JSON, the same object that comes over 
 ## Uninstalling
 
 `locutura uninstall` lists what it will delete, then asks: settings, profiles, fetched files, the log, and the
-key of the assistant in the credential store of the system. The program itself is removed the way it was installed.
+key of the assistant in the credential store of the system. It ends the reader and the window first. If the key cannot be
+deleted, it says so. The program itself is removed the way it was installed.

@@ -123,15 +123,29 @@ is fetched: 7 MB on Windows instead of 184.
 
 The log never contains the text of a game, the title of a window or a path, unless somebody asks for `debug`.
 
+## ONNX Runtime is silenced
+
+Since version 1.31 Microsoft's library reports to its maker unless it is told not to: the processor, the memory and the
+system of the computer, on Linux over the internet together with an identifier that it leaves in
+`~/.cache/Microsoft/DeveloperTools`, on Windows through the diagnostics of the system. The function that switches this
+off comes too late for the first report. What comes in time are two names in the environment, `locutura_onnx::SILENCE`,
+which `main` sets before there is a second thread. Without them `Runtime::open` refuses to open the library, and
+`scripts/try-package.sh` runs the finished package as on any computer and looks for traces. The library itself stays
+silent on build servers, so nothing else would notice.
+
 ## The socket
 
 One JSON object in each line, as `crates/protocol` describes. The first letter has to be `Hello` with the right
 version. Only the current user can connect: on Windows the pipe has rights for nobody else, elsewhere the
-socket has the mode 0600. A client that lets 256 lines lie about is given up, and at most 32 are let in at the same
+socket has the mode 0600. `door.rs` in that crate is the only place where doors are opened and knocked at. A client that lets 256 lines lie about is given up, and at most 32 are let in at the same
 time. When the reader ends it closes the door first, and the next one waits up to two seconds for that.
 
-A known limit on Windows: the name of the pipe can be guessed, and clients do not check whose it is. Another user of
-the same computer who opens it before the reader does gets what clients send, the key of the assistant included.
+On Windows everybody can make a pipe with any name, also one that a client of somebody else will look for. So before a
+client says a word, it asks Windows whom the pipe belongs to, and hangs up if that is not the user it runs for. The key
+of an assistant goes over this line.
+
+The window has a door of its own, at the same address with `-window` behind it. Whoever knocks there and says nothing
+brings the window to the front; `leave` asks it to end, which `locutura uninstall` does.
 
 ## What it costs
 

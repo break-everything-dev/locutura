@@ -7,8 +7,8 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 use std::{fs, thread};
 
-use interprocess::local_socket::traits::{ListenerExt as _, Stream as _};
-use interprocess::local_socket::{GenericFilePath, ListenerOptions, Stream, ToFsName as _};
+use interprocess::local_socket::Stream;
+use interprocess::local_socket::traits::ListenerExt as _;
 use locutura_protocol::{Letter, News, Reply, Request, address, home};
 
 use super::game::{self, Scene};
@@ -39,11 +39,7 @@ impl Stage {
     /// Opens it. There must not be another reader at the same address.
     pub fn open(scene: Scene) -> io::Result<Self> {
         fs::create_dir_all(home())?;
-        let name = address();
-        let listener = ListenerOptions::new()
-            .name(name.as_path().to_fs_name::<GenericFilePath>()?)
-            .try_overwrite(true)
-            .create_sync()?;
+        let listener = locutura_protocol::open(&address())?;
         let inside = Arc::new(Inside {
             state: Mutex::new(State::new(scene)),
             followers: Mutex::default(),
@@ -79,8 +75,7 @@ impl Stage {
         // The doorman sleeps until somebody knocks. He takes the address with him when he goes, so the next
         // reader must not open before that, or it would lose its own.
         let mut doorman = lock(&self.inside.doorman);
-        let knock = address().to_fs_name::<GenericFilePath>().and_then(Stream::connect);
-        if knock.is_ok()
+        if locutura_protocol::knock(&address()).is_ok()
             && let Some(doorman) = doorman.take()
         {
             let _ = doorman.join();

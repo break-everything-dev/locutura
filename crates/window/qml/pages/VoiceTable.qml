@@ -13,7 +13,7 @@ Item {
 
     signal asked(string voice)
 
-    implicitHeight: sort.height + Theme.gap3 + Math.min(list.contentHeight, Theme.sized(420))
+    implicitHeight: sort.height + own.height + 2 * Theme.gap3 + Math.min(list.contentHeight, Theme.sized(420))
 
     VoiceList {
         id: voices
@@ -46,10 +46,20 @@ Item {
         onAsked: key => voices.sort = key
     }
 
+    Field {
+        id: own
+
+        anchors.top: sort.bottom
+        anchors.topMargin: Theme.gap3
+        width: parent.width
+        label: "Words to hear"
+        placeholderText: "Words to hear; without any, they say a sentence of their own"
+    }
+
     ListView {
         id: list
 
-        anchors.top: sort.bottom
+        anchors.top: own.bottom
         anchors.topMargin: Theme.gap3
         anchors.bottom: parent.bottom
         width: parent.width
@@ -124,7 +134,7 @@ Item {
                 symbol: "ear"
                 text: "Hear"
                 Accessible.description: entry.row.name
-                onClicked: voices.hear(entry.row.key)
+                onClicked: voices.hear(entry.row.key, own.text)
                 onActiveFocusChanged: if (activeFocus)
                     list.positionViewAtIndex(entry.index, ListView.Contain)
             }

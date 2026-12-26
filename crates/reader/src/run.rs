@@ -16,7 +16,7 @@ use crate::eyes::Eyes;
 use crate::guard::write_failures_down;
 use crate::runner::{Runner, in_thread};
 use crate::scene::Scene;
-use crate::service::{self, Guests};
+use crate::service::Guests;
 use crate::voice::Voice;
 use crate::world::World;
 use crate::{log, real, sound};
@@ -73,7 +73,7 @@ pub fn models(folders: &Folders) -> PathBuf {
 pub fn run_in(world: World, folders: &Folders) -> Result<(), StartError> {
     let _lock = lock(folders)?;
     let address = locutura_protocol::address();
-    let door = service::open(&address).map_err(StartError::Door)?;
+    let door = locutura_protocol::open(&address).map_err(StartError::Door)?;
     let (settings, remarks) = match SettingsFile::at(folders.settings()).load() {
         Ok(LoadedSettings { settings, remarks }) => (settings, remarks.join(" ")),
         Err(error) => (Settings::default(), error.to_string()),

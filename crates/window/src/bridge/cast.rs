@@ -1,17 +1,16 @@
 //! Who is in the game, and what the player wants to be different about them.
 
 use core::pin::Pin;
-use std::path::PathBuf;
 
 use cxx_qt::{CxxQtType as _, Threading as _};
 use cxx_qt_lib::{QString, QUrl, QVariant};
-use locutura_core::{CharacterId, VoiceChoice};
+use locutura_core::{Change, CharacterId, NARRATOR, VoiceChoice, change, pronounce};
 use locutura_protocol::{Answer, Request};
 
 use super::shows_a_view;
-use super::value::to_qml;
+use super::value::{path, to_qml};
 use crate::hub::hub;
-use crate::model::cast::{self, Change, NARRATOR, View, change, pronounce, view};
+use crate::model::cast::{self, View, view};
 use crate::model::now::wanted;
 
 #[cxx_qt::bridge]
@@ -115,11 +114,6 @@ pub mod qobject {
 
     impl cxx_qt::Initialize for Cast {}
     impl cxx_qt::Threading for Cast {}
-}
-
-/// The path of a file that a dialog has given us.
-fn path(file: &QUrl) -> Option<PathBuf> {
-    file.to_local_file().map(|path| PathBuf::from(path.to_string()))
 }
 
 /// Who is in the game.
@@ -229,11 +223,15 @@ impl qobject::Cast {
     }
 
     fn set_gender(&self, key: &QString) {
-        self.change(Change::Gender(key.to_string()));
+        if let Some(gender) = cast::gender(&key.to_string()) {
+            self.change(Change::Gender(gender));
+        }
     }
 
     fn set_age(&self, key: &QString) {
-        self.change(Change::Age(key.to_string()));
+        if let Some(age) = cast::age(&key.to_string()) {
+            self.change(Change::Age(age));
+        }
     }
 
     fn set_shift(&self, semitones: f64) {

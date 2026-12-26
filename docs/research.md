@@ -1,8 +1,8 @@
 # Research
 
 When you name a game, Locutura can find out who is in it, how they sound, and whether the game has voices
-already. It asks only when you ask, it asks only the hosts below, and with `offline` in the settings it asks
-nobody at all.
+already. It asks only when you ask, and it asks only the hosts below. With `offline` in the settings it asks nobody
+outside your computer: only an assistant that runs on it, at an address such as `http://localhost:11434`, still works.
 
 ## Who is asked
 

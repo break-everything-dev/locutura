@@ -22,6 +22,6 @@ cargo test --locked --release -p locutura-speech -- --ignored --test-threads 1
 # What it costs, to compare with `docs/speech.md`.
 for voice in "chotu af_heart" "phonon $(sed -n 's|.* voices/\(.*\)\.safetensors .*|\1|p' <<<"$files" | head -1)"; do
     # shellcheck disable=SC2086 # Two words.
-    cargo run --quiet --locked --release -p locutura-speech --example say -- $voice "$folder/said" \
+    cargo run --quiet --locked --release -p locutura-speech --example say -- $voice \
         --lines crates/speech/tests/lines/dialogue.txt | sed '/^[0-9]/d'
 done

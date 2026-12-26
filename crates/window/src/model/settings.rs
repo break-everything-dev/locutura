@@ -1,7 +1,7 @@
 //! The page *Settings*. Every setting is an item with a title, and a sentence where the title does not
 //! say it all. An item's key is its path in [`Settings`]; a test sees to it that none is forgotten.
 
-use locutura_core::{LETTERS, PACES, Settings};
+use locutura_core::{LETTERS, PACES, Settings, explain};
 use locutura_protocol::Request;
 use serde::Serialize;
 use serde_json::Value;
@@ -112,28 +112,21 @@ fn reading(settings: &Settings) -> Group {
         title: "Reading",
         note: "",
         items: vec![
-            choice("reading.on_next", "When I press next", &rule, &rules)
-                .note("What becomes of a line that is still being spoken when the next one appears."),
-            switch("reading.press_next", "Press next for me", reading.press_next)
-                .note("Goes on in the game once a line has been spoken. Not needed where the game goes on by itself."),
-            slider("reading.press_next_after", "Pause before that", f64::from(reading.press_next_after))
+            choice("reading.on_next", &rule, &rules),
+            switch("reading.press_next", reading.press_next),
+            slider("reading.press_next_after", f64::from(reading.press_next_after))
                 .range(0.0, 3000.0, 100.0)
                 .words(format!("{:.1} seconds", f64::from(reading.press_next_after) / 1000.0))
                 .applies(reading.press_next),
-            switch("reading.catch_up", "Catch up", reading.catch_up)
-                .note("Speaks faster while lines are waiting, and slows down again by itself."),
-            slider("reading.fastest", "But no faster than", f64::from(reading.fastest))
+            switch("reading.catch_up", reading.catch_up),
+            slider("reading.fastest", f64::from(reading.fastest))
                 .range(1.0, f64::from(*PACES.end()), 0.1)
                 .words(times(reading.fastest))
                 .applies(reading.catch_up),
-            switch("reading.narration", "Read the narration", reading.narration)
-                .note("Without it, only what people say is read."),
-            switch("reading.names", "Say who speaks", reading.names)
-                .note("Puts the name before each line. For those who cannot see the picture."),
-            switch("reading.choices", "Read the choices", reading.choices)
-                .note("Reads the options one after the other when the game wants a decision."),
-            switch("reading.light", "Read with less effort", reading.light)
-                .note("For weak computers: a fifth of the load, but more mistakes, and no Japanese."),
+            switch("reading.narration", reading.narration),
+            switch("reading.names", reading.names),
+            switch("reading.choices", reading.choices),
+            switch("reading.light", reading.light),
         ],
     }
 }
@@ -153,19 +146,14 @@ fn sound(known: &Known) -> Group {
         title: "Sound",
         note: "",
         items: vec![
-            slider("speech.pace", "Pace", f64::from(speech.pace))
+            slider("speech.pace", f64::from(speech.pace))
                 .range(f64::from(*PACES.start()), f64::from(*PACES.end()), 0.05)
-                .words(times(speech.pace))
-                .note("Counts at once, in the middle of a word. The voices keep their pitch."),
-            slider("speech.volume", "Volume", f64::from(speech.volume))
+                .words(times(speech.pace)),
+            slider("speech.volume", f64::from(speech.volume))
                 .range(0.0, 1.0, 0.05)
                 .words(per_cent(speech.volume)),
-            Item {
-                options: devices,
-                ..choice("speech.device", "Loudspeaker", speech.device.as_deref().unwrap_or(""), &[])
-            },
-            Item { options: engines, ..choice("speech.engine", "Who speaks", &speech.engine, &[]) }
-                .note("The page Voices says more about each of them."),
+            Item { options: devices, ..choice("speech.device", speech.device.as_deref().unwrap_or(""), &[]) },
+            Item { options: engines, ..choice("speech.engine", &speech.engine, &[]) },
         ],
     }
 }
@@ -177,30 +165,28 @@ fn picture(settings: &Settings) -> Group {
         title: "Picture",
         note: "What is outside the text box is looked at only while nobody speaks. It never delays a line.",
         items: vec![
-            switch("scene.words", "Read words on the picture", settings.scene.words)
-                .note("Sounds such as “CRASH”, places, titles of chapters."),
-            choice("scene.describe", "Describe the picture", &json(&settings.scene.describe), &times)
-                .note("Needs an assistant that can see pictures; it is set up at the end of this page."),
+            switch("scene.words", settings.scene.words),
+            choice("scene.describe", &json(&settings.scene.describe), &times),
         ],
     }
 }
 
 fn shortcuts(settings: &Settings) -> Group {
     let keys = &settings.shortcuts;
-    let shortcut = |key, title, value: &String| Item { value: value.clone(), ..item("shortcut", key, title) };
+    let shortcut = |key, value: &String| Item { value: value.clone(), ..item("shortcut", key) };
     Group {
         key: "shortcuts",
         title: "Shortcuts",
         note: "They work while the game has the keyboard. Ctrl is not used, because it skips text in most visual \
                novels.",
         items: vec![
-            shortcut("shortcuts.panel", "Show or hide the panel", &keys.panel),
-            shortcut("shortcuts.pause", "Pause, or go on", &keys.pause),
-            shortcut("shortcuts.repeat", "Say again", &keys.repeat),
-            shortcut("shortcuts.skip", "Skip the line", &keys.skip),
-            shortcut("shortcuts.slower", "Slower", &keys.slower),
-            shortcut("shortcuts.faster", "Faster", &keys.faster),
-            shortcut("shortcuts.describe", "Describe the picture", &keys.describe),
+            shortcut("shortcuts.panel", &keys.panel),
+            shortcut("shortcuts.pause", &keys.pause),
+            shortcut("shortcuts.repeat", &keys.repeat),
+            shortcut("shortcuts.skip", &keys.skip),
+            shortcut("shortcuts.slower", &keys.slower),
+            shortcut("shortcuts.faster", &keys.faster),
+            shortcut("shortcuts.describe", &keys.describe),
         ],
     }
 }
@@ -213,14 +199,11 @@ fn look(settings: &Settings) -> Group {
         title: "Look",
         note: "",
         items: vec![
-            choice("window.theme", "Colours", &json(&window.theme), &themes),
-            slider("window.letters", "Size of the letters", f64::from(window.letters))
+            choice("window.theme", &json(&window.theme), &themes),
+            slider("window.letters", f64::from(window.letters))
                 .range(f64::from(*LETTERS.start()), f64::from(*LETTERS.end()), 0.1)
-                .words(per_cent(window.letters))
-                .note("In this window and on the panel over the game."),
-            switch("window.less_motion", "Less motion", window.less_motion).note(
-                "Things appear at once instead of gliding, and the footlights do not follow the voice.",
-            ),
+                .words(per_cent(window.letters)),
+            switch("window.less_motion", window.less_motion),
         ],
     }
 }
@@ -229,12 +212,10 @@ fn internet(settings: &Settings) -> Group {
     Group {
         key: "internet",
         title: "Internet",
-        note: "Locutura sends nothing about you or your games to anybody. It goes online only when you fetch voices \
-               or look something up, and then talks to these:",
-        items: vec![
-            switch("offline", "Stay offline", settings.offline)
-                .note("Contacts nobody, whatever is pressed. An assistant on this computer still works."),
-        ],
+        note: "What is read to you stays on this computer. Locutura goes online only when you fetch voices, or look a \
+               game up, which sends its title. An assistant, if you set one up, also gets pictures of the game. These \
+               are all it can talk to:",
+        items: vec![switch("offline", settings.offline)],
     }
 }
 
@@ -242,7 +223,7 @@ fn assistant(settings: &Settings) -> Group {
     let assistant = &settings.assistant;
     let kinds = [("none", "None"), ("ollama", "Ollama"), ("compatible", "Another server")];
     let kind = json(&assistant.kind);
-    let text = |key, title, value: &String| Item { value: value.clone(), ..item("text", key, title) };
+    let text = |key, value: &String| Item { value: value.clone(), ..item("text", key) };
     let some = kind != "none";
     Group {
         key: "assistant",
@@ -250,40 +231,33 @@ fn assistant(settings: &Settings) -> Group {
         note: "If you have a language model, it can describe pictures and answer questions about games that no \
                other source knows. Everything else works without one.",
         items: vec![
-            choice("assistant.kind", "Language model", &kind, &kinds)
-                .note("Another server has to understand the same requests as OpenAI’s; most of them do."),
-            text("assistant.address", "Address", &assistant.address)
-                .note("Where its server listens. Pictures of the game are sent there and nowhere else.")
-                .applies(some),
-            text("assistant.model", "Model", &assistant.model)
-                .note("As the server calls it. To describe pictures it has to be one that can see.")
-                .applies(some),
+            choice("assistant.kind", &kind, &kinds),
+            text("assistant.address", &assistant.address).applies(some),
+            text("assistant.model", &assistant.model).applies(some),
         ],
     }
 }
 
-fn item(kind: &'static str, key: &'static str, title: &'static str) -> Item {
-    Item { key, kind, title, applies: true, ..Item::default() }
+/// What a setting is and does is said in `core`, so that the command line says the same.
+fn item(kind: &'static str, key: &'static str) -> Item {
+    let (title, note) = explain(key).map_or((key, ""), |explained| (explained.title, explained.note));
+    Item { key, kind, title, note, applies: true, ..Item::default() }
 }
 
-fn switch(key: &'static str, title: &'static str, on: bool) -> Item {
-    Item { on, ..item("switch", key, title) }
+fn switch(key: &'static str, on: bool) -> Item {
+    Item { on, ..item("switch", key) }
 }
 
-fn slider(key: &'static str, title: &'static str, number: f64) -> Item {
-    Item { number, ..item("slider", key, title) }
+fn slider(key: &'static str, number: f64) -> Item {
+    Item { number, ..item("slider", key) }
 }
 
-fn choice(key: &'static str, title: &'static str, value: &str, options: &[(&str, &str)]) -> Item {
+fn choice(key: &'static str, value: &str, options: &[(&str, &str)]) -> Item {
     let options = options.iter().map(|(key, words)| Choice::new(key, words)).collect();
-    Item { value: value.to_owned(), options, ..item("choice", key, title) }
+    Item { value: value.to_owned(), options, ..item("choice", key) }
 }
 
 impl Item {
-    fn note(self, note: &'static str) -> Self {
-        Self { note, ..self }
-    }
-
     fn applies(self, applies: bool) -> Self {
         Self { applies, ..self }
     }
@@ -363,6 +337,13 @@ mod tests {
         let groups = view(&Known::default()).groups;
         let shown = groups.iter().flat_map(|group| &group.items).map(|item| item.key.to_owned()).collect();
         assert_eq!(there_are, shown);
+    }
+
+    #[test]
+    fn every_setting_says_what_it_is() {
+        for item in view(&Known::default()).groups.into_iter().flat_map(|group| group.items) {
+            assert!(explain(item.key).is_some_and(|explained| explained.title == item.title), "{}", item.key);
+        }
     }
 
     #[test]

@@ -85,6 +85,21 @@ Item {
             }
         }
 
+        function test_removal_data() {
+            return looks().filter(look => look.width === 960);
+        }
+
+        function test_removal(look) {
+            if (!wanted("removal"))
+                return;
+            begin("playing", true);
+            dress(look);
+            main.window.page = "settings";
+            settle();
+            press("Delete everything…");
+            take("removal-" + look.tag, main.window.contentItem);
+        }
+
         function test_first_start_data() {
             return looks();
         }

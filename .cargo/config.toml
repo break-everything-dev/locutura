@@ -1,0 +1,4 @@
+# The tests and examples open ONNX Runtime without the program that silences it first. See `locutura_onnx::SILENCE`.
+[env]
+ORT_DISABLE_TELEMETRY = "1"
+ORT_RUNNING_UNIT_TESTS = "1"

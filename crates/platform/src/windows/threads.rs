@@ -26,6 +26,11 @@ pub fn set_up_process() -> Result<(), PlatformError> {
     }
 }
 
+/// Whether the environment may be changed: Windows guards it with a lock of its own, so always.
+pub const fn environment_is_ours() -> bool {
+    true
+}
+
 /// Lowers the priority of the calling thread by one step, below that of the game.
 ///
 /// For work in the background it also asks for "EcoQoS": Windows 11 then runs the thread on the cores that

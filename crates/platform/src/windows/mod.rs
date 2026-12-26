@@ -16,11 +16,11 @@ use crate::{Camera, OnScreen, PlatformError, Target, ranking::Candidate};
 #[cfg(any(test, feature = "testing"))]
 pub use keys::click;
 pub use keys::press_next;
-pub use pipes::{hang_up, only_this_user};
+pub use pipes::{belongs_to_this_user, hang_up, only_this_user};
 #[cfg(any(test, feature = "testing"))]
 pub use shortcuts::press;
 pub use shortcuts::{Listening, listen};
-pub use threads::{memory_in_use, processor_time, set_up_process, step_back};
+pub use threads::{environment_is_ours, memory_in_use, processor_time, set_up_process, step_back};
 
 /// Turns what Windows says into one of our errors.
 fn failed(what: &'static str) -> impl Fn(windows::core::Error) -> PlatformError {

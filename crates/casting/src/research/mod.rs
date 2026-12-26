@@ -20,7 +20,7 @@ mod web;
 
 use std::sync::Arc;
 
-use locutura_core::{AssistantKind, Character, Fact, Settings, Source as Credit, VoiceActing};
+use locutura_core::{Character, Fact, Settings, Source as Credit, VoiceActing};
 use thiserror::Error;
 
 pub use answer::{question, read_answer};
@@ -154,17 +154,22 @@ impl Research {
     /// Games with that title, the best match first. The last one stands for asking the assistant, if there
     /// is one. Fails only if nobody has answered.
     pub fn search(&self, title: &str) -> Result<Search, ResearchError> {
-        let sources = self.sources()?;
         let title = crate::text::tidy(title, crate::store::LONGEST_NAME);
         let (mut games, mut failures) = (Vec::new(), Vec::new());
-        for source in &sources {
-            match source.search(&title) {
-                Ok(found) => games.extend(found),
-                Err(failure) => failures.push(failure),
+        match self.sources() {
+            Ok(sources) => {
+                for source in &sources {
+                    match source.search(&title) {
+                        Ok(found) => games.extend(found),
+                        Err(failure) => failures.push(failure),
+                    }
+                }
             }
+            // An assistant on this computer can be asked all the same.
+            Err(offline) => failures.push(offline),
         }
         games.sort_by_key(|game| crate::names::distance(&title, &game.title));
-        if self.settings.assistant.kind != AssistantKind::None && !title.is_empty() {
+        if self.settings.may_ask_assistant() && !title.is_empty() {
             let source = format!("{}, may be wrong", self.settings.assistant.model);
             games.push(FoundGame { key: format!("{ASSISTANT}:{title}"), title, year: None, source });
         }
@@ -178,15 +183,15 @@ impl Research {
     /// Everything about the game with that [`FoundGame::key`]. If the source knows nobody in it and there is
     /// an assistant, that one is asked as well.
     pub fn look_up(&self, key: &str) -> Result<Findings, ResearchError> {
-        let sources = self.sources()?;
         let (source, number) = key.split_once(':').ok_or_else(|| ResearchError::BadKey(key.to_owned()))?;
         if source == ASSISTANT {
-            return self.assistant().ask(number);
+            return self.assistant()?.ask(number);
         }
+        let sources = self.sources()?;
         let source = sources.iter().find(|known| known.id() == source);
         let mut found = source.ok_or_else(|| ResearchError::BadKey(key.to_owned()))?.look_up(number)?;
-        if found.cast.is_empty() && self.settings.assistant.kind != AssistantKind::None {
-            match self.assistant().ask(&found.title) {
+        if found.cast.is_empty() && self.settings.may_ask_assistant() {
+            match self.assistant()?.ask(&found.title) {
                 Ok(guessed) => found.complete(guessed),
                 Err(failure) => found.remarks.push(failure.to_string()),
             }
@@ -197,10 +202,7 @@ impl Research {
     /// What can be seen on a picture, in one sentence. `png` should be small: it is sent to the assistant, and
     /// more pixels take longer without telling more.
     pub fn describe(&self, png: &[u8]) -> Result<String, ResearchError> {
-        if self.settings.offline {
-            return Err(ResearchError::Offline);
-        }
-        self.assistant().describe(png)
+        self.assistant()?.describe(png)
     }
 
     fn sources(&self) -> Result<Vec<Box<dyn Source + '_>>, ResearchError> {
@@ -210,8 +212,12 @@ impl Research {
         Ok(vec![Box::new(vndb::Vndb::new(&*self.http)), Box::new(steam::Steam::new(&*self.http))])
     }
 
-    fn assistant(&self) -> assistant::Asking<'_> {
-        assistant::Asking::new(&*self.http, &self.settings.assistant, self.key.as_ref())
+    /// The assistant, unless the player wants to stay offline and it is somewhere else.
+    fn assistant(&self) -> Result<assistant::Asking<'_>, ResearchError> {
+        if self.settings.offline && !self.settings.assistant.is_on_this_computer() {
+            return Err(ResearchError::Offline);
+        }
+        Ok(assistant::Asking::new(&*self.http, &self.settings.assistant, self.key.as_ref()))
     }
 }
 

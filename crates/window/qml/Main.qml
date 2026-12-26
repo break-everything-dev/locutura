@@ -40,8 +40,14 @@ Item {
     }
 
     function quit() {
-        leaving.start();
+        waiting.start();
         shell.quit();
+    }
+
+    function leave() {
+        if (window)
+            window.leaving = true;
+        Qt.quit();
     }
 
     Shell {
@@ -50,15 +56,15 @@ Item {
         onTogglePanel: main.togglePanel()
         onComeForward: main.openWindow("")
         onNotice: words => main.window?.say(words)
-        onFinished: Qt.quit()
+        onFinished: main.leave()
     }
 
     // If the reader does not answer any more, it does not keep us either.
     Timer {
-        id: leaving
+        id: waiting
 
         interval: 1500
-        onTriggered: Qt.quit()
+        onTriggered: main.leave()
     }
 
     Instantiator {

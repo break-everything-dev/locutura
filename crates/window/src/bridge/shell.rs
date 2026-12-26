@@ -12,8 +12,8 @@ use crate::desktop;
 use crate::hub::{self, Happening, hub};
 use crate::model::shell::{View, view};
 use crate::remembered::Remembered;
-use crate::single::wait_for_others;
-use crate::start::start_reader;
+use crate::single::{Call, wait_for_others};
+use crate::start::{remove_everything, start_reader};
 
 #[cxx_qt::bridge]
 pub mod qobject {
@@ -68,6 +68,16 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "togglePause"]
         fn toggle_pause(self: &Shell);
+
+        /// Everything that Locutura has stored is gone, or `why` says what is not.
+        #[qsignal]
+        fn removed(self: Pin<&mut Shell>, why: QString);
+
+        /// Ends the reader and deletes everything that Locutura has stored, perhaps except for the profiles.
+        /// `removed` follows.
+        #[qinvokable]
+        #[cxx_name = "removeEverything"]
+        fn remove_everything(self: Pin<&mut Shell>, keep_profiles: bool);
 
         /// Ends the reader; `finished` follows.
         #[qinvokable]
@@ -144,7 +154,13 @@ impl cxx_qt::Initialize for qobject::Shell {
         });
         let thread = self.qt_thread();
         // Without this a second window opens, which is a nuisance and no more.
-        let _ = wait_for_others(move || drop(thread.queue(Self::come_forward)));
+        let _ = wait_for_others(move |call| {
+            let answer = match call {
+                Call::Come => Self::come_forward,
+                Call::Leave => Self::finished,
+            };
+            drop(thread.queue(answer));
+        });
 
         self.renew();
         hub.connect();
@@ -184,6 +200,16 @@ impl qobject::Shell {
         let thread = self.qt_thread();
         // Whether it has heard us or was gone already, there is nothing left to wait for.
         hub().ask(Request::Quit, move |_, _| drop(thread.queue(Self::finished)));
+    }
+
+    fn remove_everything(self: Pin<&mut Self>, keep_profiles: bool) {
+        // From now on nothing is written down any more, or it would be there again at once.
+        hub().forget();
+        let thread = self.qt_thread();
+        std::thread::spawn(move || {
+            let why = remove_everything(keep_profiles).err().unwrap_or_default();
+            let _ = thread.queue(move |shell| shell.removed(QString::from(&why)));
+        });
     }
 
     fn is_settled_in(&self) -> bool {

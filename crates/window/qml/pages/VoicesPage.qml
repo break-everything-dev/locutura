@@ -125,7 +125,7 @@ Page {
 
         Words {
             width: parent.width
-            text: "Everything speaks and reads on this computer. It has to be fetched once; after that no line ever leaves it."
+            text: "Everything reads and speaks on this computer, and what is read never leaves it. Each of these has to be fetched only once."
         }
 
         Message {

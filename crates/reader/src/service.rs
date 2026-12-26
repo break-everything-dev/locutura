@@ -6,12 +6,12 @@
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
 use std::time::{Duration, Instant};
-use std::{fs, thread};
 
 use crossbeam_channel::{Receiver, Sender, bounded};
-use interprocess::local_socket::traits::{ListenerExt as _, Stream as _};
-use interprocess::local_socket::{GenericFilePath, Listener, ListenerOptions, Stream, ToFsName as _};
+use interprocess::local_socket::traits::ListenerExt as _;
+use interprocess::local_socket::{Listener, Stream};
 use locutura_protocol::{Answer, Letter, Request, VERSION};
 use serde::Deserialize;
 
@@ -45,35 +45,6 @@ struct Guest {
     client: Client,
     /// Hears something when everything has been written to them.
     gone: Receiver<()>,
-}
-
-/// Opens the door at that address. Only the current user can come in.
-pub fn open(address: &Path) -> io::Result<Listener> {
-    if let Some(folder) = address.parent().filter(|_| cfg!(unix)) {
-        fs::create_dir_all(folder)?;
-    }
-    let options = ListenerOptions::new()
-        .name(address.to_fs_name::<GenericFilePath>()?)
-        // Whatever is there was left by a reader that crashed: a living one holds the lock of the folder.
-        .try_overwrite(true);
-    for_this_user(options)?.create_sync()
-}
-
-#[cfg(unix)]
-#[expect(clippy::unnecessary_wraps, reason = "on Windows this can fail")]
-fn for_this_user(options: ListenerOptions<'_>) -> io::Result<ListenerOptions<'_>> {
-    use interprocess::os::unix::local_socket::ListenerOptionsExt as _;
-    Ok(options.mode(0o600))
-}
-
-#[cfg(windows)]
-fn for_this_user(options: ListenerOptions<'_>) -> io::Result<ListenerOptions<'_>> {
-    use interprocess::os::windows::{
-        local_socket::ListenerOptionsExt as _, security_descriptor::SecurityDescriptor,
-    };
-    let rights = locutura_platform::only_this_user().map_err(io::Error::other)?;
-    let rights = widestring::U16CString::from_str(rights).map_err(io::Error::other)?;
-    Ok(options.security_descriptor(SecurityDescriptor::deserialize(&rights)?))
 }
 
 impl Guests {
@@ -156,8 +127,7 @@ impl Guests {
         }
         let Some((address, left)) = door else { return };
         // The doorman sleeps until somebody knocks.
-        let knock = address.to_fs_name::<GenericFilePath>().and_then(Stream::connect);
-        if knock.is_ok() {
+        if locutura_protocol::knock(&address).is_ok() {
             let _ = left.recv_deadline(end);
         }
     }
@@ -281,9 +251,7 @@ mod tests {
 
     impl Caller {
         fn call(address: &Path) -> Self {
-            use interprocess::local_socket::traits::Stream as _;
-            let name = address.to_fs_name::<GenericFilePath>().unwrap();
-            Self(BufReader::new(Stream::connect(name).unwrap()))
+            Self(BufReader::new(locutura_protocol::knock(address).unwrap()))
         }
 
         fn say(&mut self, line: &str) {
@@ -302,7 +270,7 @@ mod tests {
         let address = address(home.path());
         let (desk, messages) = unbounded();
         let guests = Guests::default();
-        guests.receive(open(&address).unwrap(), &address, desk);
+        guests.receive(locutura_protocol::open(&address).unwrap(), &address, desk);
         (home, address, guests, messages)
     }
 
@@ -370,6 +338,6 @@ mod tests {
     fn nobody_else_can_come_in() {
         use std::os::unix::fs::PermissionsExt as _;
         let (_home, address, _guests, _messages) = house();
-        assert_eq!(fs::metadata(address).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(std::fs::metadata(address).unwrap().permissions().mode() & 0o777, 0o600);
     }
 }

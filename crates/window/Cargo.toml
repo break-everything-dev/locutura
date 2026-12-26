@@ -15,6 +15,7 @@ testing = ["dep:locutura-platform", "locutura-platform/testing"]
 [dependencies]
 locutura-core.workspace = true
 locutura-protocol.workspace = true
+base64 = "0.23"
 cxx = "1"
 cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }

@@ -170,10 +170,10 @@ impl Session {
                     )
                 }
             }
-            Areas::Set(places) => {
+            Areas::Set { places, no_name } => {
                 let before = self.present_areas()?;
                 let text = places.text.or(before.text);
-                let name = places.name.or(before.name);
+                let name = places.name.or(before.name).filter(|_| !no_name);
                 self.tell(Request::SetAreas {
                     areas: Places { text, name, approved: true, ..Places::default() },
                 })

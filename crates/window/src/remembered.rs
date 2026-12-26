@@ -29,6 +29,11 @@ impl Remembered {
         Self { file: Some(file), ..read.unwrap_or_default() }
     }
 
+    /// The same, but it is not written down from now on.
+    pub fn without_a_file(self) -> Self {
+        Self { file: None, ..self }
+    }
+
     /// Writes it down again.
     pub fn save(&self) -> io::Result<()> {
         let Some(file) = &self.file else { return Ok(()) };

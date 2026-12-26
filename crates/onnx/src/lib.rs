@@ -14,7 +14,7 @@
 //! ```
 
 use std::{
-    fmt,
+    env, fmt,
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
 };
@@ -30,6 +30,13 @@ use ort::{
     },
 };
 use thiserror::Error;
+
+/// What has to be in the environment of the process before the library is opened, or it reports to Microsoft: the
+/// processor, the memory and the system of the computer, on Linux together with an identifier that it leaves on
+/// the disk. [`EnvironmentBuilder::with_telemetry`](ort::environment::EnvironmentBuilder::with_telemetry) comes
+/// too late for the first of these reports. The official library for Linux obeys the first name. The one for
+/// Windows hands its reports to the system and obeys only the second, which has no other effect in either.
+pub const SILENCE: [(&str, &str); 2] = [("ORT_DISABLE_TELEMETRY", "1"), ("ORT_RUNNING_UNIT_TESTS", "1")];
 
 /// ONNX Runtime lets a process make its environment once and never again.
 static OPENED: Mutex<Option<Runtime>> = Mutex::new(None);
@@ -52,6 +59,12 @@ pub enum OnnxError {
         /// What the system or the library said.
         why: String,
     },
+    /// The library would report to its maker, because [`SILENCE`] is not in the environment.
+    #[error(
+        "ONNX Runtime has not been opened, because it would have reported to Microsoft. That is a fault of \
+         Locutura, not yours."
+    )]
+    NotSilenced,
     /// A file with a network.
     #[error("{} is not a network that can be used: {why} Fetch it again in the settings.", path.display())]
     Network {
@@ -75,17 +88,20 @@ pub enum OnnxError {
 
 impl Runtime {
     /// Opens the library. If that has been done before, by whomever, the path does not matter any more
-    /// and the same one is returned.
+    /// and the same one is returned. Refuses to if [`SILENCE`] is not in the environment.
     pub fn open(library: &Path) -> Result<Self, OnnxError> {
         let mut opened = OPENED.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(runtime) = &*opened {
             return Ok(runtime.clone());
         }
+        if !SILENCE.iter().all(|(name, value)| env::var(name).is_ok_and(|set| set == *value)) {
+            return Err(OnnxError::NotSilenced);
+        }
         let failed = |why: String| OnnxError::Library { path: library.to_owned(), why: sentence(&why) };
         let environment = ort::init_from(library)
             .map_err(|error| failed(error.to_string()))?
             .with_name("locutura")
-            // On Windows the library reports to Microsoft unless it is told not to. We collect nothing.
+            // For what comes after the first report. See `SILENCE`.
             .with_telemetry(false)
             .build()
             .map_err(|error| failed(error.to_string()))?;

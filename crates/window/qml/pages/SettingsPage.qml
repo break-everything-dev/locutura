@@ -6,6 +6,8 @@ import Locutura
 Page {
     id: page
 
+    signal removalWanted
+
     title: "Settings"
 
     Preferences {
@@ -63,6 +65,27 @@ Page {
                 visible: active
                 sourceComponent: secret
             }
+        }
+    }
+
+    Card {
+        width: Math.min(page.room, Theme.sized(820))
+
+        Heading {
+            width: parent.width
+            text: "Removing Locutura"
+        }
+
+        Words {
+            width: parent.width
+            text: "Deletes what Locutura has stored on this computer. Afterwards the folder with the program can be deleted as well."
+            color: Theme.soft
+        }
+
+        Button {
+            symbol: "trash-2"
+            text: "Delete everything…"
+            onClicked: page.removalWanted()
         }
     }
 

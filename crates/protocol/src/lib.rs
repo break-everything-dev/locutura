@@ -10,6 +10,7 @@
 //! reader ◄ {"news": {"is": "speaking", ...}}      (only after `follow`)
 //! ```
 
+mod door;
 mod place;
 
 use std::path::PathBuf;
@@ -19,6 +20,7 @@ use locutura_core::{Areas, CharacterId, Kind, OnNext, Profile, Settings, VoiceCa
 pub use locutura_platform::Target;
 use serde::{Deserialize, Serialize};
 
+pub use door::{asks_to_leave, dismiss_window, knock, open, window_address};
 pub use place::{address, home};
 
 /// Raised whenever an old client would misunderstand a new reader, or the other way round.

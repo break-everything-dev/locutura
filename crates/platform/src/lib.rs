@@ -154,6 +154,25 @@ pub fn set_up_process() -> Result<(), PlatformError> {
     system::set_up_process()
 }
 
+/// Puts something into the environment of this process, for libraries that take their orders from there. To be
+/// called at the very beginning of a program: while there is a second thread, it changes nothing and says so.
+pub fn put_in_environment(orders: &[(&str, &str)]) -> Result<(), PlatformError> {
+    if !system::environment_is_ours() {
+        return Err(PlatformError::System {
+            what: "Preparing the environment of the program",
+            why: "other threads are running already".to_owned(),
+        });
+    }
+    for (name, value) in orders {
+        // SAFETY: nobody else can be reading the environment, which has just been made sure of.
+        #[expect(unsafe_code, reason = "there is no other way to reach a library that is opened later")]
+        unsafe {
+            std::env::set_var(name, value);
+        }
+    }
+    Ok(())
+}
+
 /// The windows that could be read, the most likely games first. Windows of Locutura are left out.
 ///
 /// What counts as likely is written down in `ranking.rs`.
@@ -209,6 +228,12 @@ fn hidden() -> PlatformError {
 #[cfg(windows)]
 pub fn only_this_user() -> Result<String, PlatformError> {
     system::only_this_user()
+}
+
+/// Whether the pipe at whose other end we are was made by the current user.
+#[cfg(windows)]
+pub fn belongs_to_this_user(pipe: std::os::windows::io::BorrowedHandle<'_>) -> Result<bool, PlatformError> {
+    system::belongs_to_this_user(pipe)
 }
 
 /// Closes the line to a client of a pipe, for both sides. Elsewhere a socket can do that itself.

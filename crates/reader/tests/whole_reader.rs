@@ -8,8 +8,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use interprocess::local_socket::traits::Stream as _;
-use interprocess::local_socket::{GenericFilePath, Stream, ToFsName as _};
+use interprocess::local_socket::Stream;
 use locutura_casting::Folders;
 use locutura_protocol::{Answer, Download, Host, Letter, News, Reply, Request, Status, VERSION, address};
 use locutura_reader::rehearsal::{MadeUpGame, NobodyListens, world};
@@ -21,7 +20,7 @@ const STORY: &str =
     "Cast: Ada\nThe harbour was quiet.\nAda: Good morning, everybody. Did you sleep?\nAda: ...\nNobody had.";
 
 fn knock() -> Option<Stream> {
-    Stream::connect(address().to_fs_name::<GenericFilePath>().unwrap()).ok()
+    locutura_protocol::knock(&address()).ok()
 }
 
 /// A client as simple as can be.

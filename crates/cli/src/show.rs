@@ -2,7 +2,10 @@
 
 use std::fmt::Write as _;
 
-use locutura_core::{AgeGroup, Area, Areas, Gender, Profile, VoiceCard, VoiceChoice};
+use locutura_core::{
+    AgeGroup, Area, Areas, Basis, Character, EXPLAINED, Gender, Profile, Pronunciation, VoiceCard,
+    VoiceChoice, explain,
+};
 use locutura_protocol::{Answer, Status};
 use serde_json::Value;
 
@@ -190,6 +193,57 @@ pub fn cast(profile: &Profile, engine: &str, voices: &[VoiceCard]) -> String {
     table(std::iter::once(narrator).chain(everybody))
 }
 
+/// What is known about somebody, and how.
+pub fn person(somebody: &Character, tells_the_story: bool) -> String {
+    let known = |what: String, basis: Basis, why: &str| {
+        let how = match basis {
+            Basis::Player => "you have said so",
+            Basis::Documented => "documented",
+            Basis::Inferred => "inferred",
+            Basis::Default => "not known, so this is assumed",
+        };
+        // For what the player has said, the reason says the same.
+        let why = if basis == Basis::Player || why.is_empty() { String::new() } else { format!(": {why}") };
+        format!("{what} ({how}{why})")
+    };
+    let mut rows = vec![
+        ["Name".to_owned(), somebody.name.clone()],
+        [
+            "Sounds like".to_owned(),
+            known(gender(somebody.gender.value).to_owned(), somebody.gender.basis, &somebody.gender.why),
+        ],
+        ["Age".to_owned(), known(age(somebody.age.value).to_owned(), somebody.age.basis, &somebody.age.why)],
+    ];
+    if !somebody.aliases.is_empty() {
+        rows.push(["Also called".to_owned(), somebody.aliases.join(", ")]);
+    }
+    for manner in &somebody.manner {
+        rows.push(["Speaks".to_owned(), known(manner.value.clone(), manner.basis, &manner.why)]);
+    }
+    if tells_the_story {
+        rows.push(["Tells the story".to_owned(), "yes".to_owned()]);
+    }
+    table(rows)
+}
+
+/// Whose story it is.
+pub fn narrator(profile: &Profile) -> String {
+    let teller = profile.told_by.as_ref();
+    match teller.and_then(|id| profile.cast.iter().find(|somebody| somebody.id == *id)) {
+        Some(somebody) => format!("{} tells the story, with their own voice.", somebody.name),
+        None => "Nobody of the cast tells the story. It has a voice of its own.".to_owned(),
+    }
+}
+
+/// How words are said in this game.
+pub fn words(words: &[Pronunciation]) -> String {
+    if words.is_empty() {
+        return "Every word is read as it stands. `locutura words WORD SOUNDS` changes that for one."
+            .to_owned();
+    }
+    table(words.iter().map(|known| [known.word.clone(), known.sounds.clone()]))
+}
+
 /// "Sterling, a middle-aged man". If the engine does not know it any more, what is written in the profile.
 fn voice_by_name(id: &str, voices: &[VoiceCard]) -> String {
     let Some(card) = voices.iter().find(|card| card.id == id) else { return id.to_owned() };
@@ -217,25 +271,29 @@ pub fn voice(choice: Option<&VoiceChoice>, voices: &[VoiceCard]) -> String {
     format!("{voice} ({engine}), moved by {shift} semitones, at the pace {pace}{chosen}")
 }
 
-/// All settings, one in each line, by their names.
+/// All settings, one in each line: the name, the value, and what it is.
 pub fn settings(settings: &Value) -> String {
-    fn collect(name: &str, value: &Value, rows: &mut Vec<[String; 2]>) {
-        match value {
-            Value::Object(fields) => {
-                for (field, value) in fields {
-                    let name = if name.is_empty() { field.clone() } else { format!("{name}.{field}") };
-                    collect(&name, value, rows);
-                }
-            }
-            value => rows.push([name.to_owned(), self::value(value)]),
-        }
-    }
-    let mut rows = Vec::new();
-    collect("", settings, &mut rows);
-    table(rows)
+    let rows = EXPLAINED.iter().filter_map(|explained| {
+        let value = settings.pointer(&format!("/{}", explained.key.replace('.', "/")))?;
+        Some([explained.key.to_owned(), self::value(value), explained.title.to_owned()])
+    });
+    format!("{}\n\n`locutura settings NAME` says what one does and what it can be.", table(rows))
 }
 
-/// One setting.
+/// One setting, what it does and what it can be.
+pub fn setting(key: &str, value: &Value) -> String {
+    let now = self::value(value);
+    let Some(explained) = explain(key) else { return now };
+    let mut says = vec![now, String::new(), format!("{}.", explained.title)];
+    if !explained.note.is_empty() {
+        explained.note.clone_into(&mut says[2]);
+        says[2].insert_str(0, &format!("{}. ", explained.title));
+    }
+    says.push(format!("It can be {}.", explained.values));
+    says.join("\n")
+}
+
+/// A value of a setting.
 pub fn value(value: &Value) -> String {
     match value {
         Value::String(text) => text.clone(),

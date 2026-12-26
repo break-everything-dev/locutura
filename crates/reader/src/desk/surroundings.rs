@@ -56,9 +56,7 @@ impl Desk {
 
     /// Whether every new scene is to be described.
     fn describes_changes(&self) -> bool {
-        self.settings.scene.describe == Describe::OnChange
-            && self.settings.assistant.kind != AssistantKind::None
-            && !self.settings.offline
+        self.settings.scene.describe == Describe::OnChange && self.settings.may_ask_assistant()
     }
 
     /// Has a picture of the window taken, and goes on with it if the window is still the same.
@@ -306,10 +304,10 @@ impl Desk {
     pub(super) fn describe(&mut self, question: Option<Question>) {
         let refusal = if self.game.is_none() {
             Some(super::requests::NO_GAME.to_owned())
-        } else if self.settings.offline {
-            Some(locutura_casting::ResearchError::Offline.to_string())
         } else if self.settings.assistant.kind == AssistantKind::None {
             Some(NO_ASSISTANT.to_owned())
+        } else if !self.settings.may_ask_assistant() {
+            Some(locutura_casting::ResearchError::Offline.to_string())
         } else {
             None
         };

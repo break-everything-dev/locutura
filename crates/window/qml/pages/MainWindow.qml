@@ -11,6 +11,8 @@ Window {
     required property Shell shell
     property string page: "play"
     property bool welcoming: !shell.isSettledIn()
+    // Whether the whole program ends. Qt closes every window for that, and stays if one of them objects.
+    property bool leaving: false
 
     signal markingWanted
     // Closed, while the reading goes on.
@@ -31,6 +33,8 @@ Window {
     visible: true
 
     onClosing: close => {
+        if (leaving)
+            return;
         if (shell.knowsAboutClosing())
             return hidden();
         close.accepted = false;
@@ -130,7 +134,9 @@ Window {
     Component {
         id: settings
 
-        SettingsPage {}
+        SettingsPage {
+            onRemovalWanted: removal.open()
+        }
     }
 
     Component {
@@ -156,6 +162,13 @@ Window {
                 onActivated: window.page = way.modelData.key
             }
         }
+    }
+
+    RemovalDialog {
+        id: removal
+
+        shell: window.shell
+        onQuitWanted: window.quitWanted()
     }
 
     Dialog {

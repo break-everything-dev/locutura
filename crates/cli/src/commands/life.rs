@@ -1,7 +1,7 @@
 //! The reader's own end.
 
-use locutura_protocol::Request;
-use locutura_reader::Belongings;
+use locutura_protocol::{Request, dismiss_window};
+use locutura_reader::{Belongings, Left};
 
 use super::{Done, ask_person, say};
 use crate::client::{Client, Trouble};
@@ -25,8 +25,9 @@ fn end_reader() -> Result<bool, Trouble> {
     }
 }
 
-/// Deletes everything that Locutura has stored.
-pub fn uninstall(keep_profiles: bool, yes: bool) -> Done {
+/// Deletes everything that Locutura has stored. A window that asks for it ends by itself, after it has told the
+/// player how it went.
+pub fn uninstall(keep_profiles: bool, yes: bool, asked_by_window: bool) -> Done {
     let found = Belongings::find().map_err(|error| error.to_string())?;
     let mut goes: Vec<String> = found.others.iter().map(|path| path.display().to_string()).collect();
     let mut stays = vec!["the program itself: remove it the way it was installed".to_owned()];
@@ -41,17 +42,30 @@ pub fn uninstall(keep_profiles: bool, yes: bool) -> Done {
     if !yes && ask_person("Delete it? Type yes.").as_deref() != Some("yes") {
         return Err("Nothing has been deleted.".into());
     }
+    // It would write down where the panel is, and on Windows its folder could not be deleted.
+    if !asked_by_window && !dismiss_window() {
+        return Err("The window of Locutura does not close. Quit it with a right click on the icon next to the clock, \
+                    and try again. Nothing has been deleted."
+            .into());
+    }
     end_reader()?;
     // The folder of the reader is only free once its process has ended.
     let mut result = found.delete(!keep_profiles);
     for _ in 0..20 {
-        if result.is_ok() {
+        if !matches!(result, Err(Left::Files(_))) {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
         let left = Belongings::find().map_err(|error| error.to_string())?;
         result = left.delete(!keep_profiles);
     }
-    result.map_err(|error| format!("Not everything could be deleted: {error}. Try again."))?;
-    say("Done.")
+    match result {
+        Ok(()) => say("Everything has been deleted. Now you can delete the folder with the program."),
+        Err(Left::Files(why)) => Err(format!("Not everything could be deleted: {why}. Try again.").into()),
+        Err(Left::Key(why)) => Err(format!(
+            "All files have been deleted, but not the key of your assistant: {why} It is called “locutura” there, and \
+             you can delete it by hand."
+        )
+        .into()),
+    }
 }

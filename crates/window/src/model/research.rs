@@ -52,7 +52,9 @@ pub struct Found {
 
 /// What is known about a game.
 pub fn view(known: &Known, game: &str) -> View {
-    let mut view = View { offline: known.settings.offline, ..View::default() };
+    // An assistant on this computer can be asked all the same.
+    let offline = known.settings.offline && !known.settings.may_ask_assistant();
+    let mut view = View { offline, ..View::default() };
     let Some(profile) = known.profiles.get(game) else { return view };
     if let Some(setting) = &profile.setting {
         view.setting.clone_from(&setting.value);

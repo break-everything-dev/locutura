@@ -24,6 +24,12 @@ pub fn set_up_process() -> Result<(), PlatformError> {
     Ok(())
 }
 
+/// Whether the environment may be changed: the C library hands it out without a lock, so only while there is no
+/// other thread that could be reading it.
+pub fn environment_is_ours() -> bool {
+    std::fs::read_dir("/proc/self/task").is_ok_and(|threads| threads.count() == 1)
+}
+
 /// Makes the calling thread "nice" by 5 for punctual work and by 10 for work in the background. When all
 /// cores are busy, a thread of a game then gets about 3 or 9 times as much of a core as ours. When there is
 /// room, ours is not slowed down.

@@ -35,12 +35,15 @@ reason for each new one.
 |---|---|
 | drawing frames on a picture of the game | a terminal shows no pictures; there, the areas are written as numbers |
 | recording a shortcut by pressing it | a terminal does not get to see the keys; there, it is typed |
-| the first steps, the place of the panel, the word on closing | they are about the window |
+| the first steps, the place of the panel, the word on closing, `--hidden` | they are about the window |
+| opening the page of a source in the browser | there, `game show` prints its address |
 
 | Only on the command line | Why |
 |---|---|
 | `locutura service` | runs the reader; the window only starts it |
-| `locutura bench`, `locutura doctor` | for those who want to know how it works, or why it does not |
+| `locutura bench` | for those who want to know how well it works |
+| `locutura game edit` | needs an editor in the terminal; the window has a field for everything in a profile, and saves and takes over the file itself |
+| `--json` | for other programs |
 
 ## Where things are
 
@@ -94,7 +97,8 @@ newest place is sent.
 
 ### A new setting
 
-It needs an item in `model/settings.rs`, whose key is its path in `Settings`. A test fails until it has one.
+It needs an item in `model/settings.rs`, whose key is its path in `Settings`, and words in `core/src/explained.rs`, which
+the command line uses as well. Tests fail until it has both.
 
 ## A small program beside a large game
 

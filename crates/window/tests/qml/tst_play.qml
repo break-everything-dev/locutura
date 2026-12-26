@@ -59,6 +59,7 @@ Item {
             const button = all(main.window.contentItem).find(item => item.text === "Read this" && item.Accessible.description === "Harbour Notes");
             click(button);
             compare(lastAsked("watch").target, 12);
+            verify(!lastAsked("watch").profile, "The one that fits.");
             see("does not know yet where this game writes its text");
             press("Mark the text box…");
             tryVerify(() => main.marker !== null);

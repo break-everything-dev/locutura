@@ -1,6 +1,8 @@
 //! Structures of `model` as QML sees them.
 
-use cxx_qt_lib::{QList, QMap, QMapPair_QString_QVariant, QString, QVariant};
+use std::path::PathBuf;
+
+use cxx_qt_lib::{QList, QMap, QMapPair_QString_QVariant, QString, QUrl, QVariant};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -9,6 +11,11 @@ use serde_json::Value;
 pub fn to_qml(value: &impl Serialize) -> QVariant {
     // Structures of numbers, words and lists cannot fail to serialise.
     serde_json::to_value(value).map_or_else(|_| QVariant::default(), convert)
+}
+
+/// The path of a file that a dialog has given us.
+pub fn path(file: &QUrl) -> Option<PathBuf> {
+    file.to_local_file().map(|path| PathBuf::from(path.to_string()))
 }
 
 fn convert(value: Value) -> QVariant {

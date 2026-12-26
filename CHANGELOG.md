@@ -30,7 +30,9 @@ The first version. Unpack it, start `locutura-window`, choose your game.
 
 - A panel over the game on Shift+F1 that leaves the keyboard to the game; a window for the cast, the voices and the settings, in
   light and dark, by keyboard and for screen readers; and a command line that can do the same.
-- Everything is in the download. Nothing is fetched and nobody is contacted unless you ask for it.
+- Everything is in the download. Nothing is fetched and nobody is contacted unless you ask for it, and "Stay offline" makes
+  sure of that.
+- Nothing that is said is ever stored. "Delete everything…" at the end of the settings removes what else Locutura has written.
 - With a language model of your own, Locutura describes the picture.
 
 **Known limits**

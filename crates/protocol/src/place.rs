@@ -29,8 +29,11 @@ fn told_by(variable: impl Fn(&str) -> Option<PathBuf>, windows: bool) -> PathBuf
     } else {
         folder("XDG_CONFIG_HOME").or_else(|| folder("HOME").map(|home| home.join(".config")))
     };
-    // Without any of them the reader has nowhere to keep things, and will say so itself.
-    usual.unwrap_or_else(env::temp_dir).join("locutura")
+    // Without any of them the reader has nowhere to keep things, and will say so itself. This stands for a folder
+    // that is not there: one that everybody can write to would be no place to meet.
+    usual
+        .unwrap_or_else(|| PathBuf::from(if windows { r"C:\nonexistent" } else { "/nonexistent" }))
+        .join("locutura")
 }
 
 fn address_for(home: &Path) -> PathBuf {
@@ -70,6 +73,14 @@ mod tests {
         let only = |wanted: &'static str| move |name: &str| (name == wanted).then(|| root("ada"));
         assert_eq!(told_by(only("HOME"), false), root("ada").join(".config").join("locutura"));
         assert_eq!(told_by(only("LOCALAPPDATA"), true), root("ada").join("locutura"));
+    }
+
+    #[test]
+    fn without_a_home_nobody_meets_where_everybody_can_write() {
+        for windows in [false, true] {
+            let nowhere = told_by(|_| None, windows);
+            assert!(!nowhere.starts_with(env::temp_dir()) && !nowhere.exists(), "{nowhere:?}");
+        }
     }
 
     #[test]

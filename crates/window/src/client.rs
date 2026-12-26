@@ -10,8 +10,8 @@ use std::sync::{Arc, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use interprocess::local_socket::{GenericFilePath, Stream, ToFsName as _, traits::Stream as _};
-use locutura_protocol::{Letter, Reply};
+use interprocess::local_socket::Stream;
+use locutura_protocol::{Letter, Reply, knock};
 use serde::Deserialize;
 
 /// How long a reader may take to start before we give up on it.
@@ -110,13 +110,16 @@ fn deliver(
 }
 
 fn reach(address: &Path, start: &impl Fn() -> Result<(), String>) -> Result<Stream, String> {
-    if let Ok(stream) = call(address) {
-        return Ok(stream);
+    match knock(address) {
+        Ok(stream) => return Ok(stream),
+        // Another reader would find no better place.
+        Err(why) if why.kind() == io::ErrorKind::PermissionDenied => return Err(why.to_string()),
+        Err(_) => {}
     }
     start()?;
     let begun = Instant::now();
     loop {
-        match call(address) {
+        match knock(address) {
             Ok(stream) => return Ok(stream),
             Err(why) if begun.elapsed() > PATIENCE => {
                 return Err(format!(
@@ -127,10 +130,6 @@ fn reach(address: &Path, start: &impl Fn() -> Result<(), String>) -> Result<Stre
             Err(_) => thread::sleep(KNOCK),
         }
     }
-}
-
-fn call(address: &Path) -> io::Result<Stream> {
-    Stream::connect(address.to_fs_name::<GenericFilePath>()?)
 }
 
 fn post(mut stream: &Stream, letter: &Letter) -> io::Result<()> {

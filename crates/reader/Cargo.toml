@@ -34,9 +34,5 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 # With the encryption that `casting` has chosen.
 ureq = { version = "3.6", default-features = false }
 
-[target.'cfg(windows)'.dependencies]
-widestring = "1"
-
-
 [lints]
 workspace = true

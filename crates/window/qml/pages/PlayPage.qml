@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Dialogs as Desktop
 import Locutura
 
 // The line that is being spoken, what stands in the way, and the choice of the game. Everything that the
@@ -29,6 +30,17 @@ Page {
             pageWanted("cast");
         else
             play.tryAgain();
+    }
+
+    Desktop.FileDialog {
+        id: picture
+
+        objectName: "picture"
+        title: "Save a picture of the game"
+        fileMode: Desktop.FileDialog.SaveFile
+        nameFilters: ["Pictures (*.png)"]
+        defaultSuffix: "png"
+        onAccepted: play.savePicture(selectedFile)
     }
 
     Repeater {
@@ -97,6 +109,13 @@ Page {
                     text: "Mark the text box…"
                     enabled: now.view.reading
                     onClicked: page.markingWanted()
+                }
+
+                Button {
+                    symbol: "camera"
+                    text: "Save a picture…"
+                    enabled: now.view.reading
+                    onClicked: picture.open()
                 }
             }
 

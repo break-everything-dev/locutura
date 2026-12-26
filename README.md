@@ -27,7 +27,8 @@ readers.
   Locutura press "next" when a line has been spoken. The speed changes in the middle of a word if you like.
 - **Sees more than the text box.** Sounds that are written into the picture ("CRASH"), places, chapter titles and
   choices are read when nobody is speaking.
-- **Works without the internet.** The voices are part of the download. Nothing you play leaves your computer.
+- **Works without the internet.** The voices are part of the download, and what is read to you stays on your computer.
+  Only if you look a game up is its title sent, and only an assistant that you have set up yourself gets pictures.
 - **A window or a terminal.** What one can do, the other can do as well.
 
 ![What is being said, and by whom](docs/images/play.png)
@@ -100,13 +101,19 @@ started. These are all it can contact; each learns the internet address of your 
 | `api.nuget.org` | ONNX Runtime, if your copy came without it | when you fetch it |
 | an address of yours | a language model that you run or have chosen. **It gets the title of a game, or a small picture of it** | when you look up a game with it, or have a picture described |
 
-With `offline` in the settings it asks nobody at all.
+With `offline` in the settings it contacts nobody outside your computer; an assistant that runs on it still works. The
+interface of the Visual Novel Database is free for uses that are not commercial, so ask them first if you build
+something commercial on Locutura.
+
+ONNX Runtime, the library that runs the voices, would report to Microsoft which processor and system you have. Locutura
+silences it before it is opened, and does not open it otherwise.
 
 ## Removing it
 
-`locutura uninstall` lists what it deletes and asks: settings, the profiles of your games, fetched files, the log, and the
-key of your assistant in the credential store. Then delete the folder that you unpacked. That is all; Locutura
-changes nothing else on your system. By hand:
+At the end of the page *Settings* there is "Delete everything…". `locutura uninstall` in a terminal does the same: it lists
+what it deletes and asks, and closes Locutura. That is about the settings, the profiles of your games, fetched files,
+the log, and the key of your assistant in the credential store. Then delete the folder that you unpacked. That is all;
+Locutura changes nothing else on your system. By hand, after quitting Locutura with a right click on its icon:
 
 | | |
 |---|---|

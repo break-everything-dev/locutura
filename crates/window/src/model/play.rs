@@ -6,12 +6,15 @@ use serde::Serialize;
 
 use super::engines::lacks_essentials;
 use super::known::{Connection, Known};
+use super::words::Choice;
 
 /// What the page shows besides the line that is being spoken.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct View {
     /// The windows that could be read.
     pub targets: Vec<Row>,
+    /// Which profile to read them with: the one that fits, or one of these. Empty if there is nothing to choose.
+    pub profiles: Vec<Choice>,
     /// Whether the reader is there, so that it can be asked for them.
     pub connected: bool,
     /// What stands in the way, the most important first.
@@ -52,6 +55,7 @@ pub fn view(known: &Known) -> View {
     View {
         connected,
         targets: targets(known),
+        profiles: profiles(known),
         obstacles: obstacles(known),
         advice: advice(known),
         delay: delay(known),
@@ -72,6 +76,15 @@ fn advice(known: &Known) -> Vec<Obstacle> {
     })
     .into_iter()
     .collect()
+}
+
+fn profiles(known: &Known) -> Vec<Choice> {
+    let games = known.games.iter().map(|game| Choice::new(&game.id, &game.title));
+    if known.games.is_empty() {
+        Vec::new()
+    } else {
+        [Choice::new("", "The one that fits")].into_iter().chain(games).collect()
+    }
 }
 
 fn targets(known: &Known) -> Vec<Row> {
@@ -148,6 +161,15 @@ mod tests {
         let rows = view(&known).targets;
         assert_eq!(rows.iter().map(|row| row.key.as_str()).collect::<Vec<_>>(), ["3", "1", "2"]);
         assert!(rows[0].watched && !rows[1].watched);
+    }
+
+    #[test]
+    fn a_game_can_be_read_with_the_profile_of_another() {
+        let mut known = Known::default();
+        assert_eq!(view(&known).profiles, []);
+        known.games.push(locutura_protocol::ProfileEntry { id: "one".into(), title: "One".into(), cast: 0 });
+        let keys: Vec<_> = view(&known).profiles.into_iter().map(|choice| choice.key).collect();
+        assert_eq!(keys, ["", "one"]);
     }
 
     #[test]

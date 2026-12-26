@@ -1,8 +1,10 @@
-//! Says something, writes it to a file and tells how long it took.
+//! Has something said and tells how long it took. What is said is thrown away, as everywhere in Locutura, unless
+//! somebody wants to listen to it.
 //!
 //! ```text
-//! say ENGINE VOICE FOLDER TEXT…          one line, to FOLDER/00.wav
-//! say ENGINE VOICE FOLDER --lines FILE   every line of a file, to FOLDER/00.wav, 01.wav …
+//! say ENGINE VOICE TEXT…                   one line
+//! say ENGINE VOICE --lines FILE            every line of a file
+//! say --keep FOLDER ENGINE VOICE …         the same, and writes it to FOLDER/00.wav, 01.wav …
 //! ```
 //!
 //! `LOCUTURA_ONNXRUNTIME` is the library, `LOCUTURA_MODELS` the folder with the files of Phonon. Times are processor
@@ -16,8 +18,12 @@ use locutura_speech::{Line, open};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments: Vec<String> = env::args().skip(1).collect();
-    let [engine, voice, folder, text @ ..] = arguments.as_slice() else {
-        return Err("Usage: say ENGINE VOICE FOLDER TEXT… | say ENGINE VOICE FOLDER --lines FILE".into());
+    let (folder, arguments) = match arguments.as_slice() {
+        [flag, folder, rest @ ..] if flag == "--keep" => (Some(Path::new(folder)), rest),
+        all => (None, all),
+    };
+    let [engine, voice, text @ ..] = arguments else {
+        return Err("Usage: say [--keep FOLDER] ENGINE VOICE TEXT… | say … --lines FILE".into());
     };
     let lines: Vec<String> = match text {
         [flag, file] if flag == "--lines" => fs::read_to_string(file)?.lines().map(str::to_owned).collect(),
@@ -31,7 +37,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let clock = Clock::start();
     engine.prepare(voice)?;
     println!("voice ready in {:.0} ms", clock.milliseconds());
-    fs::create_dir_all(folder)?;
+    if let Some(folder) = folder {
+        fs::create_dir_all(folder)?;
+    }
     let rate = engine.sample_rate();
     let (mut firsts, mut spent, mut seconds) = (Vec::new(), 0.0, 0.0);
     for (number, text) in lines.iter().enumerate() {
@@ -48,7 +56,9 @@ fn main() -> Result<(), Box<dyn Error>> {
             "{number:02}  first {first:5.1} ms  all {all:6.1} ms  {:5.2} s  {text}",
             samples.len() as f32 / rate as f32
         );
-        write(&Path::new(folder).join(format!("{number:02}.wav")), rate, &samples)?;
+        if let Some(folder) = folder {
+            write(&folder.join(format!("{number:02}.wav")), rate, &samples)?;
+        }
         firsts.push(first);
         spent += all / 1000.0;
         seconds += samples.len() as f32 / rate as f32;

@@ -6,9 +6,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 use std::{env, fmt};
 
-use interprocess::local_socket::traits::Stream as _;
-use interprocess::local_socket::{GenericFilePath, Stream, ToFsName as _};
-use locutura_protocol::{Answer, Letter, News, Reply, Request, VERSION, address};
+use interprocess::local_socket::Stream;
+use locutura_protocol::{Answer, Letter, News, Reply, Request, VERSION, address, knock};
 
 /// How long the reader may take to start.
 const PATIENCE: Duration = Duration::from_secs(15);
@@ -48,7 +47,10 @@ pub struct Client {
 impl Client {
     /// Connects to the reader that is running.
     pub fn call() -> Result<Self, Trouble> {
-        let stream = knock().map_err(|_| Trouble::NotRunning)?;
+        let stream = knock(&address()).map_err(|error| match error.kind() {
+            io::ErrorKind::PermissionDenied => Trouble::Failed(error.to_string()),
+            _ => Trouble::NotRunning,
+        })?;
         let mut client = Self { line: BufReader::new(stream), asked: 0 };
         match client.ask(Request::Hello { version: VERSION }) {
             // It was about to end when we came in.
@@ -127,10 +129,6 @@ impl Client {
 }
 
 const BROKEN: &str = "The reader has ended.";
-
-fn knock() -> io::Result<Stream> {
-    Stream::connect(address().to_fs_name::<GenericFilePath>()?)
-}
 
 /// Starts ourselves once more, as the reader, and leaves it to itself.
 fn start() -> Result<(), Trouble> {

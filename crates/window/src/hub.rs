@@ -117,6 +117,12 @@ impl Hub {
         }
     }
 
+    /// Writes nothing down any more, because everything that has been is about to be deleted.
+    pub fn forget(&self) {
+        let remembered = self.remembered.take();
+        self.remembered.replace(remembered.without_a_file());
+    }
+
     /// Calls the listener whenever something happens, until it returns `false`.
     pub fn listen(&self, listener: impl Fn(&Happening) -> bool + 'static) {
         self.listeners.borrow_mut().push(Box::new(listener));
@@ -346,7 +352,7 @@ impl Hub {
         if self.attempts.get() <= ATTEMPTS {
             self.connect();
         } else {
-            let why = "The reader keeps ending by itself. “locutura doctor” in a terminal may know why.";
+            let why = "The reader keeps ending by itself. “locutura service” in a terminal shows why.";
             self.known.borrow_mut().connection = Connection::Unreachable(why.into());
             self.tell(&Happening::Changed);
         }

@@ -1,3 +1,5 @@
+use std::net::IpAddr;
+
 use serde::{Deserialize, Serialize};
 
 /// What the player can decide. The window and the command line offer all of it.
@@ -7,7 +9,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// Contact nobody, whatever is asked for.
+    /// Contact nobody outside this computer, whatever is asked for. An assistant on it may still be asked.
     pub offline: bool,
     /// What is read, and what happens when the player goes on.
     pub reading: Reading,
@@ -172,6 +174,32 @@ pub enum Theme {
     Dark,
 }
 
+impl Settings {
+    /// Whether there is an assistant that may be asked: any at all, or only one on this computer if the player wants
+    /// to stay offline.
+    pub fn may_ask_assistant(&self) -> bool {
+        self.assistant.kind != AssistantKind::None && (!self.offline || self.assistant.is_on_this_computer())
+    }
+}
+
+impl Assistant {
+    /// Whether its server runs on this computer, so that nothing that is said to it leaves the computer. In doubt,
+    /// it does not.
+    pub fn is_on_this_computer(&self) -> bool {
+        let Some((_, rest)) = self.address.split_once("://") else { return false };
+        let server = rest.split(['/', '?', '#', '\\']).next().unwrap_or_default().to_ascii_lowercase();
+        // Whatever stands before an "@" is not the server.
+        if server.contains('@') {
+            return false;
+        }
+        let host = match server.strip_prefix('[') {
+            Some(rest) => rest.split(']').next().unwrap_or_default(),
+            None => server.split(':').next().unwrap_or_default(),
+        };
+        host == "localhost" || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+    }
+}
+
 impl Default for Reading {
     fn default() -> Self {
         Self {
@@ -231,3 +259,35 @@ pub const PACES: std::ops::RangeInclusive<f32> = 0.5..=3.0;
 
 /// The smallest and the largest letters of the window.
 pub const LETTERS: std::ops::RangeInclusive<f32> = 1.0..=2.0;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn staying_offline_leaves_an_assistant_on_this_computer() {
+        let ask = |offline, address: &str| {
+            let assistant =
+                Assistant { kind: AssistantKind::Ollama, address: address.to_owned(), model: String::new() };
+            Settings { offline, assistant, ..Settings::default() }.may_ask_assistant()
+        };
+        for here in ["http://localhost:11434", "http://127.0.0.1/v1", "http://[::1]:8080", "http://LOCALHOST"]
+        {
+            assert!(ask(true, here), "{here}");
+        }
+        for elsewhere in [
+            "https://models.example",
+            "http://192.168.0.5:11434",
+            "http://localhost.models.example",
+            "http://127.0.0.1.models.example",
+            "http://localhost:1@models.example",
+            "http://models.example/localhost",
+            "http://workshop",
+            "localhost",
+            "",
+        ] {
+            assert!(!ask(true, elsewhere) && ask(false, elsewhere), "{elsewhere}");
+        }
+        assert!(!Settings::default().may_ask_assistant(), "there is none");
+    }
+}

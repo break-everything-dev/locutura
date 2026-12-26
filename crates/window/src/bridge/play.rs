@@ -1,9 +1,14 @@
 //! Choosing the game.
 
-use cxx_qt_lib::{QString, QVariant};
-use locutura_protocol::Request;
+use std::fs;
+
+use base64::Engine as _;
+use base64::prelude::BASE64_STANDARD;
+use cxx_qt_lib::{QString, QUrl, QVariant};
+use locutura_protocol::{Answer, Request};
 
 use super::shows_a_view;
+use super::value::path;
 use crate::hub::hub;
 use crate::model::play::{View, view};
 
@@ -14,6 +19,8 @@ pub mod qobject {
         type QString = cxx_qt_lib::QString;
         include!("cxx-qt-lib/qvariant.h");
         type QVariant = cxx_qt_lib::QVariant;
+        include!("cxx-qt-lib/qurl.h");
+        type QUrl = cxx_qt_lib::QUrl;
     }
 
     extern "RustQt" {
@@ -26,9 +33,13 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "lookAgain"]
         fn look_again(self: &Play);
-        /// Reads the window with this key.
+        /// Reads the window with this key, with this profile or, without one, with the one that fits.
         #[qinvokable]
-        fn watch(self: &Play, key: &QString);
+        fn watch(self: &Play, key: &QString, profile: &QString);
+        /// Saves a picture of the game to a file, in its full size.
+        #[qinvokable]
+        #[cxx_name = "savePicture"]
+        fn save_picture(self: &Play, file: &QUrl);
         /// Stops reading it.
         #[qinvokable]
         fn leave(self: &Play);
@@ -60,10 +71,29 @@ impl qobject::Play {
         hub().send(Request::Targets);
     }
 
-    fn watch(&self, key: &QString) {
+    fn watch(&self, key: &QString, profile: &QString) {
         if let Ok(target) = key.to_string().parse() {
-            hub().send(Request::Watch { target, profile: None });
+            let profile = Some(profile.to_string()).filter(|profile| !profile.is_empty());
+            hub().send(Request::Watch { target, profile });
         }
+    }
+
+    fn save_picture(&self, file: &QUrl) {
+        let Some(file) = path(file) else { return };
+        hub().ask(Request::Picture { widest: u32::MAX }, move |hub, answer| {
+            let saved = match answer {
+                Ok(Answer::Picture { png }) => BASE64_STANDARD
+                    .decode(png)
+                    .map_err(|why| why.to_string())
+                    .and_then(|png| fs::write(&file, png).map_err(|why| why.to_string()))
+                    .map_err(|why| format!("{} could not be written: {why}.", file.display())),
+                Ok(_) => return,
+                Err(why) => Err(why),
+            };
+            if let Err(why) = saved {
+                hub.notice(why);
+            }
+        });
     }
 
     fn leave(&self) {

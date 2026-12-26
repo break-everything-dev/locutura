@@ -72,8 +72,9 @@ fn within_time<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
     }
 }
 
-/// Takes a picture of the whole screen if somebody wants to look at it later.
-fn photograph(name: &str) {
+/// Takes a picture of this part of the screen if somebody wants to look at it later. What else is on a desktop does
+/// not belong in it.
+fn photograph(name: &str, part: OnScreen) {
     let Some(folder) = env::var_os("LOCUTURA_PICTURES").map(PathBuf::from) else { return };
     // What has just been opened is still being drawn.
     thread::sleep(Duration::from_millis(1500));
@@ -81,14 +82,17 @@ fn photograph(name: &str) {
     let mut photographer = if cfg!(windows) {
         let mut command = Command::new("powershell");
         let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/photograph-desktop.ps1");
-        command.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script]);
+        let OnScreen { left, top, width, height } = part;
+        command.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script]).arg(&file);
+        command.args([left.to_string(), top.to_string(), width.to_string(), height.to_string()]);
         command
     } else {
         let mut command = Command::new("import");
-        command.args(["-window", "root"]);
+        // The screen of a test on Linux is its own and holds nothing else.
+        command.args(["-window", "root"]).arg(&file);
         command
     };
-    assert!(photographer.arg(file).status().unwrap().success(), "no picture of {name}");
+    assert!(photographer.status().unwrap().success(), "no picture of {name}");
 }
 
 /// Whether one place lies within another.
@@ -118,7 +122,7 @@ fn every_window_can_be_seen_and_the_panel_leaves_the_keyboard_to_the_game() {
     let window = Running::start("locutura-window", &[]);
     let place = window.shows("Locutura").place;
     assert!(place.width >= 700 && place.height >= 500, "it is large enough to be read: {place:?}");
-    photograph("first-start");
+    photograph("first-start", place);
 
     // Windows gives the keyboard to what people have started themselves, and to what they click on. At the
     // bottom left there is nothing to press.
@@ -126,10 +130,8 @@ fn every_window_can_be_seen_and_the_panel_leaves_the_keyboard_to_the_game() {
     within_time("the window has the keyboard", || window.has_keyboard().then_some(()));
     press("Alt+F4".parse().unwrap()).unwrap();
     window.hides("Locutura");
-    photograph("closed");
     assert!(Running::start("locutura-window", &[]).0.wait().unwrap().success());
-    window.shows("Locutura");
-    photograph("opened-again");
+    photograph("opened-again", window.shows("Locutura").place);
 
     let mut game = Running::start("mock-game", &["--borderless", "--puppet"]);
     game.0.stdin.as_mut().unwrap().write_all(b"show 4 60000\nfront\n").unwrap();
@@ -141,7 +143,7 @@ fn every_window_can_be_seen_and_the_panel_leaves_the_keyboard_to_the_game() {
 
     press("Shift+F1".parse().unwrap()).unwrap();
     let panel = window.shows(PANEL);
-    photograph("panel");
+    photograph("panel", screen);
     assert!(panel.place.width >= 200 && panel.place.height >= 200, "{:?}", panel.place);
     assert!(lies_in(panel.place, screen), "{:?} is not within {screen:?}", panel.place);
     assert!(game.has_keyboard(), "the game keeps the keyboard");
@@ -160,12 +162,21 @@ fn every_window_can_be_seen_and_the_panel_leaves_the_keyboard_to_the_game() {
     within_time("the marking lies exactly on the game", || {
         (window.shows(MARKING).place == screen).then_some(())
     });
-    photograph("marking");
+    photograph("marking", screen);
     within_time("the marking has the keyboard", || window.has_keyboard().then_some(()));
     window.hides(PANEL);
     press("Alt+F4".parse().unwrap()).unwrap();
     window.hides(MARKING);
     let _ = beside_the_window("locutura").arg("quit").status();
     drop((window, game));
+
+    // Whoever has never closed the window before is asked what closing means, but that must not keep a program that
+    // is told to end.
+    fs::remove_file(home.join("window.json")).unwrap();
+    let mut window = Running::start("locutura-window", &[]);
+    window.shows("Locutura");
+    assert!(locutura_protocol::dismiss_window(), "the window leaves when it is asked to");
+    within_time("the program has ended", || window.0.try_wait().unwrap());
+    let _ = beside_the_window("locutura").arg("quit").status();
     let _ = fs::remove_dir_all(home);
 }

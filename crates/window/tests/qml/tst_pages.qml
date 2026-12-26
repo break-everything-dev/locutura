@@ -51,6 +51,30 @@ Item {
             verify(saved.voices[0].chosen_by_player);
         }
 
+        function test_a_voice_says_whatever_it_is_given() {
+            begin("playing", true);
+            show("voices");
+            find("Words to hear").text = "Mind the step.";
+            click(all(main.window.contentItem).find(item => item.text === "Hear" && item.Accessible.description === "Isla"));
+            const heard = lastAsked("hear");
+            compare(heard.text, "Mind the step.");
+            compare(heard.voice.voice, "isla");
+        }
+
+        // The program that knows how to delete everything is not there in a test, and that is what is said.
+        function test_whoever_removes_locutura_is_told_how_it_went() {
+            begin("playing", true);
+            show("settings");
+            press("Delete everything…");
+            see("That cannot be undone.");
+            press("Keep the profiles of my games");
+            press("Cancel");
+            press("Delete everything…");
+            press("Delete it");
+            see("Nothing has been deleted");
+            find("Quit Locutura");
+        }
+
         function test_looking_a_game_up() {
             begin("playing", true);
             show("cast");

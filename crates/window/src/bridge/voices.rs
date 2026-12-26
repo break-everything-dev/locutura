@@ -62,9 +62,9 @@ pub mod qobject {
         /// `all`, `women` or `men`.
         #[cxx_name = "setSort"]
         fn set_sort(self: Pin<&mut VoiceList>, sort: QString);
-        /// Says a sentence in this voice.
+        /// Says these words in this voice, or without any a sentence of its own.
         #[qinvokable]
-        fn hear(self: &VoiceList, key: &QString);
+        fn hear(self: &VoiceList, key: &QString, words: &QString);
     }
 
     impl cxx_qt::Initialize for Engines {}
@@ -155,7 +155,7 @@ impl qobject::VoiceList {
         }
     }
 
-    fn hear(&self, key: &QString) {
+    fn hear(&self, key: &QString, words: &QString) {
         let voice = VoiceChoice {
             engine: self.engine.to_string(),
             voice: key.to_string(),
@@ -163,6 +163,7 @@ impl qobject::VoiceList {
             pace: 1.0,
             chosen_by_player: false,
         };
-        hub().send(Request::Hear { voice, text: None });
+        let text = Some(words.to_string()).filter(|words| !words.trim().is_empty());
+        hub().send(Request::Hear { voice, text });
     }
 }

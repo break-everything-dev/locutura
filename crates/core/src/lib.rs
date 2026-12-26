@@ -17,8 +17,10 @@
 
 mod area;
 mod attribution;
+mod change;
 mod character;
 mod echoes;
+mod explained;
 mod follower;
 mod look;
 mod pacing;
@@ -32,8 +34,10 @@ mod voice;
 
 pub use area::{Area, AreaError, PixelArea};
 pub use attribution::{Attributed, Attribution};
+pub use change::{Change, NARRATOR, change, pronounce};
 pub use character::{AgeGroup, Basis, Character, CharacterId, Fact, Gender};
 pub use echoes::Echoes;
+pub use explained::{EXPLAINED, Explained, explain};
 pub use follower::Follower;
 pub use look::{Look, SeenLine, SeenWord};
 pub use pacing::{Order, Pacing, Ticket};

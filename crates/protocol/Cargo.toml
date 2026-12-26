@@ -11,8 +11,14 @@ authors.workspace = true
 [dependencies]
 locutura-core.workspace = true
 locutura-platform.workspace = true
+interprocess = "2.4"
 serde.workspace = true
+
+[dev-dependencies]
 serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+widestring = "1"
 
 [lints]
 workspace = true

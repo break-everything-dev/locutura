@@ -204,8 +204,36 @@ fn offline_means_that_nobody_is_asked() {
     let research = Research::new(http.clone(), &settings, None);
     assert_eq!(research.search("x"), Err(ResearchError::Offline));
     assert_eq!(research.look_up("vndb:v900001"), Err(ResearchError::Offline));
-    assert_eq!(research.look_up("assistant:x"), Err(ResearchError::Offline));
     assert_eq!(http.addresses(), Vec::<String>::new());
+
+    let mut settings = settings;
+    settings.assistant.kind = AssistantKind::Ollama;
+    settings.assistant.address = "http://192.0.2.7:11434".into();
+    let research = Research::new(http.clone(), &settings, None);
+    assert_eq!(research.search("x"), Err(ResearchError::Offline));
+    assert_eq!(research.look_up("assistant:x"), Err(ResearchError::Offline));
+    assert_eq!(research.describe(b"png"), Err(ResearchError::Offline));
+    assert_eq!(http.addresses(), Vec::<String>::new());
+}
+
+#[test]
+fn offline_an_assistant_on_this_computer_is_still_asked_and_nobody_else() {
+    let http = game();
+    let mut settings = Settings { offline: true, ..Settings::default() };
+    settings.assistant.kind = AssistantKind::Ollama;
+    settings.assistant.model = "seer".into();
+    let research = Research::new(http.clone(), &settings, None);
+    let found = research.search("x").unwrap();
+    assert_eq!(found.games.iter().map(|game| &*game.key).collect::<Vec<_>>(), ["assistant:x"]);
+    assert_eq!(found.remarks, [ResearchError::Offline.to_string()]);
+    assert_eq!(research.look_up("vndb:v900001"), Err(ResearchError::Offline));
+    let _ = research.look_up("assistant:x");
+    let _ = research.describe(b"png");
+    let asked = http.addresses();
+    assert!(
+        asked.len() == 2 && asked.iter().all(|one| one.starts_with("http://localhost:11434/")),
+        "{asked:?}"
+    );
 }
 
 #[test]
