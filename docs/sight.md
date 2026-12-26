@@ -121,9 +121,9 @@ marked. (The films are not part of this repository.)
 
 | | words right | too many |
 |---|---|---|
-| The sample game, 24 lines at 30 letters a second | 246 of 246 | 8 |
+| The sample game, 24 lines at 30 letters a second | 246 of 246 | 9 |
 | The same, stopped at random for 0.1 to 0.3 s | 244 of 246 | 11 |
-| The box drawn so far down that it holds the row of buttons | 246 of 246 | 8 |
+| The box drawn so far down that it holds the row of buttons | 246 of 246 | 9 |
 | Other font, border, colour, no box, a moving picture, one after the other | 185 of 185 | 6 |
 | Full HD, on a machine that made the game stop for up to 0.7 s | 193 of 196 | 3 |
 | Full pages of text, area found by itself | 107 of 125 | 51 |
