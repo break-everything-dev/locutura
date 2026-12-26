@@ -22,6 +22,9 @@ The first version.
   rest. The reader itself runs in the background and has no window.
 - Files that are needed are fetched when you ask for it, from where and under which licence is said before, and a
   connection that breaks costs nothing.
+- The text box is kept once a few lines could be read well there, also for the next session, and a line is never
+  said twice because the box, the window or a menu has moved.
+- `locutura play` says what is still to be done: files, better voices, the text box, and who is in the game.
 - `locutura uninstall` leaves nothing behind.
 - If something fails, the reader says so and goes on with the next line. A damaged file is repaired by fetching it again.
 - From the last letter of a clause to its first sound it takes a quarter of a second or less, on two cores and without
