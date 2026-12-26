@@ -13,7 +13,7 @@ mod parts;
 mod spoken_form;
 
 use self::name_in_text::{Habits, candidate};
-use self::names::{Match, find};
+use self::names::{Match, OnPlate, find, on_plate};
 use self::parts::{Manner, Parts};
 use self::spoken_form::spoken_form;
 use crate::text::{OptionMark, has_words, option_mark};
@@ -47,6 +47,7 @@ pub struct Attribution {
     /// Lines with a name that were in quotation marks, less those that were not.
     quoted: i32,
     recent: Vec<CharacterId>,
+    strangers: Vec<Stranger>,
     /// Who was named last, so that the name is not said again before every line.
     announced: Option<CharacterId>,
     passage: Passage,
@@ -61,6 +62,17 @@ pub struct Attributed {
     /// Somebody who speaks for the first time and is not in the cast. Add them to the profile, or they
     /// are new again the next time.
     pub newcomer: Option<Character>,
+    /// Somebody who was new not long ago, or is new now, and is certain to be somebody. Until then a name may
+    /// be a word from a menu that has been taken for one. It is not worth remembering.
+    pub proven: Option<CharacterId>,
+}
+
+/// Somebody who is not certain to be somebody.
+#[derive(Debug)]
+struct Stranger {
+    id: CharacterId,
+    /// The text in which the name was seen last.
+    seen: PassageId,
 }
 
 #[derive(Debug, Default)]
@@ -88,11 +100,7 @@ impl Attribution {
             Happening::Began { passage, name } => {
                 self.passage =
                     Passage { id: *passage, begins: true, sentence_begins: true, ..Passage::default() };
-                let newcomer = name.as_deref().and_then(|name| {
-                    (self.has_plates, self.passage.has_plate) = (true, true);
-                    self.give_floor_to(name, profile)
-                });
-                Attributed { newcomer, ..Attributed::default() }
+                name.as_deref().map_or_else(Attributed::default, |name| self.take_plate(name, profile))
             }
             Happening::Clause { text, ends_sentence, own_line, .. } => {
                 let attributed = self.clause(text, *ends_sentence, *own_line, profile, reading);
@@ -119,10 +127,10 @@ impl Attribution {
         profile: &Profile,
         reading: &Reading,
     ) -> Attributed {
-        let (text, newcomer) = self.take_name(text, own_line, profile);
+        let (text, who) = self.take_name(text, own_line, profile);
         let begins = std::mem::replace(&mut self.passage.begins, false);
         if text.is_empty() {
-            return Attributed { newcomer, ..Attributed::default() };
+            return who;
         }
         let teller = match &profile.told_by {
             Some(id) if profile.cast.iter().any(|person| person.id == *id) => Speaker::Character(id.clone()),
@@ -134,7 +142,7 @@ impl Attribution {
         {
             self.passage.lists_options = true;
             let choice = (teller, Kind::Choice, option.to_owned());
-            return Attributed { utterances: self.utterances(vec![choice], true, reading), newcomer };
+            return Attributed { utterances: self.utterances(vec![choice], true, reading), ..who };
         }
         let quotes = self.quotes_matter(text);
         let mut said = Vec::new();
@@ -148,40 +156,73 @@ impl Attribution {
             };
             said.push((speaker, kind, text));
         }
-        Attributed { utterances: self.utterances(said, ends, reading), newcomer }
+        Attributed { utterances: self.utterances(said, ends, reading), ..who }
     }
 
     /// Takes a name off the beginning of the text, if there is one, and lets that character speak.
-    fn take_name<'a>(
-        &mut self,
-        text: &'a str,
-        own_line: bool,
-        profile: &Profile,
-    ) -> (&'a str, Option<Character>) {
+    fn take_name<'a>(&mut self, text: &'a str, own_line: bool, profile: &Profile) -> (&'a str, Attributed) {
         let passage = &self.passage;
         if passage.has_plate || !(passage.begins || passage.sentence_begins) {
-            return (text.trim(), None);
+            return (text.trim(), Attributed::default());
         }
-        let Some(candidate) = candidate(text, own_line) else { return (text.trim(), None) };
+        let Some(candidate) = candidate(text, own_line) else {
+            return (text.trim(), Attributed::default());
+        };
         let in_cast = matches!(find(&profile.cast, candidate.name, &self.recent), Match::Known(_));
         if !in_cast && !passage.begins || !self.habits.believes(&candidate, in_cast, self.has_plates) {
-            return (text.trim(), None);
+            return (text.trim(), Attributed::default());
         }
-        let newcomer = self.give_floor_to(candidate.name, profile);
+        let who = self.give_floor_to(candidate.name, profile, false);
         (self.passage.parts, self.passage.quotes) = (Parts::default(), None);
-        (candidate.rest, newcomer)
+        (candidate.rest, who)
     }
 
-    /// From now on, whoever has this name speaks. Returns them if they are new.
-    fn give_floor_to(&mut self, name: &str, profile: &Profile) -> Option<Character> {
+    /// Lets speak whoever stands where names stand, if that can be a name. On a whole page of text, or in a
+    /// menu, whole sentences stand there, and numbers out of the scenery.
+    fn take_plate(&mut self, name: &str, profile: &Profile) -> Attributed {
+        let is_known = matches!(find(&profile.cast, name, &self.recent), Match::Known(_));
+        let has_place = profile.areas.name.is_some();
+        match on_plate(name, has_place) {
+            OnPlate::Text(text) if !is_known => {
+                let text = Utterance {
+                    passage: self.passage.id,
+                    speaker: Speaker::Narrator,
+                    kind: Kind::Narration,
+                    text: spoken_form(text),
+                    ends_sentence: true,
+                };
+                Attributed { utterances: vec![text], ..Attributed::default() }
+            }
+            OnPlate::Nothing if !is_known => Attributed::default(),
+            found => {
+                (self.has_plates, self.passage.has_plate) = (true, true);
+                self.give_floor_to(name, profile, has_place && found == OnPlate::Name)
+            }
+        }
+    }
+
+    /// From now on, whoever has this name speaks. If they are new, `is_sure` is whether nobody can doubt that
+    /// they are somebody. Otherwise a second text has to show the same name.
+    fn give_floor_to(&mut self, name: &str, profile: &Profile, is_sure: bool) -> Attributed {
+        let now = self.passage.id;
+        let mut proven = None;
         let (id, newcomer) = match find(&profile.cast, name, &self.recent) {
             Match::Known(person) => {
                 self.passage.name.clone_from(&person.name);
+                let doubted =
+                    self.strangers.iter().position(|one| one.id == person.id && (is_sure || one.seen != now));
+                proven = doubted.map(|at| self.strangers.swap_remove(at).id);
                 (person.id.clone(), None)
             }
             Match::Stranger(name) => {
                 let newcomer = Character::named(&name);
                 self.passage.name = name;
+                self.strangers.retain(|one| one.id != newcomer.id);
+                if is_sure {
+                    proven = Some(newcomer.id.clone());
+                } else {
+                    self.strangers.push(Stranger { id: newcomer.id.clone(), seen: now });
+                }
                 (newcomer.id.clone(), Some(newcomer))
             }
         };
@@ -189,7 +230,7 @@ impl Attribution {
         self.recent.insert(0, id.clone());
         self.recent.truncate(RECENT);
         self.passage.speaker = Some(id);
-        newcomer
+        Attributed { newcomer, proven, ..Attributed::default() }
     }
 
     /// Whether quotation marks mean anything. Without a name they do. With one they do if the line

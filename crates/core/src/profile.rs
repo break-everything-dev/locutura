@@ -53,6 +53,17 @@ pub struct Areas {
     pub name: Option<Area>,
     /// Whether a person has drawn or approved them. What a person has approved is not searched again.
     pub approved: bool,
+    /// Whether several lines have been read well there. Then nobody searches either, but no person has said
+    /// that it is right, so the player is still asked.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub proven: bool,
+}
+
+impl Areas {
+    /// Whether they stay until a person says otherwise.
+    pub const fn are_kept(&self) -> bool {
+        self.approved || self.proven
+    }
 }
 
 /// How much of a game is spoken by actors.

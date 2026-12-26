@@ -53,6 +53,12 @@ after the box was empty or if the name plate has changed as well.
 A line that begins like the last one is recognised because a text only ever gets longer. A box may be
 empty for 350 ms without the passage being over.
 
+**A line that comes back** after a menu, a hidden box, another place or another size of the window is a new passage,
+but nobody wants to hear it twice (`echoes.rs`). If the last text was heard to its end, and the box was empty for half
+a second since then or has been moved, whatever begins like it is held back until it says something else, a letter in
+twelve forgiven. In a game that types, a text that is there at once is taken for a menu and does not count as a line
+between the two. Two people who say "No." one after the other are still heard twice.
+
 In games that add page to page only the new page is said, and `Finished` is told after each. If the name
 plate changes with it, the new page is a passage of its own.
 
@@ -93,7 +99,10 @@ A **name plate** is matched with the cast: first by the same letters, then witho
 ("Dr.", "-san"), then as a part of a full name if it fits only one, then with one misread letter in names of
 four letters or more, and two from eight letters on. Letters that look the same (I, l, 1; O, 0; rn, m) are no
 mistakes. Remarks such as "(whispering)" are left out. Of "Ada & Ben" the first who is known speaks.
-Anybody else joins the cast. "???" is always the same unknown person, even if the profile lists it as an
+Anybody else joins the cast, if it can be a name: whole sentences are told as text, and numbers are ignored. Somebody
+whose name stands on a known plate is somebody at once. A name in any other place, or an unusual one such as "Voice
+from the radio", has to be seen in two texts. Until then its owner has a voice but is not in the profile, because
+menus and pages show many things where names are expected. "???" is always the same unknown person, even if the profile lists it as an
 alias of somebody: the voice would give the secret away.
 
 **Without a plate** the name may be in the text: `Ada: …`, `[Ada] …`, `Ada「…」`, `Ada "…"`, or on a line

@@ -198,6 +198,7 @@ mod tests {
             brightness: 0.5,
             pace: 1.0,
             quality,
+            alike: Vec::new(),
         }
     }
 

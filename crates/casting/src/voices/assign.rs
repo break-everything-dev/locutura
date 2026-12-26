@@ -1,4 +1,4 @@
-use locutura_core::{AgeGroup, Basis, Character, Profile, VoiceCard, VoiceChoice};
+use locutura_core::{AgeGroup, Basis, Character, Gender, Profile, VoiceCard, VoiceChoice};
 
 use super::{
     fit::{Ensemble, Heard, adjusted, crowding},
@@ -42,8 +42,10 @@ pub fn cast(profile: &mut Profile, engine: &str, cards: &[VoiceCard]) -> bool {
         changed = true;
     }
     for place in waiting {
+        let wish = Wish::of(&profile.cast[place]);
+        let turn = (wish.register == Register::Any).then(|| whose_turn(profile, engine, cards));
         let somebody = &mut profile.cast[place];
-        if let Some(choice) = choose(&ensemble, &Wish::of(somebody), somebody.weight, &heard, engine) {
+        if let Some(choice) = choose_in_turn(&ensemble, &wish, turn, somebody.weight, &heard, engine) {
             heard.extend(hear(&ensemble, &choice, somebody.weight));
             somebody.voices.give(choice);
             changed = true;
@@ -83,6 +85,36 @@ pub(super) fn heard_by_now<'a>(profile: &Profile, engine: &str, ensemble: &Ensem
     let everybody = profile.cast.iter().map(|somebody| (&somebody.voices, somebody.weight));
     let everybody = everybody.chain([(&profile.narrator, weight::NARRATOR)]);
     everybody.filter_map(|(voices, weight)| hear(ensemble, voices.on(engine)?, weight)).collect()
+}
+
+/// Whether the next one of whom nothing is known gets a woman's or a man's voice: they take turns. What is
+/// already there decides, so that it is the same after a restart.
+fn whose_turn(profile: &Profile, engine: &str, cards: &[VoiceCard]) -> Register {
+    let of_unknown = |gender: Gender| {
+        let unknown = profile.cast.iter().filter(|one| Wish::of(one).register == Register::Any);
+        let voices = unknown.filter_map(|one| one.voices.on(engine));
+        voices
+            .filter(|choice| cards.iter().any(|card| card.id == choice.voice && card.gender == gender))
+            .count()
+    };
+    if of_unknown(Gender::Female) > of_unknown(Gender::Male) { Register::Man } else { Register::Woman }
+}
+
+/// Chooses for somebody of whom nothing is known but the name, if there is a `turn`. Otherwise all of them
+/// would sound alike: the best voices of an engine are often those of one kind of people.
+fn choose_in_turn(
+    ensemble: &Ensemble,
+    wish: &Wish,
+    turn: Option<Register>,
+    weight: u32,
+    heard: &[Heard],
+    engine: &str,
+) -> Option<VoiceChoice> {
+    let Some(register) = turn else { return choose(ensemble, wish, weight, heard, engine) };
+    let gender = if register == Register::Man { Gender::Male } else { Gender::Female };
+    let of_that_kind = ensemble.only(gender);
+    let ensemble = if of_that_kind.voices.is_empty() { ensemble } else { &of_that_kind };
+    choose(ensemble, wish, weight, heard, engine)
 }
 
 /// The voice that misses the wish least and is mistaken least for others. Nothing if there are no voices.

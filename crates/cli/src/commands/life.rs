@@ -8,14 +8,19 @@ use crate::client::{Client, Trouble};
 
 /// Ends the reader. If there is none, that is what was wanted.
 pub fn quit() -> Done {
+    say(if end_reader()? { "The reader has ended." } else { "The reader was not running." })
+}
+
+/// Ends the reader and says whether there was one.
+fn end_reader() -> Result<bool, Trouble> {
     match Client::call() {
-        Err(Trouble::NotRunning) => Ok(()),
+        Err(Trouble::NotRunning) => Ok(false),
         Err(trouble) => Err(trouble),
         Ok(mut client) => {
             client.ask(Request::Quit)?;
             // Its files are only free when it has gone.
             while client.next_news().is_ok() {}
-            Ok(())
+            Ok(true)
         }
     }
 }
@@ -36,7 +41,7 @@ pub fn uninstall(keep_profiles: bool, yes: bool) -> Done {
     if !yes && ask_person("Delete it? Type yes.").as_deref() != Some("yes") {
         return Err("Nothing has been deleted.".into());
     }
-    quit()?;
+    end_reader()?;
     // The folder of the reader is only free once its process has ended.
     let mut result = found.delete(!keep_profiles);
     for _ in 0..20 {

@@ -109,13 +109,24 @@ impl Desk {
         self.game.as_ref().map(|game| game.profile.words.clone()).unwrap_or_default()
     }
 
-    /// Somebody speaks who is not in the profile.
-    pub(super) fn welcome(&mut self, newcomer: Character) {
+    /// Somebody speaks who is not in the profile. They get a voice at once, but the profile is only saved
+    /// when it is certain that they are somebody.
+    pub(super) fn welcome(&mut self, mut newcomer: Character) {
         let Some(game) = &mut self.game else { return };
         let id = newcomer.id.clone();
+        if let Some(gender) = game.introductions.of(&newcomer.name) {
+            newcomer.gender = gender;
+        }
         let (engine, voices) = self.engine.as_ref().map_or(("", &[][..]), |duty| (&duty.id, &duty.voices));
         if welcome(&mut game.profile, newcomer, engine, voices) {
+            game.strangers.insert(id.clone());
             self.prepare_voices(Some(&id));
+        }
+    }
+
+    /// Somebody who was new has turned out to be somebody.
+    pub(super) fn remember(&mut self, somebody: &CharacterId) {
+        if self.game.as_mut().is_some_and(|game| game.strangers.remove(somebody)) {
             self.save_profile();
             self.tell_profile();
         }

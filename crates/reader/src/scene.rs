@@ -12,7 +12,7 @@ use crate::desk::Message;
 use crate::eyes::Photo;
 use crate::guard::{guarded, has_stumbled};
 use crate::runner::yield_to_game;
-use crate::world::{AreaFinder, Failure, SceneReader, Sight};
+use crate::world::{AreaFinder, Failure, Places, SceneReader, Sight};
 
 /// What the thread is told.
 pub enum SceneOrder {
@@ -27,12 +27,14 @@ pub enum SceneOrder {
         /// Whether the text in the box is complete.
         waits: bool,
     },
-    /// Look for the text box.
+    /// Look for the text box, or for a better one.
     Find {
         /// Comes back with the areas.
         session: u64,
         /// The whole window.
         photo: Photo,
+        /// Where it is thought to be.
+        known: Option<Areas>,
     },
     /// Say what would be read in these areas.
     Try {
@@ -52,8 +54,8 @@ pub enum SceneOrder {
 pub enum SceneNews {
     /// These words are new. There may be none.
     Words(Vec<(Kind, String)>),
-    /// The text box is here, and so sure is that. Or there is none.
-    Found(Option<(Areas, f32)>),
+    /// The text box is here. Or there is none, or none better than the one that is known.
+    Found(Option<Places>),
     /// It cannot be done, because of this, or because the files for it are missing.
     Cannot(Option<String>),
 }
@@ -109,7 +111,7 @@ impl Scene {
             SceneOrder::Look { session, photo, areas, waits } => {
                 (session, self.look(session, &photo, &areas, waits).map(|words| words.map(SceneNews::Words)))
             }
-            SceneOrder::Find { session, photo } => (session, self.find(&photo)),
+            SceneOrder::Find { session, photo, known } => (session, self.find(&photo, known.as_ref())),
             SceneOrder::Try { photo, areas, question, light } => {
                 return match self.sight.box_reader(light) {
                     Ok(Some(reader)) => question.settle(read_still(reader, &photo, &areas)),
@@ -154,13 +156,18 @@ impl Scene {
         reader.look(&photo.picture, areas, waits).map(Some)
     }
 
-    fn find(&mut self, photo: &Photo) -> Result<Option<SceneNews>, Failure> {
+    fn find(&mut self, photo: &Photo, known: Option<&Areas>) -> Result<Option<SceneNews>, Failure> {
         if self.finder.is_none() {
             self.finder = self.sight.area_finder()?;
         }
         let Some(finder) = &mut self.finder else { return Ok(None) };
-        Ok(Some(SceneNews::Found(finder.find(&photo.picture)?)))
+        Ok(Some(SceneNews::Found(finder.find(&photo.picture, known)?)))
     }
+}
+
+/// A number that is another one if anything has changed.
+pub fn fingerprint(picture: &Picture) -> u64 {
+    fingerprint_around(picture, &Areas::default())
 }
 
 /// A number that is another one if anything has changed outside these areas.
@@ -234,6 +241,7 @@ mod tests {
             text: Area::new(0.1, 0.5, 0.8, 0.4).ok(),
             name: Area::new(0.1, 0.4, 0.2, 0.1).ok(),
             approved: true,
+            ..Areas::default()
         };
         let with_dot = |x: usize, y: usize, colour: u8| {
             let mut picture = Picture::new(100, 50);

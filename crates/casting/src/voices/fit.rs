@@ -34,6 +34,9 @@ const SHARED: f32 = 5.0;
 /// wrong gender.
 const SHARED_BY_THE_IMPORTANT: f32 = 15.0;
 
+/// For a voice that people take for the one of somebody else: nearly as bad as the very same one.
+const ALIKE: f32 = 0.8;
+
 /// What is usual if an engine has no voices of a kind to measure, in hertz.
 const USUAL_WOMAN: f32 = 200.0;
 const USUAL_MAN: f32 = 115.0;
@@ -92,6 +95,12 @@ impl<'a> Ensemble<'a> {
         }
     }
 
+    /// The voices of women or of men alone, which compare with the others as before.
+    pub fn only(&self, gender: Gender) -> Self {
+        let voices = self.voices.iter().filter(|voice| voice.card.gender == gender).copied().collect();
+        Self { voices, woman_hz: self.woman_hz, man_hz: self.man_hz }
+    }
+
     /// The pitch that a wish asks for. Nothing if any will do.
     pub fn pitch_hz(&self, wish: &Wish) -> Option<f32> {
         let (usual, of_age) = match (wish.register, wish.age) {
@@ -143,6 +152,12 @@ pub fn crowding(voice: &Voice, how_much: u32, heard: &[Heard]) -> f32 {
     let sharers = || heard.iter().filter(|other| other.voice.card.id == voice.card.id);
     let sharing =
         sharers().map(|other| SHARED + SHARED_BY_THE_IMPORTANT * importance(other)).fold(0.0, f32::max);
+    let is_alike = |other: &&Heard| {
+        voice.card.alike.contains(&other.voice.card.id) || other.voice.card.alike.contains(&voice.card.id)
+    };
+    let alike = heard.iter().filter(is_alike);
+    let alike = alike.map(|other| ALIKE * (SHARED + SHARED_BY_THE_IMPORTANT * importance(other)));
+    let sharing = alike.fold(sharing, f32::max);
     // A third and fourth one come only when all the others have a second.
     let queue = 2.0 * (sharers().count().max(1) - 1) as f32;
     let mut near: Vec<f32> = heard

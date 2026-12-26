@@ -52,11 +52,13 @@ pub enum Command {
     /// The pace, 1 being usual. It counts at once, in the middle of a word.
     Pace {
         /// From 0.5 to 3. Without it, the present one is shown.
+        #[arg(value_parser = pace)]
         pace: Option<f32>,
     },
     /// How loud.
     Volume {
-        /// From 0 to 1. Without it, the present one is shown.
+        /// From 0 to 1, or in percent. Without it, the present one is shown.
+        #[arg(value_parser = volume)]
         volume: Option<f32>,
     },
     /// Where the text box and the name plate are.
@@ -299,6 +301,20 @@ fn area(text: &str) -> Result<Area, String> {
     }
 }
 
+/// Clap would say "invalid float literal".
+fn pace(text: &str) -> Result<f32, String> {
+    text.trim().parse().map_err(|_| "that is no number. 1 is usual, 1.3 is a good deal faster".to_owned())
+}
+
+/// 80, 80% and 0.8 are the same. Nobody wants one part in a hundred, so 1 is all of it.
+fn volume(text: &str) -> Result<f32, String> {
+    let (number, is_percent) =
+        text.trim().strip_suffix('%').map_or((text.trim(), false), |number| (number.trim(), true));
+    let number: f32 =
+        number.parse().map_err(|_| "that is no number. 0 is silent, 100 is as loud as it goes")?;
+    Ok(if is_percent || number > 1.0 { number / 100.0 } else { number })
+}
+
 #[cfg(test)]
 mod tests {
     use clap::CommandFactory as _;
@@ -316,5 +332,14 @@ mod tests {
         assert!(area("0.1,0.7,0.8").is_err());
         assert!(area("0.1,0.7,0,0.2").is_err());
         assert!(area("left").is_err());
+    }
+
+    #[test]
+    fn a_volume_is_a_part_or_a_percentage() {
+        for (text, loud) in [("80", 0.8), ("80%", 0.8), ("0.8", 0.8), ("1", 1.0), ("0", 0.0), ("1 %", 0.01)] {
+            assert_eq!(volume(text), Ok(loud), "{text}");
+        }
+        assert!(volume("loud").unwrap_err().contains("no number"));
+        assert!(pace("fast").unwrap_err().contains("no number"));
     }
 }

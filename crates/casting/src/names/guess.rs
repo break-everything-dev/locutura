@@ -58,12 +58,12 @@ pub fn listen_to(name: &str) -> NameSays {
     if let Some((word, gender, age)) = person {
         let why = format!("It follows from the word ‘{word}’.");
         if gender != Gender::Unknown {
-            says.gender = inferred(gender, why.clone());
+            says.gender = documented(gender, why.clone());
         }
-        says.age = age.map_or_else(Fact::default, |age| inferred(age, why));
+        says.age = age.map_or_else(Fact::default, |age| documented(age, why));
         for word in words {
             if let Some((_, age)) = AGES.iter().find(|(known, _)| known.split(' ').any(|one| one == word)) {
-                says.age = inferred(*age, format!("It follows from the word ‘{word}’."));
+                says.age = documented(*age, format!("It follows from the word ‘{word}’."));
             }
         }
     }
@@ -128,6 +128,11 @@ fn is_japanese(word: &str) -> bool {
 fn capitalised(word: &str) -> String {
     let mut letters = word.chars();
     letters.next().map(|first| first.to_uppercase().chain(letters).collect()).unwrap_or_default()
+}
+
+/// What the game itself writes on the plate is no guess.
+pub(super) const fn documented<T>(value: T, why: String) -> Fact<T> {
+    Fact { value, basis: Basis::Documented, why }
 }
 
 fn inferred<T>(value: T, why: String) -> Fact<T> {

@@ -35,13 +35,15 @@ impl Session {
     pub(super) fn set(&mut self, key: &str, text: &str) -> Done {
         let mut settings = self.all_settings()?;
         let before = place(&mut settings, key)?;
+        let old = before.clone();
         // What looks like a number may be a name, as in `speech.device`.
         *before = match (&*before, serde_json::from_str(text)) {
             (Value::String(_), _) | (_, Err(_)) => Value::String(text.to_owned()),
             (_, Ok(value)) => value,
         };
-        let settings: Settings = serde_json::from_value(settings)
-            .map_err(|error| format!("“{text}” does not fit there: {error}. See docs/cli.md."))?;
+        let settings: Settings = serde_json::from_value(settings).map_err(|error| {
+            format!("“{text}” does not fit there. {}", what_fits(key, &old, &error.to_string()))
+        })?;
         self.tell(Request::SaveSettings { settings: Box::new(settings) })
     }
 
@@ -64,6 +66,18 @@ impl Session {
     }
 }
 
+/// What can be said there, in words for people.
+fn what_fits(key: &str, before: &Value, error: &str) -> String {
+    match before {
+        Value::Bool(_) => format!("“{key}” is `true` or `false`."),
+        Value::Number(_) => format!("“{key}” is a number, such as {}.", show::value(before)),
+        _ => match error.split_once("expected one of ").or_else(|| error.split_once("expected ")) {
+            Some((_, choices)) if choices.contains('`') => format!("“{key}” is one of these: {choices}."),
+            _ => format!("“{key}” is now {}.", show::value(before)),
+        },
+    }
+}
+
 /// The setting of that name, such as `speech.pace`.
 fn place<'a>(settings: &'a mut Value, key: &str) -> Result<&'a mut Value, Trouble> {
     let mut here = Some(settings);
@@ -77,6 +91,24 @@ fn place<'a>(settings: &'a mut Value, key: &str) -> Result<&'a mut Value, Troubl
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn whoever_mistypes_a_setting_is_told_what_fits() {
+        let settings = serde_json::to_value(Settings::default()).unwrap();
+        let try_out = |group: &str, name: &str, value: &str| {
+            let mut wrong = settings.clone();
+            let before = wrong[group][name].clone();
+            wrong[group][name] = value.into();
+            let error = serde_json::from_value::<Settings>(wrong).unwrap_err().to_string();
+            what_fits(&format!("{group}.{name}"), &before, &error)
+        };
+        assert_eq!(try_out("reading", "press_next", "ja"), "“reading.press_next” is `true` or `false`.");
+        assert_eq!(
+            try_out("reading", "on_next", "halt"),
+            "“reading.on_next” is one of these: `stop`, `finish_sentence`, `finish_all`."
+        );
+        assert_eq!(try_out("speech", "pace", "fast"), "“speech.pace” is a number, such as 1.");
+    }
 
     #[test]
     fn settings_are_found_by_name() {
