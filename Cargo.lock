@@ -1657,6 +1657,7 @@ dependencies = [
  "flate2",
  "locutura-core",
  "locutura-onnx",
+ "proptest",
  "serde",
  "serde_json",
  "thiserror 2.0.24",
