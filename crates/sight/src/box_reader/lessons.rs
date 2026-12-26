@@ -88,6 +88,10 @@ impl Lessons {
         let Some(now) = learn(picture, &regions, finder) else { return Ok(Doubted::Nothing) };
         let layout = InBox::of(&regions, buttons);
         let rows: Vec<Row> = regions.iter().filter(|region| region.is_level()).map(Row::from).collect();
+        if !says_something(&rows, picture, networks)? {
+            // Three dots, or something in the picture behind the box.
+            return Ok(Doubted::Nothing);
+        }
         let read = read_blanks(&rows, picture, style, networks)?;
         let is_alike = looks_like(&now, style);
         let fits = if read.iter().map(|(_, blanks)| blanks).sum::<usize>() < TELLING {
@@ -280,6 +284,29 @@ fn learn(picture: &Picture, regions: &[Region], finder: &mut Finder) -> Option<S
 /// Whether letters of one style can be found with the other one.
 fn looks_like(one: &Style, other: &Style) -> bool {
     !one.inks[0].is_other_than(other.inks[0]) && (0.9..1.1).contains(&(one.em / other.em))
+}
+
+/// Whether there are letters on any of these lines that can be read.
+fn says_something(
+    lines: &[Row],
+    picture: &Picture,
+    networks: &mut impl Networks,
+) -> Result<bool, SightError> {
+    const LETTERS: usize = 3;
+    /// From 0 to 1.
+    const LEGIBLE: f32 = 0.7;
+
+    let mut longest: Vec<&Row> = lines.iter().collect();
+    longest.sort_by(|one, other| other.width().total_cmp(&one.width()));
+    for line in longest.into_iter().take(3) {
+        let Some(area) = line.area(picture) else { continue };
+        let reading = networks.read(picture, area)?;
+        let letters = reading.letters.iter().filter(|letter| letter.glyph.is_alphanumeric()).count();
+        if letters >= LETTERS && reading.confidence() >= LEGIBLE {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// How many blanks the recogniser sees in a few lines that are long enough to tell.

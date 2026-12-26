@@ -369,10 +369,12 @@ impl<N: Networks> Reader<N> {
         let first = found.first().map(Found::row);
         let ink = found.iter().map(|line| line.row().width()).sum::<f32>() / style.em;
         let age = (self.page.begun(), at);
+        let mut is_covered = false;
         if self.places.are_covered(first.as_ref(), style.em, age, ink, self.page.is_typed()) {
-            // A menu or something else lies on the box. The letters are known well enough.
+            // A menu or something else lies on the box. That is no reason for doubts if the style has proven
+            // itself. Otherwise nobody knows what is there: it may have been learnt from three dots.
             found.clear();
-            self.doubt.end();
+            is_covered = true;
         }
         // In some games the text takes the place of the name if nobody speaks. A name is soon followed by
         // text, so what stays alone is none.
@@ -382,13 +384,16 @@ impl<N: Networks> Reader<N> {
             found.extend(name);
         }
         self.alone = since;
-        let change = self.page.see(&found, style, at);
+        let mut change = self.page.see(&found, style, at);
         let is_new = change == Change::Turned;
         if is_new && self.places.are_covered(first.as_ref(), style.em, (None, at), ink, self.page.is_typed())
         {
-            self.doubt.end();
+            is_covered = true;
             self.page.clear(at);
-            return Change::Emptied;
+            change = Change::Emptied;
+        }
+        if is_covered && self.proven {
+            self.doubt.end();
         }
         change
     }
@@ -415,7 +420,7 @@ impl<N: Networks> Reader<N> {
         let Some((style, layout)) = &mut self.known else { return Ok(false) };
         let (found, _) = sorted(&self.finder, style, layout);
         self.cramped = cramped(&found, picture, style.em);
-        if let Some(first) = found.first().filter(|_| sense == Some(true)) {
+        if let Some(first) = found.first().filter(|_| sense == Some(true) && self.page.was_typed()) {
             self.places.note(&first.row(), style.em);
         }
         let (finder, networks) = (&mut self.finder, &mut self.networks);
