@@ -321,8 +321,8 @@ mod tests {
 
     #[test]
     fn a_title_never_breaks_the_table() {
-        assert_eq!(short("The Question", 12), "The Question");
-        assert_eq!(short("The Question of the Harbour", 14), "The Question…");
+        assert_eq!(short("The Lamp House", 14), "The Lamp House");
+        assert_eq!(short("The Lamp House of Averley", 15), "The Lamp House…");
     }
 
     #[test]
