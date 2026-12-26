@@ -186,10 +186,15 @@ fn next_is_never_pressed_where_the_player_has_to_choose_or_to_read() {
 #[test]
 fn a_line_without_words_is_left_after_the_usual_pause() {
     let mut speaker = Loudspeaker::new(Reading { press_next: true, ..Reading::default() }, 1.0);
-    speaker.pacing.happened(&clause(1, "..."));
-    finish(&mut speaker, 1);
-    speaker.run(1000);
-    assert_eq!(speaker.pressed.len(), 1);
+    // Several people may be silent one after the other.
+    for passage in 1..4 {
+        speaker.pacing.happened(&clause(passage, "..."));
+        finish(&mut speaker, passage);
+        speaker.run(500);
+        assert_eq!(speaker.pressed.len() as u64, passage - 1, "there is time to look at it");
+        speaker.run(500);
+        assert_eq!(speaker.pressed.len() as u64, passage);
+    }
 }
 
 #[test]
