@@ -1,0 +1,23 @@
+name: Lab
+on: { push: { branches: [lab-etw] } }
+permissions: { contents: read }
+jobs:
+  etw:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - shell: bash
+        run: |
+          curl -sSfLo ort.nupkg https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.32.0/microsoft.ml.onnxruntime.1.32.0.nupkg
+          mkdir ort && cd ort && 7z x -bso0 ../ort.nupkg 'runtimes/win-x64/native/onnxruntime.dll' && cd ..
+          dll=$(find ort -name onnxruntime.dll | head -1); cp "$dll" .
+          for mode in talkative silenced; do
+            unset CI GITHUB_ACTIONS TF_BUILD ORT_RUNNING_UNIT_TESTS ORT_DISABLE_TELEMETRY
+            if [ $mode = silenced ]; then export ORT_RUNNING_UNIT_TESTS=1 ORT_DISABLE_TELEMETRY=1; fi
+            export MSYS_NO_PATHCONV=1
+            logman start t$mode -p '{3a26b1ff-7484-7484-7484-15261f42614d}' 0xffffffffffffffff 0xff -o "$(cygpath -w "$PWD/$mode.etl")" -ets
+            python open.py
+            logman stop t$mode -ets
+            tracerpt "$(cygpath -w "$PWD/$mode.etl")" -of CSV -o "$(cygpath -w "$PWD/$mode.csv")" -summary "$(cygpath -w "$PWD/$mode.txt")" -y > /dev/null
+            echo "== $mode: $(wc -l < $mode.csv) lines, matching: $(grep -ciE 'ONNXRuntime|3a26b1ff' $mode.csv)"; cut -c1-300 $mode.csv; cat $mode.txt
+          done
