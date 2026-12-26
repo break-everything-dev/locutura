@@ -86,6 +86,8 @@ impl Desk {
             let heard = matches!(happening, Happening::Gone { passage }
                 if self.settings.reading.on_next == OnNext::FinishAll || game.pacing.has_said(*passage));
             let is_proven = game.note_line(happening);
+            let grows = game.is_complete && matches!(happening, Happening::Clause { .. });
+            game.is_complete = matches!(happening, Happening::Finished { .. });
             match happening {
                 Happening::Began { passage, .. } => game.turn_to(*passage),
                 Happening::Clause { since, text, .. } => {
@@ -108,6 +110,9 @@ impl Desk {
             }
             if let Some(somebody) = attributed.proven {
                 self.remember(&somebody);
+            }
+            if grows {
+                self.check_growing_text();
             }
             if is_proven {
                 self.save_profile();

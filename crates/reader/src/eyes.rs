@@ -371,7 +371,7 @@ impl Watching {
 
 /// The larger box without the name plate, which would be read as a part of the text. Nothing if no more is left
 /// of it than there was.
-fn beside(name: Option<Area>, text: Area, wider: Area) -> Option<Area> {
+pub fn beside(name: Option<Area>, text: Area, wider: Area) -> Option<Area> {
     let bottom = |area: Area| area.top() + area.height();
     let area = match name.filter(|name| wider.holds(*name) && !text.holds(*name)) {
         None => wider,

@@ -706,7 +706,7 @@ impl AreaFinder for WaveringFinder {
         let found = self.0.find(picture, None)?;
         Ok(found.map(|places| {
             let text = places.areas.text.and_then(|text| {
-                Area::new(text.left(), text.top() - much, text.width(), text.height() + much).ok()
+                Area::new(text.left() + much, text.top(), text.width() - much, text.height()).ok()
             });
             Places { areas: Areas { text, ..places.areas }, ..places }
         }))

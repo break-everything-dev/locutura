@@ -12,9 +12,9 @@ use super::games::key_if_any;
 use super::reading::EMPTY;
 use super::search::{Search, is_same};
 use super::troubles::Place;
-use super::watching::{Elsewhere, GoodLines};
+use super::watching::{Elsewhere, GoodLines, PAUSE};
 use crate::client::Question;
-use crate::eyes::{EyesOrder, Photo};
+use crate::eyes::{EyesOrder, Photo, beside};
 use crate::photograph;
 use crate::scene::{NOT_FETCHED, SceneNews, SceneOrder};
 use crate::world::Places;
@@ -199,13 +199,14 @@ impl Desk {
         } else if game.page.is_some() {
             Elsewhere::Back
         } else if known.approved {
-            return;
+            return self.check_again();
         } else {
-            Elsewhere::Box(better(known, found.areas, &game.good_lines, is_empty))
+            let better = better(known, found.areas, &game.good_lines, is_empty);
+            if are_same(known, better) {
+                return;
+            }
+            Elsewhere::Box(better)
         };
-        if elsewhere == Elsewhere::Box(known) {
-            return;
-        }
         game.found = Some(elsewhere);
         if known.text.is_none() || is_empty {
             self.move_box();
@@ -215,10 +216,8 @@ impl Desk {
     /// The box is empty. That may be a pause in the story, or the text stands somewhere else now: a whole page
     /// of it, or a box in another place.
     pub(super) fn check_empty_box(&mut self) {
-        /// Many games clear the box for a moment between two scenes.
-        const PAUSE: Duration = Duration::from_secs(1);
         /// So often the pause doubles.
-        const DOUBLES: u32 = 4;
+        const DOUBLES: u32 = 2;
 
         let now = self.now;
         if let Some(game) = &mut self.game
@@ -228,6 +227,17 @@ impl Desk {
             && !self.is_blind
         {
             game.search = Some(Search::check(now + PAUSE * 2_u32.pow(game.checks_in_vain.min(DOUBLES))));
+        }
+    }
+
+    /// A text goes on after it was complete, so it may be a page to which line after line is added, until it no
+    /// longer fits into the box.
+    pub(super) fn check_growing_text(&mut self) {
+        let now = self.now;
+        if let Some(game) = self.game.as_mut().filter(|game| game.page.is_none())
+            && !self.is_blind
+        {
+            game.search.get_or_insert_with(|| Search::check(now));
         }
     }
 
@@ -342,7 +352,7 @@ impl Desk {
 const NO_ASSISTANT: &str = "To describe pictures, Locutura needs an assistant. Choose one in the settings.";
 
 /// Whether most of two boxes is the same.
-fn is_nearly(one: Option<Area>, other: Option<Area>) -> bool {
+pub(super) fn is_nearly(one: Option<Area>, other: Option<Area>) -> bool {
     let (Some(one), Some(other)) = (one, other) else { return false };
     let common = |from: [f32; 2], long: [f32; 2]| {
         let end = (from[0] + long[0]).min(from[1] + long[1]);
@@ -356,6 +366,14 @@ fn is_nearly(one: Option<Area>, other: Option<Area>) -> bool {
 
 /// The areas to be used from now on, if others have been found than those that are known.
 fn better(known: Areas, found: Areas, good: &GoodLines, is_empty: bool) -> Areas {
+    if let (Some(before), Some(larger)) = (known.text, found.text)
+        && grows(known.text, found.text)
+    {
+        // There is text around it that was not seen before.
+        let name = outside(known.name.or(found.name), known.text);
+        let text = beside(name, before, larger).or(known.text);
+        return Areas { text, name, ..known };
+    }
     // One line is enough against a box that is nearly the same: every look gives slightly different edges.
     let nearly = is_same(known.text, found.text) || good.are_there() && is_nearly(known.text, found.text);
     // A box that is empty while text stands somewhere else is not the right one, however good it was.
@@ -367,7 +385,53 @@ fn better(known: Areas, found: Areas, good: &GoodLines, is_empty: bool) -> Areas
     Areas { text: found.text, name, approved: false, proven: false }
 }
 
+/// Whether the other box holds all of the first one and clearly more.
+pub(super) fn grows(one: Option<Area>, other: Option<Area>) -> bool {
+    /// What no eye can see, in parts of the picture.
+    const SAME: f32 = 0.02;
+
+    let (Some(one), Some(other)) = (one, other) else { return false };
+    let more = [
+        one.left() - other.left(),
+        one.top() - other.top(),
+        (other.left() + other.width()) - (one.left() + one.width()),
+        (other.top() + other.height()) - (one.top() + one.height()),
+    ];
+    more.iter().all(|edge| *edge > -SAME) && more.iter().any(|edge| *edge > SAME)
+}
+
+fn are_same(one: Areas, other: Areas) -> bool {
+    let no_name = one.name.is_none() && other.name.is_none();
+    is_same(one.text, other.text) && (no_name || is_same(one.name, other.name))
+}
+
 /// The name plate, unless it would be a part of the text box.
 fn outside(name: Option<Area>, text: Option<Area>) -> Option<Area> {
     name.filter(|name| !text.is_some_and(|text| text.holds(*name)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn areas(top: f32, height: f32, name: Option<f32>) -> Areas {
+        let name = name.and_then(|top| Area::new(0.1, top, 0.2, 0.05).ok());
+        Areas { text: Area::new(0.1, top, 0.8, height).ok(), name, ..Areas::default() }
+    }
+
+    #[test]
+    fn a_box_that_has_proven_itself_only_moves_if_it_is_empty_or_too_small() {
+        let good = GoodLines::default();
+        let known = Areas { proven: true, ..areas(0.75, 0.2, None) };
+        let above = areas(0.1, 0.2, None);
+        assert_eq!(better(known, above, &good, false), known);
+        assert_eq!(better(known, above, &good, true), above);
+        // It is still proven if it grows, and it gets the plate that was missing.
+        let larger = areas(0.7, 0.25, Some(0.6));
+        assert_eq!(better(known, larger, &good, false), Areas { proven: true, ..larger });
+        // The plate is no part of the text.
+        let with_name = Areas { proven: true, ..areas(0.75, 0.2, Some(0.69)) };
+        assert!(are_same(better(with_name, areas(0.6, 0.35, None), &good, false), with_name));
+        assert!(are_same(better(with_name, areas(0.76, 0.18, None), &good, false), with_name));
+    }
 }

@@ -239,6 +239,7 @@ impl Desk {
         self.now = now;
         self.wait_for_text();
         self.give_orders();
+        self.enlarge_box();
         self.look_around();
         self.press_next();
         self.let_loudspeaker_rest();
