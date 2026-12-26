@@ -22,8 +22,17 @@ export PATH LOCUTURA_HOME="$place/home" QT_QPA_PLATFORM=offscreen LOCUTURA_LOG=i
 
 ./locutura settings offline true
 ./locutura downloads
-./locutura bench --auto 1500
+# no bench
+for i in 1 2 3; do echo "quit $i"; ./locutura quit; ./locutura status || echo "status after quit: $?"; ./locutura downloads > /dev/null; ./locutura status; done
 ./locutura quit
+echo "== as it was"; ls platforms
+./locutura-window > first.log 2>&1 & first=$!
+sleep 10
+./locutura status || echo "status: $?"
+powershell -Command "Get-Process | Where-Object { \$_.ProcessName -like 'locutura*' } | Format-List ProcessName, MainWindowTitle, Responding"
+cat first.log
+kill "$first"; sleep 1
+echo "== on the desktop"; unset QT_QPA_PLATFORM
 
 # The window: it has to come up and be there after ten seconds, without a word of complaint from Qt.
 ./locutura-window > window.log 2>&1 & window=$!

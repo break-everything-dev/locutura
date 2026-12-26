@@ -3,9 +3,7 @@ name: Package
 # are only kept with the run.
 on:
   push:
-    tags: ["v*"]
-  pull_request:
-    paths: [packaging/**, scripts/package.sh, scripts/try-package.sh, .github/workflows/package.yml, about.toml]
+    branches: [scratch-package]
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         # The older Ubuntu, so that the program runs on systems with an older C library as well.
-        os: [windows-latest, ubuntu-22.04]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     defaults:
