@@ -2,40 +2,42 @@
 
 ## Unreleased
 
-The first version.
+## 0.1.0
 
-- Research: name a game, and Locutura finds out who is in it, how they sound and whether it has voices already,
-  without spoilers. It asks the Visual Novel Database, Steam or your own language model, and only when you ask.
-- Every character has a voice that suits them and keeps it, on every engine and on every computer.
-- What is known about a game is a file that you can read, change and pass on.
-- The text box is found on the screen, and read while it is being typed: every word once, as soon as it is there.
-  Nothing has to be set for that. How the letters of a game look is learnt from its first page.
-- Sounds, choices and titles that stand outside the box are read as well. Buttons, menus and lists are not.
-- It does not matter when you start: also at the title menu, or in a game that changes its letters, its box or its size
-  of text in the middle.
-- A line is spoken while the game is still typing it, clause by clause, by the character whose turn it is, with or
-  without a name plate.
-- When you go on, the line stops, finishes its sentence or is said to the end. In auto-play the voice speeds up
-  gently when lines are waiting, and Locutura can press "next" for you.
-- 42 voices that sound like people, young and old, start to speak within a tenth of a second on an ordinary
-  processor, without a graphics card. Eight light ones are part of the program, so there is always a voice.
-- Stammering, words drawn out and noises are said and not spelt out: "W-w-what?!", "Nooooo!", "Hmph.", "*sigh*".
-- Everything can be done from a terminal: `locutura play` reads the game in front, and `locutura --help` tells the
-  rest. The reader itself runs in the background and has no window.
-- Files that are needed are fetched when you ask for it, from where and under which licence is said before, and a
-  connection that breaks costs nothing.
-- The text box is kept once a few lines could be read well there, also for the next session, and a line is never
-  said twice because the box, the window or a menu has moved.
-- `locutura play` says what is still to be done: files, better voices, the text box, and who is in the game.
-- `locutura uninstall` leaves nothing behind.
-- If something fails, the reader says so and goes on with the next line. A damaged file is repaired by fetching it again.
-- From the last letter of a clause to its first sound it takes a quarter of a second or less, on two cores and without
-  a graphics card. `locutura bench` measures it on your computer.
-- For weak computers: `locutura settings reading.light true` reads with a smaller network, and the engine Chotu
-  needs hardly anything.
-- Words on the picture, such as CRASH, and options to choose from are read as well, behind the line and never over it.
-- With an assistant of your own, Locutura describes the picture, when you ask or whenever the scene changes.
-- A small panel over the game, on Shift+F1: who speaks, what was understood, pace, volume and voice, without
-  taking the keyboard away from the game.
-- A window for everything else: marking the text box on a picture of the game, the cast and how we know about
-  them, voices, settings. In light and dark, with letters of up to twice the size, by keyboard and for screen readers.
+The first version. Unpack it, start `locutura-window`, choose your game.
+
+**Reading**
+
+- Lines are spoken while the game is still typing them, clause by clause, by the character whose turn it is. From the
+  last letter of a clause to its first sound it takes about a quarter of a second.
+- The text box is found by itself, and you can correct it on a picture of the game. How the letters of a game look is
+  learnt from its first page.
+- Sounds, places, chapter titles and choices that stand outside the box are read as well. The buttons and menus of the
+  game are not.
+- When you go on, the line stops, finishes its sentence or is said to the end, as you like. In auto-play the voice
+  speeds up gently when lines are waiting. Locutura can press "next" for you, and waits at choices.
+
+**Voices**
+
+- 42 voices, young and old, men and women, a boy and a few creatures, and eight light ones for weak computers. All of
+  them run on the processor and need no graphics card.
+- Every character gets a voice that suits them and keeps it. Name the game, and Locutura looks up who is in it, without
+  spoilers, and whether it has voices already.
+- The pace changes at once, from half to three times as fast.
+- "W-w-what?!", "Nooooo!", "Hmph." and "*sigh*" are said, not spelt out.
+
+**The rest**
+
+- A panel over the game on Shift+F1 that leaves the keyboard to the game; a window for the cast, the voices and the settings, in
+  light and dark, by keyboard and for screen readers; and a command line that can do the same.
+- Everything is in the download. Nothing is fetched and nobody is contacted unless you ask for it.
+- With a language model of your own, Locutura describes the picture.
+
+**Known limits**
+
+- It has been tried with a made-up game on Windows and Linux and with games made in Ren'Py on Linux. Other engines, real
+  graphics cards and Windows 10 are still to be seen. If something is read badly, please tell us which game it was.
+- The good voices speak English only.
+- Pages that fill the screen with text are read, but not found by themselves reliably.
+- Windows draws a thin yellow line around the game while it is being read. Windows 11 can be told not to:
+  *Privacy & security*, *Screenshot borders*.
