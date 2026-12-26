@@ -138,6 +138,14 @@ mod tests {
     use super::super::{Carrier as _, Shop as _, host_of};
     use super::*;
 
+    /// Its licence and those of the code inside it have to go with it, and they change with the version.
+    #[test]
+    fn the_licences_in_the_package_are_those_of_this_version() {
+        let licences = include_str!("../../../../packaging/licences/onnxruntime.txt");
+        let name = onnx_runtime().map(|package| package.name);
+        assert_eq!(licences.lines().next(), name.as_deref());
+    }
+
     #[test]
     fn every_file_is_pinned_and_comes_from_a_host_that_is_listed() {
         let hosts = hosts();

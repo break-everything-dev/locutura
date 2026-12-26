@@ -33,7 +33,13 @@ mv "$home/models" "$out/files"
 
 cp LICENSE "$out/LICENSE.txt"
 cp packaging/licences/* "$out/licences/"
-sed "s/@QT@/$(qmake -query QT_VERSION)/" packaging/THIRD-PARTY.md > "$out/licences/THIRD-PARTY.md"
+qt=$(qmake -query QT_VERSION)
+[[ -e "packaging/qt/$qt.txt" ]] || { echo "Whose code is in Qt $qt? Run scripts/qt-notices.py $qt first." >&2; exit 1; }
+cp "packaging/qt/$qt.txt" "$out/licences/qt.txt"
+if [[ $system == linux ]]; then cp packaging/icu.txt "$out/licences/"; fi
+# Lines that begin with "@linux" or "@windows" are for one of the two.
+sed -E "s/@QT@/$qt/g; s/^@$system //; /^@(linux|windows) /d" packaging/THIRD-PARTY.md > "$out/licences/THIRD-PARTY.md"
+cat crates/testkit/assets/fonts/*-LICENSE.txt > "$out/licences/made-up-game.txt"
 cp crates/speech/data/words/LICENSE-CMUdict.txt "$out/licences/cmudict.txt"
 cat crates/window/assets/fonts/LICENCE-* > "$out/licences/window.txt"
 cargo about generate --workspace --locked packaging/crates.hbs --output-file "$out/licences/crates.txt"

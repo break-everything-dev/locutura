@@ -10,7 +10,8 @@ Locutura gives a voice to games that have none.
 Nothing has to be downloaded; the voices are in this folder. ./locutura is the same thing for the
 terminal: "./locutura --help".
 
-To remove Locutura: "./locutura uninstall" deletes settings and profiles, then delete this folder.
+To remove Locutura: "Delete everything..." at the end of the page Settings deletes what it has stored. Then quit it
+and delete this folder. "./locutura uninstall" in a terminal does the same.
 
 The voices are made by a computer. Licences are in the folder "licences".
 https://github.com/break-everything-dev/locutura
