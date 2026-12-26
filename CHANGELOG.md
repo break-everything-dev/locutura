@@ -38,6 +38,6 @@ The first version. Unpack it, start `locutura-window`, choose your game.
 - It has been tried with a made-up game on Windows and Linux and with games made in Ren'Py on Linux. Other engines, real
   graphics cards and Windows 10 are still to be seen. If something is read badly, please tell us which game it was.
 - The good voices speak English only.
-- Pages that fill the screen with text are read, but not found by themselves reliably.
+- Pages that fill the screen with text are read by the narrator alone, and the first of them with gaps.
 - Windows draws a thin yellow line around the game while it is being read. Windows 11 can be told not to:
   *Privacy & security*, *Screenshot borders*.

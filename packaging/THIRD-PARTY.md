@@ -11,6 +11,7 @@ under its own licence.
 | Phonon 31M and its voices | Gradium; builds on Pocket TTS and Mimi by Kyutai; converted by onnx-community | Apache-2.0 | `files/phonon` |
 | Chotu-TTS v0.3 | KingNish; made from synthetic speech of Kokoro-82M by hexgrad | Apache-2.0 | inside the program |
 | CMU Pronouncing Dictionary | Carnegie Mellon University | BSD, `cmudict.txt` | inside the program |
+| Lists of first names | from "Moby Words II" by Grady Ward, as published by the stdlib authors | public domain (PDDL-1.0, CC0-1.0) | inside the program |
 | Rust crates | many people | `crates.txt` | inside the programs |
 | Fonts and icons of the window | see `window.txt` | OFL-1.1 and ISC | inside the program |
 
