@@ -163,6 +163,11 @@ impl Scene {
     }
 }
 
+/// A number that is another one if anything has changed.
+pub fn fingerprint(picture: &Picture) -> u64 {
+    fingerprint_around(picture, &Areas::default())
+}
+
 /// A number that is another one if anything has changed outside these areas.
 fn fingerprint_around(picture: &Picture, areas: &Areas) -> u64 {
     /// Two pixels, without the bytes that mean nothing.
