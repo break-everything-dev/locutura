@@ -137,8 +137,9 @@ pub fn look_up(name: &str) -> Option<Whose> {
         (true, false) => Some(Whose::Woman),
         (false, true) => Some(Whose::Man),
         (false, false) => {
-            let [women, men] = LONGER_LISTS.map(|list| list.lines().any(|known| known == name));
-            if women { Some(Whose::Woman) } else { men.then_some(Whose::Man) }
+            let whose = [Whose::Woman, Whose::Man];
+            let mut lists = LONGER_LISTS.iter().zip(whose);
+            lists.find(|(list, _)| list.lines().any(|known| known == name)).map(|(_, whose)| whose)
         }
     }
 }
