@@ -166,3 +166,16 @@ fn lock(folders: &Folders) -> Result<File, StartError> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clients_look_for_the_reader_where_it_keeps_its_settings() {
+        // Without a home there is no reader that anybody could look for.
+        if let Ok(folders) = Folders::usual() {
+            assert_eq!(folders.settings().parent(), Some(&*locutura_protocol::home()));
+        }
+    }
+}
