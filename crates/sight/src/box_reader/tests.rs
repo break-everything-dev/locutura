@@ -540,6 +540,22 @@ fn a_row_of_buttons_that_is_there_first_is_not_taken_for_the_text() {
 }
 
 #[test]
+fn a_page_of_dots_teaches_nothing() {
+    let mut play = Play::known();
+    for text in ["One line of the story,", "and one more of it,", "and the third one."] {
+        play.type_text(text);
+        play.show(text, 1000);
+    }
+    let mut sheet = play.around.clone();
+    // The detector sees something small, and so the reader thinks that it knows new letters.
+    sheet.write(LEFT, 40, "nnnnnnn", Pen { size: 12, ..play.pen });
+    play.show_sheet(&sheet, 2500);
+    play.type_text("Does anyone use a front door?");
+    play.show("Does anyone use a front door?", 1500);
+    assert_eq!(play.said(), "Does anyone use a front door?~");
+}
+
+#[test]
 fn a_game_that_changes_its_letters_is_followed_and_its_old_ones_are_known_again() {
     let mut play = Play::known();
     let usual = play.pen;
