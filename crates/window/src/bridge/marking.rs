@@ -96,6 +96,7 @@ pub struct MarkingRust {
     trouble: String,
     searching: bool,
     place: Option<Place>,
+    placed: bool,
     /// Counts what has been asked for, so that an old answer is not taken for the new one.
     question: u64,
 }
@@ -112,7 +113,10 @@ pub struct View {
     trouble: String,
     searching: bool,
     can_accept: bool,
+    /// Where the game is, if the system says so.
     place: Option<Place>,
+    /// Whether that is settled, one way or the other.
+    placed: bool,
 }
 
 /// Where the game is on the screen, in the pixels of the screen.
@@ -144,6 +148,7 @@ impl qobject::Marking {
             searching: self.searching,
             can_accept: self.frames.text.is_some(),
             place: self.place,
+            placed: self.placed,
         }
     }
 
@@ -171,8 +176,10 @@ impl qobject::Marking {
         }
         self.ask(Request::Place, |marking, answer| {
             // Without an answer the picture is shown in a window of its own, which works everywhere.
+            let mut fields = marking.rust_mut();
+            fields.placed = true;
             if let Ok(Answer::Place { left, top, width, height }) = answer {
-                marking.rust_mut().place = Some(Place { left, top, width, height });
+                fields.place = Some(Place { left, top, width, height });
             }
         });
         self.as_mut().new_picture(widest);

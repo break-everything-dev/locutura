@@ -33,6 +33,8 @@ use crate::networks::Reading;
 pub(crate) struct Page {
     lines: Vec<Line>,
     begun: Option<Moment>,
+    /// How often it has grown since then.
+    growths: u32,
     pace: Pace,
     /// Since when the ink has not looked like this page. One bad picture does not end a page.
     doubted: Option<Moment>,
@@ -138,7 +140,7 @@ impl Page {
         (self.lines, self.doubted, self.waits) = (lines, None, None);
         (self.rested, self.marker) = (false, false);
         self.pace.begin_page(at);
-        self.begun = Some(at);
+        (self.begun, self.growths) = (Some(at), 0);
         if self.lines.is_empty() {
             return Change::Emptied;
         }
@@ -192,6 +194,7 @@ impl Page {
         let quiet = self.pace.rests(at);
         let length = (last.right() - last.left()) as f32 / style.em;
         let grown = self.pace.see(Front { lines: self.lines.len(), length }, at);
+        self.growths += u32::from(grown);
         self.rested = (self.rested || quiet) && !grown;
         grown
     }
@@ -304,7 +307,7 @@ impl Page {
         const WORDS: usize = 4;
         /// The longest words that are common, and the lengths that words have on average.
         const LONGEST: usize = 18;
-        const USUAL: std::ops::RangeInclusive<f32> = 2.2..=11.0;
+        const USUAL: std::ops::RangeInclusive<f32> = 2.2..=8.5;
 
         let (confidence, letters) = self.confidence();
         if letters < LETTERS {
@@ -314,7 +317,8 @@ impl Page {
         let length = |word: &String| word.chars().filter(|letter| letter.is_alphanumeric()).count();
         let average = words.iter().map(length).sum::<usize>() as f32 / words.len().max(1) as f32;
         let longest = words.iter().map(length).max().unwrap_or(0);
-        let run_together = longest > LONGEST && average > *USUAL.end();
+        // A single long word is no sign, but several are. If that is wrong, the detector will say so.
+        let run_together = average > *USUAL.end() && (longest > LONGEST || words.len() >= WORDS);
         let fallen_apart = words.len() >= WORDS && average < *USUAL.start();
         Some(confidence >= LEGIBLE && !run_together && !fallen_apart)
     }
@@ -334,6 +338,14 @@ impl Page {
     /// Whether the game writes its texts letter by letter, as far as that has been seen.
     pub(crate) fn is_typed(&self) -> bool {
         self.pace.is_typing()
+    }
+
+    /// Whether this page was written letter by letter.
+    pub(crate) const fn was_typed(&self) -> bool {
+        /// A title that fades in grows once or twice.
+        const STEPS: u32 = 4;
+
+        self.growths >= STEPS
     }
 
     /// When the page began. Nothing if there is none.

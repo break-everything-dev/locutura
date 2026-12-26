@@ -21,7 +21,7 @@ const SOON: Duration = Duration::from_millis(150);
 /// The places of first lines.
 #[derive(Debug, Default)]
 pub(super) struct Places {
-    /// Left and top.
+    /// The top of the line, and the size of its letters.
     known: Vec<(f32, f32)>,
     pages: u8,
     /// Whether something lies on the box.
@@ -29,11 +29,11 @@ pub(super) struct Places {
 }
 
 impl Places {
-    /// Notes the first line of a page that could be read.
+    /// Notes the first line of a page that could be read and was typed. The title of the game was not.
     pub(super) fn note(&mut self, first: &Row, em: f32) {
         self.pages = self.pages.saturating_add(1);
         if !self.is_known(first, em) {
-            self.known.insert(0, (first.left, first.top));
+            self.known.insert(0, (first.top, em));
             self.known.truncate(MOST);
         }
     }
@@ -57,9 +57,12 @@ impl Places {
         self.covered
     }
 
-    /// Lines that are centred begin elsewhere every time, but at the same height.
+    /// Lines that are centred begin elsewhere every time, but at the same height. Much larger letters are
+    /// those of a title.
     fn is_known(&self, first: &Row, em: f32) -> bool {
-        self.known.iter().any(|(_, top)| (top - first.top).abs() < 0.5 * em)
+        self.known
+            .iter()
+            .any(|(top, usual)| (top - first.top).abs() < 0.5 * usual && (0.66..1.5).contains(&(em / usual)))
     }
 }
 
@@ -92,6 +95,12 @@ mod tests {
         assert!(places.are_covered(Some(&menu), EM, (None, at(0)), 30.0, true));
         assert!(places.are_covered(Some(&menu), EM, (None, at(9000)), 30.0, true), "as long as it is there");
         assert!(!places.are_covered(Some(&line(10.0)), EM, (None, at(9100)), 1.0, true), "the text is back");
+    }
+
+    #[test]
+    fn the_title_of_the_game_is_not_the_story_either() {
+        let title = Row { bottom: 60.0, ..line(14.0) };
+        assert!(known().are_covered(Some(&title), 2.0 * EM, (None, at(0)), 12.0, true));
     }
 
     #[test]

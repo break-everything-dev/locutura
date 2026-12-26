@@ -172,7 +172,10 @@ Window {
         onRejected: window.quitWanted()
 
         contentItem: Words {
-            text: "This window closes, and Locutura stays next to the clock. A click there brings the window back, or ends the reading. You will not be asked again."
+            // Windows 11 puts new icons away.
+            readonly property string where: Qt.platform.os === "windows" ? "next to the clock, perhaps behind the small arrow" : "next to the clock"
+
+            text: "This window closes, and Locutura stays " + where + ". A click there brings the window back, or ends the reading. You will not be asked again."
         }
     }
 }

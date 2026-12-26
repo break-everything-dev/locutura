@@ -22,7 +22,7 @@ Flow {
         return sum;
     }
 
-    component Option: T.AbstractButton {
+    component Option: Pressable {
         // How wide it is with everything on one line.
         readonly property real full: implicitContentWidth + leftPadding + rightPadding
     }

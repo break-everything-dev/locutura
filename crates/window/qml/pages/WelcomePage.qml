@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Templates as T
 import Locutura
 
 // The first start: the voices, the game, the text box, and the first line.
@@ -84,7 +83,7 @@ Item {
                     rows: welcome.view.steps
                 }
 
-                T.AbstractButton {
+                Pressable {
                     id: step
 
                     required property int index

@@ -120,7 +120,7 @@ pub fn code(key: Key) -> VIRTUAL_KEY {
 }
 
 /// Presses a shortcut as a hand would.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub fn press(shortcut: Shortcut) -> Result<(), PlatformError> {
     use super::keys::turn;
     use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_LWIN, VK_MENU, VK_SHIFT};
