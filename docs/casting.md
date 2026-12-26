@@ -68,7 +68,8 @@ that is safe:
 
 1. from words: *Old Man*, *Girl A*, *Mira's Mother*, *Mr.* The game says that itself, so it counts as documented. So
    does what others have called them before: "I was told to ask for a Mr. Harrow";
-2. from the given name, if it is on one of the lists in `names/given.rs`. We have put them together by hand. They
+2. from the given name, if it is on one of the lists in `names/given.rs`. We have put them together by hand, and what they do not know
+   is looked up in two longer ones that are in the public domain (`data/first-names`). They
    leave out names that women and men share, or mark them as such;
 3. from the ending: Japanese names in *-ko* are nearly always women's, those in *-hiko* and *-suke* men's.
 
