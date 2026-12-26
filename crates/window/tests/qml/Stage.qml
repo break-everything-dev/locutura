@@ -24,21 +24,38 @@ TestCase {
         // and no fonts but our own.
         failOnWarning(/^(?![\s\S]*(No native|Cannot find font directory))[\s\S]+/);
         reader.start(scene);
-        main = createTemporaryObject(program, stage.parent) as Main;
-        tryVerify(() => main.shell.view.connected, 5000, "The reader answers.");
-        stage.parent = main.window.contentItem;
+        launch();
         if (settled && main.window.welcoming)
             main.window.welcoming = false;
         // Everything that is asked at the start has been answered.
         tryVerify(() => main.shell.view.pages[2].note !== "No engines here" || scene === "fresh");
         settle();
+        verify(!complained(), "Nobody is greeted with a complaint.");
     }
 
-    function cleanup() {
+    // Starts the program, as somebody does who has used it before or not, whatever it remembers.
+    function launch() {
+        main = createTemporaryObject(program, stage.parent) as Main;
+        tryVerify(() => main.shell.view.connected, 5000, "The reader answers.");
+        stage.parent = main.window.contentItem;
+    }
+
+    // Ends the program, but not the reader.
+    function leave() {
         stage.parent = home;
         if (main)
             main.destroy();
         main = null;
+        wait(0);
+    }
+
+    // Whether the window says that the reader could not be asked.
+    function complained(): bool {
+        return words().includes("The reader is not there");
+    }
+
+    function cleanup() {
+        leave();
         reader.stop();
         wait(0);
     }

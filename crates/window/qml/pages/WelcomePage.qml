@@ -242,6 +242,7 @@ Item {
 
             Button {
                 look: welcome.view.done ? "solid" : "outline"
+                visible: text !== ""
                 text: welcome.view.next
                 onClicked: welcome.next()
             }
