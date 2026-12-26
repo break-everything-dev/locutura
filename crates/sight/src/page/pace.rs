@@ -11,6 +11,10 @@ pub(super) struct Pace {
     moved: Moment,
     /// How many em the game types in a second. Survives the page.
     speed: Option<f32>,
+    /// Whether the text ends with a full stop or another mark at the moment.
+    has_mark: bool,
+    /// How much longer than usual this game stops in the middle of a word.
+    stutter: Duration,
 }
 
 /// The end of the text: how many lines there are, and how long the last one is.
@@ -25,6 +29,11 @@ pub(super) struct Front {
 const LONGEST: Duration = Duration::from_millis(400);
 /// Shorter pauses happen to every game when it has something else to do.
 const SHORTEST: Duration = Duration::from_millis(120);
+/// A game that stutters stops in the middle of a word as well. Without a mark at its end a text that is typed
+/// gets so much time to go on, because half a word is worse than one that comes a little later. If a word
+/// goes on even later than that, the game gets more time from then on, up to the second limit.
+const OPEN: Duration = Duration::from_millis(400);
+const PATIENT: Duration = Duration::from_millis(1000);
 /// After the time that so many letters take, no more are coming.
 const LETTERS: f32 = 3.0;
 /// The width of a letter, in em.
@@ -38,6 +47,16 @@ impl Pace {
         (self.front, self.moved) = (Front::default(), at);
     }
 
+    /// Notes whether the text ends with a full stop or another mark.
+    pub(super) const fn ends_with_mark(&mut self, has_mark: bool) {
+        self.has_mark = has_mark;
+    }
+
+    /// Whether the game has been seen to type. One that shows its texts at once does not.
+    pub(super) fn is_typing(&self) -> bool {
+        self.speed.is_some_and(|speed| speed < f32::MAX)
+    }
+
     /// Notes where the text ends now. Returns whether it has grown.
     pub(super) fn see(&mut self, front: Front, at: Moment) -> bool {
         /// Smaller changes, in em, are trembling edges.
@@ -48,7 +67,16 @@ impl Pace {
         if !(front.lines > before.lines || (same_line && front.length > before.length + TREMBLING)) {
             return false;
         }
-        let time = at.since(self.moved).as_secs_f32();
+        let stopped = at.since(self.moved);
+        if same_line && self.is_typing() && !self.has_mark {
+            if stopped > OPEN + self.stutter && stopped < PATIENT * 2 {
+                self.stutter = (stopped * 5 / 4).min(PATIENT).saturating_sub(OPEN);
+            } else {
+                // It is forgotten in the course of some hundred letters.
+                self.stutter = self.stutter.mul_f32(0.995);
+            }
+        }
+        let time = stopped.as_secs_f32();
         if before.lines == 0 && (front.lines > 1 || front.length > AT_ONCE) {
             self.speed = Some(self.speed.unwrap_or(f32::MAX));
         } else if same_line && (0.001..0.5).contains(&time) {
@@ -75,7 +103,7 @@ impl Pace {
                 .unwrap_or(LONGEST)
                 .clamp(SHORTEST, LONGEST * 2)
         });
-        self.moved + wait
+        self.moved + if self.is_typing() && !self.has_mark { wait.max(OPEN + self.stutter) } else { wait }
     }
 
     pub(super) fn rests(&self, at: Moment) -> bool {
@@ -92,6 +120,21 @@ mod tests {
     }
 
     #[test]
+    fn a_game_that_stutters_gets_more_time() {
+        let mut pace = Pace::default();
+        let mut now = 1000;
+        for letter in 1..40 {
+            // It stops for half a second in the middle of a word.
+            now += if letter == 20 { 550 } else { 30 };
+            pace.see(Front { lines: 1, length: 0.5 * letter as f32 }, at(now));
+        }
+        assert!(!pace.rests(at(now + 550)), "it may do so again");
+        assert!(pace.rests(at(now + 700)));
+        pace.ends_with_mark(true);
+        assert!(pace.rests(at(now + 130)), "the end of a sentence stays quick");
+    }
+
+    #[test]
     fn a_text_rests_after_the_time_of_three_letters() {
         let mut pace = Pace::default();
         for step in 0..20 {
@@ -101,6 +144,9 @@ mod tests {
         let last = 1000 + 60 * 19;
         assert!(!pace.see(Front { lines: 1, length: 10.03 }, at(last + 30)), "that was no letter");
         assert!(!pace.rests(at(last + 150)));
+        assert!(!pace.rests(at(last + 390)), "the game may have stopped in the middle of a word");
+        assert!(pace.rests(at(last + 410)));
+        pace.ends_with_mark(true);
         assert!(pace.rests(at(last + 200)));
     }
 

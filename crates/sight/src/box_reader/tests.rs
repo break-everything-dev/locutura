@@ -497,6 +497,150 @@ fn letters_of_another_size_are_learnt_anew() {
     assert_eq!(play.said(), "Now everything is larger.~");
 }
 
+/// Large letters in the colour of a title.
+fn title() -> Pen {
+    Pen { colour: [40, 160, 250], size: 56, ..Pen::default() }
+}
+
+#[test]
+fn what_was_learnt_from_the_title_of_the_game_does_not_stay() {
+    let mut play = Play::new();
+    let mut sheet = play.around.clone();
+    sheet.write(LEFT, 60, "Calder Point", title());
+    sheet.write(LEFT, 140, "Special edition", play.pen);
+    play.show_sheet(&sheet, 3000);
+    assert!(play.looks.iter().all(Look::is_empty), "a title is not the story: {}", play.said());
+    // The title goes, and the picture behind it changes for a while.
+    for shade in 0..60 {
+        play.show_sheet(&Sheet::new(900, 200, [70, 30, 30 + shade]), 50);
+    }
+    play.looks.clear();
+    for text in ["The ferry leaves at half past six.", "Nobody has seen it come back."] {
+        play.type_text(text);
+        play.show(text, 1500);
+        assert_eq!(play.said(), text.to_owned() + "~");
+        play.show("", 200);
+    }
+}
+
+#[test]
+fn a_row_of_buttons_that_is_there_first_is_not_taken_for_the_text() {
+    let mut around = Sheet::dark();
+    let small = Pen { size: 18, colour: [200; 3], ..Pen::default() };
+    for (at, label) in ["Back", "Skip", "Auto", "Save"].iter().enumerate() {
+        around.write(200 + 90 * at as u32, 170, label, small);
+    }
+    let mut play = Play::on(around);
+    play.show("", 4000);
+    for text in ["The ferry leaves at half past six.", "Nobody has seen it come back."] {
+        play.type_text(text);
+        play.show(text, 1500);
+        assert_eq!(play.said(), text.to_owned() + "~");
+        play.show("", 400);
+        assert_eq!(play.said(), "");
+    }
+}
+
+#[test]
+fn a_page_of_dots_teaches_nothing() {
+    let mut play = Play::known();
+    for text in ["One line of the story,", "and one more of it,", "and the third one."] {
+        play.type_text(text);
+        play.show(text, 1000);
+    }
+    let mut sheet = play.around.clone();
+    // The detector sees something small, and so the reader thinks that it knows new letters.
+    sheet.write(LEFT, 40, "nnnnnnn", Pen { size: 12, ..play.pen });
+    play.show_sheet(&sheet, 2500);
+    play.type_text("Does anyone use a front door?");
+    play.show("Does anyone use a front door?", 1500);
+    assert_eq!(play.said(), "Does anyone use a front door?~");
+}
+
+#[test]
+fn a_game_that_changes_its_letters_is_followed_and_its_old_ones_are_known_again() {
+    let mut play = Play::known();
+    let usual = play.pen;
+    let other = Pen { colour: [40, 90, 200], size: 38, ..Pen::default() };
+    for (pen, text) in [
+        (other, "These words wear other clothes."),
+        (usual, "And these are as usual again."),
+        (other, "The others have come back."),
+    ] {
+        play.pen = pen;
+        play.show(text, 3000);
+        assert_eq!(play.said(), text.to_owned() + "~");
+        play.show("", 300);
+    }
+    // The third time both are known, and the detector has nothing to say.
+    play.pen = usual;
+    let before = play.now;
+    play.show("Nothing new here.", 1500);
+    let first = play.looks.iter().find(|look| look.at >= Moment::from_millis(before) && !look.is_empty());
+    let waited = first.unwrap().at.since(Moment::from_millis(before));
+    assert!(waited < Duration::from_millis(600), "{waited:?}");
+}
+
+#[test]
+fn a_game_that_stutters_does_not_make_half_words() {
+    let mut play = Play::known();
+    let text = "Professor Harrow is late again";
+    for (at, _) in text.char_indices().skip(1).chain([(text.len(), ' ')]) {
+        // It stands still in the middle of "Professor", "Harrow" and "again".
+        play.show(&text[..at], if [5, 13, 28].contains(&at) { 300 } else { FRAME });
+    }
+    play.show(text, 1000);
+    let words: Vec<&str> = text.split(' ').collect();
+    for look in &play.looks {
+        assert!(look.words().all(|word| words.contains(&word.text.as_str())), "{}", said(look));
+    }
+    assert_eq!(play.said(), text.to_owned() + "~");
+}
+
+#[test]
+fn the_end_of_a_sentence_does_not_wait_for_a_stutter() {
+    let mut play = Play::known();
+    for (text, longest) in [("He is late.", 200), ("\"He is late.\"", 200), ("He is late", 520)] {
+        play.type_text(text);
+        let begin = play.now;
+        play.show(text, 1000);
+        let still = play.looks.iter().rev().take_while(|look| look.still).last().unwrap();
+        let waited = still.at.since(Moment::from_millis(begin)).as_millis();
+        assert!(waited <= longest, "{text}: {waited} ms");
+        play.show("", 300);
+    }
+}
+
+#[test]
+fn a_menu_that_lies_on_the_box_is_not_read() {
+    let mut play = Play::known();
+    for text in ["One line of the story,", "and one more of it,", "and the third one."] {
+        play.type_text(text);
+        play.show(text, 1000);
+        play.show("", 200);
+    }
+    play.type_text("Then she opened the menu.");
+    play.show("Then she opened the menu.", 1000);
+    play.looks.clear();
+    let mut menu = Sheet::new(900, 200, [20, 20, 20]);
+    menu.write(LEFT, 70, "Somebody said this long ago", play.pen);
+    menu.write(LEFT, 130, "and somebody else said that", play.pen);
+    play.show_sheet(&menu, 4000);
+    assert_eq!(play.said(), "", "an empty look says that the text has gone");
+    assert!(play.looks.iter().all(Look::is_empty));
+    play.show("Then she opened the menu.", 1000);
+    assert_eq!(play.said(), "Then she opened the menu.~");
+}
+
+#[test]
+fn a_sentence_of_long_words_is_said_all_the_same() {
+    let mut play = Play::known();
+    let text = "Extraordinary circumstances necessitate\nunconventional countermeasures.";
+    play.type_text(text);
+    play.show(text, 2000);
+    assert_eq!(play.said(), text.replace('\n', " / ") + "~");
+}
+
 #[test]
 fn a_blank_that_the_recogniser_loses_is_seen_in_the_ink() {
     let mut play = Play::known();

@@ -2,6 +2,7 @@
 
 use super::line::Line;
 use crate::ink::Stretch;
+use crate::layout::Row;
 
 /// Which known line each line of a look is, if it is one of them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +18,19 @@ pub(crate) struct Found<'a> {
     pub(crate) top: u32,
     pub(crate) bottom: u32,
     pub(crate) stretches: &'a [Stretch],
+}
+
+impl Found<'_> {
+    /// The place that its ink takes.
+    pub(crate) fn row(&self) -> Row {
+        let (first, last) = (self.stretches[0], self.stretches[self.stretches.len() - 1]);
+        Row {
+            left: first.left as f32,
+            top: self.top as f32,
+            right: last.right as f32,
+            bottom: self.bottom as f32,
+        }
+    }
 }
 
 /// Compares a look with the lines that are known. Nothing if it shows another page: then less than half

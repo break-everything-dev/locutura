@@ -117,6 +117,7 @@ fn bars(glyph: char) -> &'static [[u32; 4]] {
         '.' => &[[2, 66, 11, 11]],
         ',' => &[[2, 66, 11, 22]],
         '\'' => &[[2, 0, 9, 24]],
+        '"' => &[[2, 0, 9, 24], [16, 0, 9, 24]],
         '!' => &[[2, 0, 11, 55], [2, 66, 11, 11]],
         'i' | 'j' => &[[2, 0, 11, 14], [2, 26, 11, 51]],
         'l' | 'I' | '1' | '|' => &[[2, 0, 11, 77]],
@@ -223,7 +224,11 @@ impl Networks for Knowing {
             if *glyph == '▼' {
                 continue;
             }
-            match lines.last_mut().filter(|line| line.top == area.top && line.height == area.height) {
+            let goes_on = |line: &&mut PixelArea| {
+                let gap = area.left.saturating_sub(line.left + line.width);
+                line.top == area.top && line.height == area.height && gap < area.height
+            };
+            match lines.last_mut().filter(goes_on) {
                 Some(line) => line.width = area.left + area.width - line.left,
                 None => lines.push(*area),
             }
