@@ -7,10 +7,10 @@ use std::time::Duration;
 
 use locutura_casting::{Http, Request as Asked, Response};
 use locutura_core::{
-    Area, Areas, AssistantKind, Character, Describe, Look, Moment, OnNext, Picture, Profile, Reading,
-    Settings, VoiceCard, VoiceChoice,
+    Area, Areas, Assistant, AssistantKind, Character, Describe, Look, Moment, OnNext, Picture, Profile,
+    Reading, Settings, VoiceCard, VoiceChoice,
 };
-use locutura_protocol::{Answer, News, Request};
+use locutura_protocol::{Answer, Host, News, Request};
 use locutura_speech::{Engine, Line, SpeechError};
 use locutura_testkit::{Playthrough, Stage, Story, Style};
 use tempfile::TempDir;
@@ -615,4 +615,28 @@ fn going_back_to_a_text_box_reads_what_stands_in_it() {
     rehearsal.ask(Request::SetAreas { areas: areas() }).unwrap().unwrap();
     listen(&mut rehearsal);
     assert_eq!(rehearsal.words().matches("quiet").count(), before + 1);
+}
+
+#[test]
+fn whoever_asks_whom_the_reader_contacts_hears_of_the_assistant() {
+    let home = tempfile::tempdir().unwrap();
+    let hosts = |kind: AssistantKind, address: &str| {
+        let assistant = Assistant { kind, address: address.into(), model: "sees".into() };
+        let settings = Settings { assistant, ..Settings::default() };
+        let mut rehearsal = rehearse(
+            Playthrough::new(Stage::new(Story::parse(SHORT).unwrap(), Style::default(), 640, 360), None),
+            settings,
+            home.path(),
+        );
+        let Some(Ok(Answer::Hosts { hosts })) = rehearsal.ask(Request::Hosts) else { panic!("no hosts") };
+        hosts
+    };
+    let names = |hosts: &[Host]| hosts.iter().map(|host| host.name.clone()).collect::<Vec<_>>();
+    let without = hosts(AssistantKind::None, "http://localhost:11434");
+    assert_eq!(names(&without), ["api.vndb.org", "store.steampowered.com"]);
+    let with = hosts(AssistantKind::Compatible, "http://models.example/v1");
+    assert_eq!(names(&with)[2], "http://models.example/v1");
+    assert!(with[2].purpose.contains("a picture of the game"), "{}", with[2].purpose);
+    assert!(with[2].purpose.contains("not encrypted"), "{}", with[2].purpose);
+    assert!(!hosts(AssistantKind::Ollama, "http://localhost:11434")[2].purpose.contains("not encrypted"));
 }
