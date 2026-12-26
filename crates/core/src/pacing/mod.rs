@@ -132,6 +132,18 @@ impl Pacing {
         self.ordered.is_empty() && self.passages.iter().all(|passage| passage.waiting().is_empty())
     }
 
+    /// Whether the player has heard this text to its end, or wanted to hear no more of it. What was said
+    /// beside it, such as words on the picture, does not matter.
+    pub fn has_said(&self, id: PassageId) -> bool {
+        let Some(passage) = self.passages.iter().find(|passage| passage.id == id) else { return false };
+        let is_text = |line: &passage::Line| {
+            matches!(line.utterance.kind, Kind::Narration | Kind::Dialogue | Kind::Thought)
+        };
+        let being_said = self.ordered.iter().filter(|ordered| ordered.passage == id);
+        let mut to_come = being_said.flat_map(|ordered| &passage.lines[ordered.lines.clone()]);
+        passage.finished && !passage.waiting().iter().any(is_text) && !to_come.any(is_text)
+    }
+
     /// Something has happened to the text. To be told before the utterances that came of it.
     pub fn happened(&mut self, happening: &Happening) {
         match happening {

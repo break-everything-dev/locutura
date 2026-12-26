@@ -32,6 +32,7 @@ impl Humming {
                 brightness: number as f32 / 12.0,
                 pace: 1.0,
                 quality: 0.9,
+                alike: Vec::new(),
             }
         };
         (0..12).map(card).collect()

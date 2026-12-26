@@ -90,7 +90,7 @@ pub fn areas() -> Areas {
     Areas {
         text: Area::new(0.0875, 0.742, 0.825, 0.2).ok(),
         name: Area::new(0.08, 0.664, 0.225, 0.069).ok(),
-        approved: false,
+        ..Areas::default()
     }
 }
 
@@ -225,6 +225,7 @@ pub fn voices(engine: &str) -> Vec<VoiceCard> {
         brightness: 0.5,
         pace: 1.0,
         quality,
+        alike: Vec::new(),
     };
     all.into_iter().take(several).map(card).collect()
 }

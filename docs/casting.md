@@ -56,6 +56,8 @@ changes the voices of the others.
 - **If there are more people than good voices**, those who hardly appear share, and differ in pitch. Two people who
   talk to each other should never share a voice, but nobody knows who talks to whom. `weight` is all there is
   to go by: whoever matters is taken to meet everybody.
+- **Voices that people take for each other** do not meet in one game. The table of an engine lists them (`alike`),
+  measured with a network that tells speakers apart and checked by ear. It counts nearly as much as the same voice.
 - **The same profile and the same engine give the same voices**, on every computer. No random numbers, no
   dependence on the order of the voices, and the logarithms are our own.
 
@@ -64,12 +66,14 @@ changes the voices of the others.
 If a name appears that nobody knows, its owner needs a voice at once. Gender and age are guessed as far as
 that is safe:
 
-1. from words: *Old Man*, *Girl A*, *Mira's Mother*, *Mr.*;
+1. from words: *Old Man*, *Girl A*, *Mira's Mother*, *Mr.* The game says that itself, so it counts as documented. So
+   does what others have called them before: "I was told to ask for a Mr. Harrow";
 2. from the given name, if it is on one of the lists in `names/given.rs`. We have put them together by hand. They
    leave out names that women and men share, or mark them as such;
 3. from the ending: Japanese names in *-ko* are nearly always women's, those in *-hiko* and *-suke* men's.
 
-Everybody else gets the voice that stands apart most from those already heard. **"???"** gets a voice between a
+With everybody else women's and men's voices take turns, and each gets the one that stands apart most from those
+already heard. **"???"** gets a voice between a
 man's and a woman's, quiet and even, that does not give away who is behind it. There is one for all of them.
 
 ## Several engines

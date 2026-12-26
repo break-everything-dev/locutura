@@ -68,7 +68,7 @@ impl Frames {
 
     /// What the reader needs. Whatever a person sends from here, they have looked at.
     pub const fn areas(self) -> Areas {
-        Areas { text: self.text, name: self.name, approved: true }
+        Areas { text: self.text, name: self.name, approved: true, proven: false }
     }
 
     /// One of the two.

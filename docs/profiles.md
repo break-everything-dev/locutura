@@ -52,7 +52,7 @@ voices = [{ engine = "phonon", voice = "Bla6SbVMczYnOhfK", shift = 0.5, pace = 1
 |---|---|
 | `title` | the title, as people write it. Windows are recognised by it |
 | `programs` | file names of the game's programs, without folders. They count more than the title |
-| `areas` | the text box and the name plate, in fractions of the picture, so that they fit every resolution. `approved` means that a person has checked them; they are not searched for again |
+| `areas` | the text box and the name plate, in fractions of the picture, so that they fit every resolution. `approved` means that a person has checked them; they are not searched for again. `proven` means that three different lines were read well there; then nobody searches either, but the player is still asked |
 | `setting`, `voiced` | what sort of story it is; whether the game has voices of its own: `none`, `partial`, `full` |
 | `narrator` | the voice that tells the story, one for each engine |
 | `told_by` | the `id` of whoever tells the story, if it is one of the characters |

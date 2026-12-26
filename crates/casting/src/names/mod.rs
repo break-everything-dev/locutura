@@ -2,10 +2,12 @@
 
 mod given;
 mod guess;
+mod introduced;
 mod likeness;
 mod words;
 
 pub use guess::{is_mask, listen_to};
+pub use introduced::Introductions;
 pub use likeness::{Likeness, likeness};
 
 /// The words of a text in small letters, without accents and apostrophes.

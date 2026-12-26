@@ -85,7 +85,7 @@ fn propose(regions: &[Region], width: f32, height: f32) -> Option<Proposal> {
     let areas = Areas {
         text: Some(as_area(area, width, height)?),
         name: name.and_then(|name| as_area(plate(name), width, height)),
-        approved: false,
+        ..Areas::default()
     };
     // A text of several lines at the usual place, with nothing else that could be one, is certain.
     let clear = best / (best + second);

@@ -74,6 +74,7 @@ fn card(voice: &VoiceInformation) -> windows::core::Result<VoiceCard> {
         brightness: 0.5,
         pace: 1.0,
         quality: 0.5,
+        alike: Vec::new(),
     })
 }
 

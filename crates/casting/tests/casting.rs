@@ -371,3 +371,33 @@ fn whoever_is_said_to_have_a_deep_voice_gets_one() {
     let pitch = |id: &str| card(&cards, choice(&profile, id)).pitch_hz;
     assert!(pitch("orlo") < pitch("ben") && pitch("ben") < pitch("carl"));
 }
+
+#[test]
+fn people_of_whom_nothing_is_known_take_turns() {
+    let cards = sixty_voices();
+    let gender = |choice: &VoiceChoice| cards.iter().find(|card| card.id == choice.voice).unwrap().gender;
+    let mut profile = Profile::default();
+    for name in ["Xeltharion", "Quorv", "Zyx", "Orrim"] {
+        welcome(&mut profile, stranger(&name.to_lowercase(), name), HARP, &cards);
+    }
+    let genders: Vec<_> =
+        profile.cast.iter().map(|somebody| gender(somebody.voices.on(HARP).unwrap())).collect();
+    assert_eq!(genders, [Gender::Female, Gender::Male, Gender::Female, Gender::Male]);
+}
+
+#[test]
+fn voices_that_are_taken_for_each_other_do_not_meet() {
+    let mut cards = sixty_voices();
+    let two = |cards: &[VoiceCard]| {
+        let mut profile = Profile::default();
+        welcome(&mut profile, stranger("mira", "Mira's mother"), HARP, cards);
+        welcome(&mut profile, stranger("ada", "Ada's mother"), HARP, cards);
+        let voice = |place: usize| profile.cast[place].voices.on(HARP).unwrap().voice.clone();
+        (voice(0), voice(1))
+    };
+    let (mira, ada) = two(&cards);
+    cards.iter_mut().find(|card| card.id == mira).unwrap().alike.push(ada.clone());
+    let (still, other) = two(&cards);
+    assert_eq!(still, mira);
+    assert_ne!(other, ada);
+}

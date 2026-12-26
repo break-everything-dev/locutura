@@ -69,8 +69,8 @@ pub(crate) fn info() -> EngineInfo {
     EngineInfo {
         id: ID,
         name: NAME,
-        summary: "Eight light voices that are always there. They start at once and need next to nothing, for weak \
-                  computers and before anything is fetched. English only.",
+        summary: "Eight light voices that are part of the program and work as soon as it can read. They start at \
+                  once and need next to nothing, for weak computers. English only.",
         credit: "Chotu-TTS v0.3 by KingNish (Apache-2.0), which learnt from Kokoro-82M by hexgrad (Apache-2.0).",
         voices: cards(&VOICES),
         files: Vec::new(),

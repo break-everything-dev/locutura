@@ -48,7 +48,11 @@ fn full() -> Profile {
         id: String::new(),
         title: "Lantern Harbour: 灯の港".into(),
         programs: vec!["LanternHarbour.exe".into()],
-        areas: Areas { text: Some(Area::new(0.1, 0.72, 0.8, 0.25).unwrap()), name: None, approved: true },
+        areas: Areas {
+            text: Some(Area::new(0.1, 0.72, 0.8, 0.25).unwrap()),
+            approved: true,
+            ..Areas::default()
+        },
         setting: Some(fact("Mystery, in present-day Japan.".into(), "Put together from what VNDB lists.")),
         voiced: Some(fact(VoiceActing::None, "No voices in the 2009 edition.")),
         narrator,
