@@ -59,7 +59,8 @@ blinks in the box is no reason. If the player wants every new scene described, t
 the line that is on the screen, or before the next one if the box is empty, and it is cut together with that line.
 
 If "next" is to be pressed, that waits until the picture has been looked at twice. Otherwise Enter
-would take the first option of a choice that nobody has seen.
+would take the first option of a choice that nobody has seen. For that reason the picture is looked at even if the
+player does not want to hear what stands in it.
 
 ## The life of a game
 
@@ -68,10 +69,19 @@ would take the first option of a choice that nobody has seen.
    there is one, and searched for meanwhile: two pictures have to give the same result. Often nobody speaks on the
    first page, so the name plate is looked for on later pages as well, up to twenty times.
 3. **Minimised.** `trouble` says so; two looks a second until it is back.
-4. **Closed.** The voice falls silent and the reader waits for the next window.
+4. **Closed.** The voice falls silent and the reader waits for the next window. Whether the window is still there is
+   asked every second, also while there is no text box yet and no network to read with.
 
 After five seconds without anything to say, the sound card is sent to sleep. It is woken by the first letters of
 the next line.
+
+## When something fails
+
+Every thread catches what goes wrong in it, at its top (`guard.rs`). The log says in which file and line, never
+the message, because that may contain what stands in the game. Then the thread goes on with a new engine, a new
+reader for the box or the next order, and `trouble` says so until it has worked again. The line that brought the
+voice down is given up; the next one is said. Only if the desk itself fails does the reader end. The window starts it
+again.
 
 ## Engines
 
@@ -94,7 +104,10 @@ fetch them with `locutura fetch onnxruntime reading phonon`. To pack them, set `
 fetch, `locutura quit`, and copy the folders in `models` to `files`.
 
 Nothing is fetched unless a client asks for it. Every file is pinned by revision and SHA-256
-(`downloads/list.rs`) and has its name only after it has been checked. What has come before the connection broke is
+(`downloads/list.rs`) and has its name only after it has been checked. Which files have been, and against which sum,
+stands in `SHA256SUMS` in the folder of the package, so a newer Locutura sees at once what it has to fetch. Whoever
+fetches something that is here already has all of it read again, and what is damaged replaced; if it came with the
+program, the new one lies in the data folder and is used instead. What has come before the connection broke is
 kept. ONNX Runtime comes out of Microsoft's package for NuGet, of which only the part with the library for this system
 is fetched: 7 MB on Windows instead of 184.
 
@@ -104,7 +117,11 @@ The log never contains the text of a game, the title of a window or a path, unle
 
 One JSON object in each line, as `crates/protocol` describes. The first letter has to be `Hello` with the right
 version. Only the current user can connect: on Windows the pipe has rights for nobody else, elsewhere the
-socket has the mode 0600. A client that lets 256 lines lie about is given up.
+socket has the mode 0600. A client that lets 256 lines lie about is given up, and at most 32 are let in at the same
+time. When the reader ends it closes the door first, and the next one waits up to two seconds for that.
+
+A known limit on Windows: the name of the pipe can be guessed, and clients do not check whose it is. Another user of
+the same computer who opens it before the reader does gets what clients send, the key of the assistant included.
 
 ## What it costs
 
