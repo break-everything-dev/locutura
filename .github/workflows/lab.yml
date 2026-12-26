@@ -1,0 +1,27 @@
+name: Lab
+on: { push: { branches: [lab] } }
+permissions: { contents: read, actions: read }
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults: { run: { shell: bash } }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - run: |
+          gh api repos/break-everything-dev/locutura/actions/artifacts/17884002333/zip > a.zip && unzip -q a.zip -d dist && 7z x -bso0 -oplace dist/*.zip
+          powershell -NoProfile -Command "(New-Object -ComObject Shell.Application).MinimizeAll()"
+          export LOCUTURA_HOME="$PWD/home" LOCUTURA_LOG=debug
+          cd place/locutura-*
+          ./locutura-window > ../../window.log 2>&1 &
+          for n in 3 10 25; do
+            sleep $n
+            powershell -NoProfile -Command "Get-Process | Where-Object { \$_.ProcessName -like 'locutura*' } | Format-Table Id, ProcessName, MainWindowTitle, MainWindowHandle, Responding, StartTime -AutoSize"
+            powershell -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w ../../scripts/photograph-desktop.ps1)" "$(cygpath -w ../../)\after-$n.png"
+          done
+          ./locutura status || true
+          cat ../../window.log; cat ../../home/*.log || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        if: always()
+        with: { name: lab, path: "after-*.png" }
