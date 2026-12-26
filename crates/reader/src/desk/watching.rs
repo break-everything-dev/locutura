@@ -65,6 +65,8 @@ pub struct Game {
     texts: u32,
     /// Whether the text that is there seemed to be complete.
     pub is_complete: bool,
+    /// Whether it went on after that.
+    pub is_growing: bool,
     /// When the picture was taken that shows the end of a clause for the first time, if nobody has said it yet.
     pub waiting_since: Option<Moment>,
     /// Since when the box has been empty, if it is.
@@ -175,6 +177,7 @@ impl Game {
             last_passage: PassageId::default(),
             texts: 0,
             is_complete: false,
+            is_growing: false,
             waiting_since: None,
             empty_since: None,
             has_choice: false,
@@ -192,7 +195,7 @@ impl Game {
     /// The next text is there.
     pub fn turn_to(&mut self, passage: PassageId) {
         (self.on_screen, self.last_passage, self.press) = (Some(passage), passage, None);
-        self.has_choice = false;
+        (self.has_choice, self.is_growing) = (false, false);
         self.texts += 1;
     }
 

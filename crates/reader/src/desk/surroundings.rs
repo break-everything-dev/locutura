@@ -237,15 +237,24 @@ impl Desk {
         if let Some(game) = self.game.as_mut().filter(|game| game.page.is_none())
             && !self.is_blind
         {
+            game.is_growing = true;
             game.search.get_or_insert_with(|| Search::check(now));
         }
     }
 
-    /// There was no better box. As long as this one stays empty, that may change.
+    /// There was no better box. As long as this one stays empty, that may change, or as long as the text grows:
+    /// what does not fit into the box is not seen by those who follow it.
     fn check_again(&mut self) {
-        if let Some(game) = self.game.as_mut().filter(|game| game.on_screen.is_none()) {
+        /// A player reads a paragraph meanwhile.
+        const GROWS: Duration = Duration::from_secs(2);
+
+        let now = self.now;
+        let Some(game) = &mut self.game else { return };
+        if game.on_screen.is_none() {
             game.checks_in_vain += 1;
             self.check_empty_box();
+        } else if game.is_growing && game.page.is_none() {
+            game.search = Some(Search::check(now + GROWS));
         }
     }
 

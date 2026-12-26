@@ -47,9 +47,14 @@ impl Desk {
     fn read(&mut self, look: &Look) {
         let Some(game) = &mut self.game else { return };
         let rests = look.still || look.is_empty();
+        let was_empty = game.empty_since.is_some();
         game.empty_since = look.is_empty().then(|| game.empty_since.unwrap_or(self.now));
         if look.is_empty() && game.has_shown_text() {
-            // Between two lines it is empty for a moment. If it stays so, there may be something to choose.
+            // Between two lines it is empty for a moment. If it stays so, there may be something to choose, which
+            // nobody has looked for while the line was there.
+            if !was_empty {
+                game.scenery.box_moves();
+            }
             game.scenery.box_rests(self.now + EMPTY);
         } else if rests {
             game.scenery.box_rests(self.now);

@@ -34,6 +34,8 @@ struct Inside {
     hidden: bool,
     /// Whether a menu is open on top of everything.
     covered: bool,
+    /// Whether there is no text in the box.
+    blank: bool,
     presses: u32,
     has_keyboard: bool,
     title: String,
@@ -70,6 +72,7 @@ impl MadeUpGame {
             closed: false,
             hidden: false,
             covered: false,
+            blank: false,
             presses: 0,
             has_keyboard: true,
             title: "The Last Lamp of Averley".to_owned(),
@@ -138,6 +141,12 @@ impl MadeUpGame {
         (inside.covered, inside.truth) = (covered, None);
     }
 
+    /// Leaves the text box empty, whatever else is on the picture.
+    pub fn blank(&self, blank: bool) {
+        let mut inside = self.shared.lock();
+        (inside.blank, inside.truth) = (blank, None);
+    }
+
     /// Gives the window another size.
     pub fn resize(&self, width: u32, height: u32) {
         let mut inside = self.shared.lock();
@@ -174,8 +183,10 @@ impl Shared {
             let begun = Instant::now();
             inside.picture.reset(inside.size.0, inside.size.1);
             let mut truth = inside.play.draw(now, &mut inside.picture);
-            if inside.covered {
-                inside.picture.reset(inside.size.0, inside.size.1);
+            if inside.covered || inside.blank {
+                if inside.covered {
+                    inside.picture.reset(inside.size.0, inside.size.1);
+                }
                 (truth.text, truth.lines, truth.plate) = (String::new(), Vec::new(), None);
             }
             inside.drawing += begun.elapsed();

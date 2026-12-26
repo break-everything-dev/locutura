@@ -923,3 +923,16 @@ fn a_page_of_text_is_read_while_it_is_there_and_then_the_box_again() {
     };
     assert_eq!(profile.areas, areas(), "a page is not remembered");
 }
+
+#[test]
+fn a_choice_without_a_question_is_read() {
+    let story = "The harbour was quiet.\nWhat now?\n- Go left.\n- Go right.";
+    let (mut rehearsal, _home) = stage(story, 40.0, None, Settings::default());
+    rehearsal.play(ms(1500));
+    listen(&mut rehearsal);
+    rehearsal.game.next();
+    // The question goes at once, and only the options stay.
+    rehearsal.game.blank(true);
+    rehearsal.play(ms(6000));
+    assert_eq!(rehearsal.words(), "The harbour was quiet. Go left. Go right.");
+}
