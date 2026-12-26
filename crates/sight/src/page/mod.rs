@@ -146,6 +146,13 @@ impl Page {
         Change::Turned
     }
 
+    /// What has just appeared is no page.
+    pub(crate) fn clear(&mut self, at: Moment) {
+        self.lines.clear();
+        self.pace.begin_page(at);
+        (self.doubted, self.waits, self.rested, self.marker) = (None, None, false, false);
+    }
+
     /// Forgets the ink, because the same page will look different from now on. What was read of it is
     /// remembered, so that it is not taken for a new page.
     pub(crate) fn read_again(&mut self) {
