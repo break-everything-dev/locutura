@@ -216,6 +216,10 @@ struct Eye {
 }
 
 impl Camera for Eye {
+    fn forget(&mut self) {
+        self.known.clear();
+    }
+
     fn size(&self) -> (u32, u32) {
         self.shared.lock().size
     }

@@ -88,10 +88,6 @@ impl Desk {
     pub(super) fn add_aside(&mut self, kind: Kind, text: String) {
         let Some(game) = &mut self.game else { return };
         let passage = game.on_screen.unwrap_or(PassageId(game.last_passage.0 + 1));
-        if kind == Kind::Choice {
-            // Whoever has to choose does so themselves.
-            game.press = None;
-        }
         game.pacing.add(Utterance { passage, speaker: Speaker::Narrator, kind, text, ends_sentence: true });
     }
 
@@ -132,9 +128,12 @@ impl Desk {
     /// Presses "next" when the voice has finished and nothing on the picture asks the player to choose.
     pub(super) fn press_next(&mut self) {
         let now = self.now;
-        let looks_for_choices = self.settings.scene.words && !self.is_blind;
         let Some(game) = &mut self.game else { return };
-        let is_settled = !looks_for_choices || game.scenery.is_settled();
+        if game.has_choice {
+            // Whoever has to choose does so themselves.
+            game.press = None;
+        }
+        let is_settled = game.scenery.is_settled();
         let Some(press) = &mut game.press else { return };
         if !is_settled || press.under_way || now < press.next || self.paused {
             return;
