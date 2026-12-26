@@ -66,8 +66,8 @@ struct Game {
 }
 
 impl Game {
-    fn new(files: &Files, model: &str, style: Style) -> Self {
-        let mut stage = Stage::new(Story::sample(), style, WIDTH, HEIGHT);
+    fn new(files: &Files, model: &str, story: Story, style: Style) -> Self {
+        let mut stage = Stage::new(story, style, WIDTH, HEIGHT);
         let mut picture = Picture::default();
         stage.draw(1, Duration::from_secs(60), &mut picture);
         let areas = files.finder().find(&picture).unwrap().expect("the box can be found").areas;
@@ -128,15 +128,10 @@ fn mistakes(said: &str, truth: &str) -> usize {
 
 /// Plays all pages and says which part of the words was wrong.
 fn play(files: &Files, model: &str, name: &str, style: Style) -> f32 {
-    let mut game = Game::new(files, model, style);
+    let mut game = Game::new(files, model, Story::sample(), style);
     let (mut wrong, mut words, mut late, mut pages) = (0, 0, Duration::ZERO, 0);
     for beat in 0..game.stage.story().beats.len() {
         let (heard, truth) = game.page(beat);
-        if !truth.full.contains(char::is_alphanumeric) {
-            // Dots alone are too small to be seen, and a voice has nothing to say there.
-            assert!(!heard.text.contains(char::is_alphanumeric), "{}", heard.text);
-            continue;
-        }
         let mistakes = mistakes(&heard.text, &truth.full);
         if mistakes > 0 {
             println!("  {}\n  {}", truth.full, heard.text);
@@ -173,6 +168,52 @@ fn reads_the_game_in_all_its_looks() {
     for (name, wrong) in wrong {
         assert!(wrong <= 3.0, "{name}: {wrong} %");
     }
+}
+
+#[test]
+#[ignore = "needs the models"]
+fn pages_without_a_letter_are_pages_too() {
+    /// What stands on the page, and how it is told.
+    const SIGNS: [(&str, &str); 12] = [
+        ("...", "…"),
+        ("…", "…"),
+        ("......", "…"),
+        (".", "…"),
+        ("—", "—"),
+        ("!?", "!?"),
+        ("!", "!"),
+        ("?", "?"),
+        ("...!", "…!"),
+        ("(...)", "…"),
+        ("“...”", "…"),
+        ("\"...\"", "…"),
+    ];
+    let files = Files::open();
+    let pages = SIGNS.map(|(sign, _)| format!("Ada: {sign}\nThe harbour was quiet, and nobody spoke.\n"));
+    let story =
+        format!("Cast: Ada\nThe rain had stopped.\nAda: Is anybody there at this hour?\n{}", pages.concat());
+    let usual = Style::default();
+    let looks = [
+        ("as usual", usual),
+        ("all at once", Style { letters_per_second: 0.0, ..usual }),
+        ("dark on light, with serifs", Style { text_box: BoxLook::Paper, typeface: Typeface::Book, ..usual }),
+        ("a moving picture behind a thin box", Style { moving: true, opacity: 0.55, ..usual }),
+        ("small and stretched", Style { stretched: 1.5, ..usual }),
+    ];
+    let mut wrong = Vec::new();
+    for (name, style) in looks {
+        let mut game = Game::new(&files, "small", Story::parse(&story).unwrap(), style);
+        for beat in 0..game.stage.story().beats.len() {
+            let (heard, truth) = game.page(beat);
+            let sign = SIGNS.iter().find(|(sign, _)| *sign == truth.full);
+            let is_right = sign.is_none_or(|(_, told)| mistakes(&heard.text, told) == 0);
+            let has_name = beat == 0 || heard.name == truth.plate.map(|plate| plate.text);
+            if !is_right || !has_name || (beat > 0 && heard.fresh_pages != 1) {
+                wrong.push(format!("{name}, {}: {heard:?}", truth.full));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[test]
