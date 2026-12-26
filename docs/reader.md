@@ -135,10 +135,13 @@ test machine without a graphics card, with somebody who listens to every line be
 | Missed, wrong or extra words, of 290 | 0 | 0 | |
 | While it plays | 19 % of one core | 6 % | 35 %, 12 % |
 | While nothing happens | 0.2 % | 0.2 % | 0.5 % |
-| While the box is empty, as on a title screen | 0.1 % | | 0.5 % |
+| While the box is empty, as on a title screen | 0.1 % | 0.8 to 1.1 %, see below | 0.5 % |
 | Memory | 230 to 253 MB | 122 MB | 450 MB, 150 MB |
 
 In auto-play over a picture that moves, where the voice never stops, it is 31 % of one core.
+
+Chotu's figure for an empty box is above the budget because one last look at the whole picture, and what is said about
+it, falls into the fifteen seconds that are measured. Before and after that it is about 0.3 %, as at rest.
 
 Of these about 60 are Phonon's, whose first tenth of a second is silence that has to be computed and is
 thrown away, and 25 those of resampling, mixing and the sound card's rhythm. The rest is certainty: the next letter has
