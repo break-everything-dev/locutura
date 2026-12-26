@@ -46,6 +46,23 @@ pub(crate) fn without_buttons(regions: Vec<Region>, height: f32) -> (Vec<Region>
     (kept.collect(), Some(row))
 }
 
+/// Whether the text is the title of a game: one line in letters much larger than those of the line below it.
+/// The name of whoever speaks is hardly larger than the text, and never so much.
+pub(crate) fn is_title(regions: &[Region]) -> bool {
+    const LARGER: f32 = 1.6;
+    /// A title may have two lines, and one below it. In heights of their letters.
+    const LONG: f32 = 3.0;
+
+    let rows: Vec<Row> = regions.iter().filter(|region| region.is_level()).map(Row::from).collect();
+    let lines: Vec<&Row> = rows.iter().filter(|row| row.width() > LONG * row.height()).collect();
+    let Some(title) = lines.iter().max_by(|one, other| one.height().total_cmp(&other.height())) else {
+        return false;
+    };
+    let others: Vec<_> = lines.iter().filter(|row| *row != title).collect();
+    (1..=2).contains(&others.len())
+        && others.iter().all(|row| title.height() > LARGER * row.height() && row.centre() > title.centre())
+}
+
 /// Whether there is a list of buttons: many short labels of one size below each other, all of them the same
 /// distance apart. Options are fewer, and lines of text are longer.
 pub(crate) fn has_menu(rows: &[Row], height: f32) -> bool {
@@ -168,6 +185,21 @@ mod tests {
         assert_eq!(without_buttons(row(20.0), 141.0).1, None);
         let lines = [row(80.0), row(104.0), row(128.0)].concat();
         assert_eq!(without_buttons(lines, 141.0).1, None);
+    }
+
+    #[test]
+    fn a_large_line_above_a_small_one_is_a_title() {
+        let region = |top: f32, width: f32, height: f32| Region {
+            x: 60.0 + width / 2.0,
+            y: top + height / 2.0,
+            width,
+            height,
+            lean: 0.0,
+        };
+        assert!(is_title(&[region(20.0, 260.0, 56.0), region(84.0, 180.0, 26.0)]));
+        let name = [region(4.0, 120.0, 36.0), region(44.0, 500.0, 28.0), region(71.0, 300.0, 28.0)];
+        assert!(!is_title(&name));
+        assert!(!is_title(&name[1..]) && !is_title(&name[..1]));
     }
 
     #[test]

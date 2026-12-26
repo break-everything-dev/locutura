@@ -26,7 +26,7 @@ use thiserror::Error;
 use tracing::debug;
 
 use self::doubt::Doubt;
-use self::lessons::{Checked, Doubted, Lessons};
+use self::lessons::{Begun, Checked, Doubted, Lessons};
 use self::places::Places;
 use self::plate::Plate;
 use self::wardrobe::{Wardrobe, Worn};
@@ -111,6 +111,9 @@ struct Reader<N> {
     places: Places,
     /// Whether the name stands on a plate of its own.
     has_plate: bool,
+    /// The first thing that was seen, if it looks like the title of the game: the place and the length of its
+    /// ink. As long as it stays as it is, it is not read.
+    title: Title,
     page: Page,
     plate: Plate,
     /// Since when nothing but a name has stood in the box.
@@ -148,6 +151,31 @@ const EMPTY: Duration = Duration::from_secs(1);
 const RECALL: Duration = Duration::from_millis(400);
 /// After this time without any text, or with text that nobody can read, the player should know.
 const TOO_LONG: Duration = Duration::from_secs(20);
+/// What is known about the title of the game.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Title {
+    None,
+    /// It stands on the picture from which the letters were learnt.
+    Expected,
+    /// The top of its first line, and the length of its ink in em.
+    Stands(f32, f32),
+}
+
+impl Title {
+    /// What becomes of it with the next look.
+    fn seen(self, first: Option<&Row>, ink: f32) -> Self {
+        match (self, first) {
+            (Self::Expected, Some(first)) => Self::Stands(first.top, ink),
+            (Self::Stands(top, length), Some(first))
+                if (first.top - top).abs() < 3.0 && (ink - length).abs() < 1.0 =>
+            {
+                self
+            }
+            _ => Self::None,
+        }
+    }
+}
+
 /// So long a name may stand in the box without any text before it counts as text itself.
 const ALONE: Duration = Duration::from_millis(600);
 
@@ -164,6 +192,7 @@ impl<N: Networks> Reader<N> {
             wardrobe: Wardrobe::default(),
             places: Places::default(),
             has_plate: false,
+            title: Title::None,
             page: Page::default(),
             plate: Plate::default(),
             alone: None,
@@ -303,7 +332,8 @@ impl<N: Networks> Reader<N> {
         let Some((style, layout)) = &mut self.known else {
             let learnt = self.lessons.begin(picture, &mut self.finder, &mut self.networks)?;
             self.doubt.note(at, learnt.is_some());
-            if let Some((style, layout)) = learnt {
+            if let Some(Begun { style, layout, is_title }) = learnt {
+                self.title = if is_title { Title::Expected } else { Title::None };
                 self.wear(Worn { style, layout, lessons: Lessons::default() });
             } else if self.doubt.lasts(at) >= TOO_LONG {
                 self.trouble = Some(Trouble::NoText);
@@ -370,7 +400,10 @@ impl<N: Networks> Reader<N> {
         let ink = found.iter().map(|line| line.row().width()).sum::<f32>() / style.em;
         let age = (self.page.begun(), at);
         let mut is_covered = false;
-        if self.places.are_covered(first.as_ref(), style.em, age, ink, self.page.is_typed()) {
+        self.title = self.title.seen(first.as_ref(), ink);
+        let is_title = self.title != Title::None;
+        let is_typed = self.page.is_typed();
+        if is_title || self.places.are_covered(first.as_ref(), style.em, age, ink, is_typed) {
             // A menu or something else lies on the box. That is no reason for doubts if the style has proven
             // itself. Otherwise nobody knows what is there: it may have been learnt from three dots.
             found.clear();
@@ -429,8 +462,9 @@ impl<N: Networks> Reader<N> {
         self.trouble = (self.illegible >= 3).then_some(Trouble::Illegible);
         self.proven |= sense == Some(true);
         if checked == Checked::Strange || self.illegible == 2 {
-            if let Some(now) = self.lessons.begin(picture, &mut self.finder, &mut self.networks)? {
-                self.known = Some(now);
+            let now = self.lessons.begin(picture, &mut self.finder, &mut self.networks)?;
+            if let Some(Begun { style, layout, .. }) = now {
+                self.known = Some((style, layout));
             }
         } else if checked == Checked::Fine {
             return Ok(false);

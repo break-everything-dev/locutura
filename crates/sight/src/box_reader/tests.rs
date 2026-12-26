@@ -507,7 +507,9 @@ fn what_was_learnt_from_the_title_of_the_game_does_not_stay() {
     let mut play = Play::new();
     let mut sheet = play.around.clone();
     sheet.write(LEFT, 60, "Calder Point", title());
+    sheet.write(LEFT, 140, "Special edition", play.pen);
     play.show_sheet(&sheet, 3000);
+    assert!(play.looks.iter().all(Look::is_empty), "a title is not the story: {}", play.said());
     // The title goes, and the picture behind it changes for a while.
     for shade in 0..60 {
         play.show_sheet(&Sheet::new(900, 200, [70, 30, 30 + shade]), 50);
