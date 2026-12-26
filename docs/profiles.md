@@ -25,7 +25,7 @@ programs = ["LanternHarbour.exe"]
 told_by = "shirase-minori"
 setting = { value = "Mystery and drama, at a school in present-day Japan. From 2009, about 40 hours long.", basis = "documented", why = "Put together from what VNDB lists." }
 voiced = { value = "none", basis = "documented", why = "No edition that VNDB knows about has voices." }
-narrator = [{ engine = "kokoro", voice = "bf_emma", shift = 0.0, pace = 0.98, chosen_by_player = false }]
+narrator = [{ engine = "phonon", voice = "NbpkqMVS3CJeq2j8", shift = 0.0, pace = 0.98, chosen_by_player = false }]
 
 [areas]
 text = { left = 0.1, top = 0.72, width = 0.8, height = 0.25 }
@@ -43,7 +43,7 @@ manner = [
     { value = "kind", basis = "documented", why = "VNDB lists ‘Kind’." },
 ]
 weight = 80
-voices = [{ engine = "kokoro", voice = "af_heart", shift = 0.5, pace = 1.02, chosen_by_player = true }]
+voices = [{ engine = "phonon", voice = "Bla6SbVMczYnOhfK", shift = 0.5, pace = 1.02, chosen_by_player = true }]
 ```
 
 ## What the words mean

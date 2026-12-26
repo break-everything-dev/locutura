@@ -14,19 +14,22 @@ certain since the last look, works out who says them, and speaks them, while the
 ## Crates
 
 ```
-            window ──────┐            cli ───────┐
-              │          │             │         │
-              ▼          ▼             ▼         ▼
-           protocol ◄─────────────── reader ──► casting
-                                    │  │  │        │
-                       ┌────────────┘  │  └──────┐ │
-                       ▼               ▼         ▼ │
-                    platform  sight  speech   audio│
-                       │        │      │         │ │
-                       └────────┴──► core ◄──────┴─┘
+    window              cli                     programs
+       │                │ │
+       ▼                ▼ ▼
+   protocol ◄──────────── reader                the service
+       │                    │
+       │       ┌────────┬───┴──┬─────────┬─────────┐
+       ▼       ▼        ▼      ▼         ▼         ▼
+   platform  casting  sight  speech    audio    testkit
+       │       │        │ │    │ │                 │
+       │       │        │ └────┼─┴───► onnx        │
+       ▼       ▼        ▼      ▼                   ▼
+   ──────────────────── core ─────────────────────────
 ```
 
-`sight` and `speech` also stand on `onnx`.
+Left out of the picture: the programs and the reader use `core` themselves, the window and the reader also use
+`platform`, and the reader `onnx`. `audio` stands alone.
 
 | Crate | What it knows | What it must not know |
 |---|---|---|
