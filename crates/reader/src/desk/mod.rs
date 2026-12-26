@@ -291,7 +291,8 @@ impl Desk {
             profile: game.map(|game| game.profile.id.clone()),
             paused: self.paused,
             has_text_box: game.is_some_and(|game| game.profile.areas.text.is_some()),
-            speaking: !self.paused && !self.mouth.is_empty(),
+            // Without a loudspeaker the words only wait for one.
+            speaking: !self.paused && !self.mouth.is_empty() && self.mouth.feed().is_some(),
             line: self.shown.line().cloned(),
             pace: game.map_or(self.settings.speech.pace, |game| game.pacing.pace()),
             trouble: self.troubles.worst().to_owned(),

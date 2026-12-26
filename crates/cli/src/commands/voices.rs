@@ -69,21 +69,27 @@ impl Session {
         self.until_it_sounds()
     }
 
-    /// Waits until something is heard, or says why nothing is.
+    /// Waits until it has been said, or says why nothing is heard.
     fn until_it_sounds(&mut self) -> Done {
         /// Loading a voice for the first time takes a moment.
-        const LONGEST: Duration = Duration::from_secs(5);
+        const BEGINS: Duration = Duration::from_secs(5);
+        /// Whoever has spoken for so long has been heard. Without a loudspeaker it is over at once.
+        const HEARD: Duration = Duration::from_millis(300);
 
-        let begun = Instant::now();
-        while begun.elapsed() < LONGEST {
+        let asked = Instant::now();
+        let mut began = None;
+        loop {
             let status = self.how_things_are()?;
             if status.speaking {
+                began.get_or_insert_with(Instant::now);
+            } else if began.is_some_and(|began: Instant| began.elapsed() > HEARD) {
+                break;
+            } else if !status.trouble.is_empty() {
+                return Err(status.trouble.into());
+            } else if asked.elapsed() > BEGINS {
                 break;
             }
-            if !status.trouble.is_empty() {
-                return Err(status.trouble.into());
-            }
-            thread::sleep(Duration::from_millis(100));
+            thread::sleep(Duration::from_millis(50));
         }
         if self.json { print_json(&Answer::Done) } else { Ok(()) }
     }
