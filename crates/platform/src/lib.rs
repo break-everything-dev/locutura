@@ -68,6 +68,20 @@ pub struct OnScreen {
     pub height: u32,
 }
 
+/// A window as somebody in front of the screen sees it.
+#[cfg(any(test, feature = "testing"))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Seen {
+    /// The number of the process that has made it. 0 if the system does not say.
+    pub process: u32,
+    /// What its title bar says, or would say.
+    pub title: String,
+    /// Where it is, without its frame.
+    pub place: OnScreen,
+    /// Whether it has the keyboard.
+    pub has_keyboard: bool,
+}
+
 /// What came of taking a picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shot {
@@ -164,6 +178,20 @@ pub fn open(target: &Target) -> Result<Box<dyn Camera>, PlatformError> {
 /// Where on the screen the picture is that a camera would take of this window.
 pub fn place(target: &Target) -> Result<OnScreen, PlatformError> {
     system::place(target)
+}
+
+/// All windows that are on the screen, from front to back, whoever they belong to and whatever they are for.
+///
+/// For tests: a program that is alive and content may still show nothing.
+#[cfg(any(test, feature = "testing"))]
+pub fn on_show() -> Result<Vec<Seen>, PlatformError> {
+    system::on_show()
+}
+
+/// Presses a shortcut as a hand would, for tests.
+#[cfg(any(test, feature = "testing"))]
+pub fn press(shortcut: Shortcut) -> Result<(), PlatformError> {
+    system::press(shortcut)
 }
 
 fn hidden() -> PlatformError {
