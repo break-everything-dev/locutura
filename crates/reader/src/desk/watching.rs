@@ -14,10 +14,14 @@ use locutura_sight::Glance;
 use super::Desk;
 use super::scenery::Scenery;
 use super::search::Search;
+use super::surroundings::{grows, is_nearly};
 use super::troubles::Place;
 use crate::client::Question;
 use crate::eyes::EyesOrder;
 
+/// Before anybody looks whether the text stands elsewhere. Many games clear the box for a moment between two
+/// scenes.
+pub(super) const PAUSE: Duration = Duration::from_secs(1);
 /// How long to wait before "next" is pressed again, if the game did not have the keyboard.
 pub(super) const PRESS_AGAIN: Duration = Duration::from_secs(1);
 
@@ -59,6 +63,8 @@ pub struct Game {
     pub last_passage: PassageId,
     /// Texts so far.
     texts: u32,
+    /// Whether the text that is there seemed to be complete.
+    pub is_complete: bool,
     /// When the picture was taken that shows the end of a clause for the first time, if nobody has said it yet.
     pub waiting_since: Option<Moment>,
     /// Since when the box has been empty, if it is.
@@ -145,10 +151,8 @@ pub struct PressNext {
 
 impl Game {
     fn new(number: u64, target: Target, profile: Profile, settings: &Settings, now: Moment) -> Self {
-        let search = (!profile.areas.are_kept()).then(|| {
-            // Whatever was found the last time is as good as anything until something better turns up.
-            if profile.areas.text.is_some() { Search::check(now) } else { Search::new(now) }
-        });
+        // Whatever is known is as good as anything, but the box may be empty because the text stands elsewhere.
+        let search = if profile.areas.text.is_some() { Search::check(now + PAUSE) } else { Search::new(now) };
         Self {
             number,
             target,
@@ -157,7 +161,7 @@ impl Game {
             attribution: Attribution::default(),
             pacing: Pacing::new(settings.reading.clone(), settings.speech.pace),
             scenery: Scenery::default(),
-            search,
+            search: Some(search),
             found: None,
             page: None,
             checks_in_vain: 0,
@@ -170,6 +174,7 @@ impl Game {
             on_screen: None,
             last_passage: PassageId::default(),
             texts: 0,
+            is_complete: false,
             waiting_since: None,
             empty_since: None,
             has_choice: false,
@@ -311,7 +316,7 @@ impl Desk {
         if areas.approved {
             (game.search, game.found) = (None, None);
         }
-        if before.text != areas.text {
+        if !is_nearly(before.text, areas.text) && !grows(before.text, areas.text) {
             game.good_lines = GoodLines::default();
         }
         self.look_at(looked_at, areas);
@@ -335,11 +340,30 @@ impl Desk {
     /// Uses what was found while a line was there. To be called when that has gone: whoever moves the box in
     /// the middle of a line reads the line again.
     pub(super) fn move_box(&mut self) {
-        let Some(found) = self.game.as_mut().and_then(|game| game.found.take()) else { return };
-        if let Some(game) = &mut self.game {
+        if let Some(game) = self.game.as_mut().filter(|game| game.found.is_some()) {
             // If the next line has begun already, that was read in the wrong place.
             game.follower.forget();
+            self.look_elsewhere();
         }
+    }
+
+    /// Uses a larger box as soon as everything has been said that stands in the one that there is. The game adds
+    /// line after line, so the text may never go, and what comes next would be outside.
+    pub(super) fn enlarge_box(&mut self) {
+        let Some(game) = &self.game else { return };
+        let grows = match game.found {
+            Some(Elsewhere::Page(_)) => true,
+            Some(Elsewhere::Box(areas)) => grows(game.areas().text, areas.text),
+            Some(Elsewhere::Back) | None => false,
+        };
+        if grows && game.is_complete && game.on_screen.is_some_and(|text| game.pacing.has_said(text)) {
+            // Whoever follows the text sees that it goes on.
+            self.look_elsewhere();
+        }
+    }
+
+    fn look_elsewhere(&mut self) {
+        let Some(found) = self.game.as_mut().and_then(|game| game.found.take()) else { return };
         match found {
             Elsewhere::Box(areas) => self.use_areas(areas),
             Elsewhere::Page(areas) => self.turn_page(Some(areas)),

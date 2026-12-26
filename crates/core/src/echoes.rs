@@ -6,7 +6,6 @@
 
 use std::time::Duration;
 
-use crate::text::Letters;
 use crate::{Happening, Moment, PassageId, Utterance};
 
 /// So long the box has to have been empty. Between two lines games clear it for a moment at most.
@@ -25,7 +24,7 @@ const LETTERS_FOR_A_MISTAKE: usize = 12;
 #[derive(Debug, Default)]
 pub struct Echoes {
     /// The last text that was heard to its end, and when it went.
-    before: Option<(Vec<String>, Moment)>,
+    before: Option<(Vec<char>, Moment)>,
     current: Option<Current>,
     /// The box has moved, or the window has another size.
     disturbed: bool,
@@ -38,7 +37,7 @@ struct Current {
     passage: PassageId,
     began: Moment,
     is_typed: bool,
-    words: Vec<String>,
+    letters: Vec<char>,
     /// What is held back, while this may be an echo.
     held: Option<Vec<Utterance>>,
 }
@@ -66,7 +65,8 @@ impl Echoes {
                 let (held, say) =
                     if may_be_echo { (Some(utterances), Vec::new()) } else { (None, utterances) };
                 let (began, is_typed) = (now, false);
-                self.current = Some(Current { passage: *passage, began, is_typed, words: Vec::new(), held });
+                self.current =
+                    Some(Current { passage: *passage, began, is_typed, letters: Vec::new(), held });
                 say
             }
             Happening::Clause { passage, text, since, .. } => {
@@ -74,12 +74,12 @@ impl Echoes {
                 else {
                     return utterances;
                 };
-                current.words.extend(words(text));
+                current.letters.extend(letters(text));
                 current.is_typed |= since.since(current.began) >= TYPED;
                 let Some(mut held) = current.held.take() else { return utterances };
                 held.extend(utterances);
-                let before = self.before.as_ref().map_or(&[][..], |(words, _)| words);
-                if !is_beginning(&current.words, before) {
+                let before = self.before.as_ref().map_or(&[][..], |(letters, _)| letters);
+                if !is_beginning(&current.letters, before) {
                     return held;
                 }
                 current.held = Some(held);
@@ -87,9 +87,9 @@ impl Echoes {
             }
             Happening::Finished { .. } => {
                 let Some(current) = &mut self.current else { return utterances };
-                let before = self.before.as_ref().map_or(&[][..], |(words, _)| words);
+                let before = self.before.as_ref().map_or(&[][..], |(letters, _)| letters);
                 // A part of what was there is something new after all, though not much.
-                if current.words.len() < before.len() {
+                if current.letters.len() + before.len() / LETTERS_FOR_A_MISTAKE < before.len() {
                     current.held.take().unwrap_or_default()
                 } else {
                     Vec::new()
@@ -103,8 +103,8 @@ impl Echoes {
                     if is_menu && self.before.is_some() {
                         // The line may still be there behind it.
                         self.disturbed = true;
-                    } else if (heard || is_echo) && !current.words.is_empty() {
-                        self.before = Some((current.words, now));
+                    } else if (heard || is_echo) && !current.letters.is_empty() {
+                        self.before = Some((current.letters, now));
                     } else {
                         self.before = None;
                     }
@@ -115,23 +115,29 @@ impl Echoes {
     }
 }
 
-fn words(text: &str) -> impl Iterator<Item = String> + '_ {
-    let bare = |word: &str| word.chars().filter(|c| c.is_alphanumeric()).collect::<String>();
-    text.split_whitespace().map(bare).filter(|word| !word.is_empty())
+/// Only the letters count. Where one word ends is what is read differently most often.
+fn letters(text: &str) -> impl Iterator<Item = char> + '_ {
+    text.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase)
 }
 
 /// Whether the text says the same as the one before, as far as it goes.
-fn is_beginning(text: &[String], before: &[String]) -> bool {
-    if text.len() > before.len() {
+fn is_beginning(text: &[char], before: &[char]) -> bool {
+    let forgiven = text.len() / LETTERS_FOR_A_MISTAKE;
+    if text.len() > before.len() + forgiven {
         return false;
     }
-    let letters: usize = text.iter().map(String::len).sum();
-    let mistakes: usize = text
-        .iter()
-        .zip(before)
-        .map(|(one, other)| if one == other { 0 } else { Letters::of(one).distance(&Letters::of(other)) })
-        .sum();
-    mistakes <= letters / LETTERS_FOR_A_MISTAKE
+    // How many letters are changed, added or left out between the text and each beginning of the other.
+    let before = &before[..before.len().min(text.len() + forgiven)];
+    let mut row: Vec<usize> = (0..=before.len()).collect();
+    for (above, letter) in text.iter().enumerate() {
+        let mut diagonal = std::mem::replace(&mut row[0], above + 1);
+        for (column, other) in before.iter().enumerate() {
+            let changed = diagonal + usize::from(letter != other);
+            diagonal = row[column + 1];
+            row[column + 1] = changed.min(row[column] + 1).min(diagonal + 1);
+        }
+    }
+    row.into_iter().min().is_some_and(|mistakes| mistakes <= forgiven)
 }
 
 #[cfg(test)]
@@ -194,7 +200,7 @@ mod tests {
         play.show(&LINE, false);
         play.now += 4000;
         // Read a little differently, and once more.
-        play.show(&["The harb0ur was quiet.", "Nobody had lit the 1amps."], false);
+        play.show(&["The harb0ur was qui et.", "Nobody hadlit the lamps."], false);
         assert_eq!(play.said, LINE);
     }
 
