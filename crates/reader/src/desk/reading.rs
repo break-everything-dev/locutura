@@ -21,7 +21,8 @@ impl Desk {
                 self.troubles.set(Place::Window, trouble);
             }
             EyesNews::Wider(area) => {
-                if let Some(game) = &mut self.game {
+                // What a person has drawn meanwhile counts more.
+                if let Some(game) = self.game.as_mut().filter(|game| !game.profile.areas.approved) {
                     game.profile.areas.text = Some(area);
                     self.save_profile();
                 }
