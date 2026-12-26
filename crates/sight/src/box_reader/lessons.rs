@@ -9,7 +9,7 @@ use tracing::debug;
 
 use crate::SightError;
 use crate::ink::{Finder, Ink, Style, Typing, USUAL_BLANK};
-use crate::layout::{InBox, Kind, Row};
+use crate::layout::{InBox, Kind, Row, without_buttons};
 use crate::networks::{Networks, Region};
 use crate::page::is_blankless;
 use crate::style::{Blanks, learn_ink, learn_size};
@@ -61,11 +61,11 @@ impl Lessons {
         finder: &mut Finder,
         networks: &mut impl Networks,
     ) -> Result<Option<(Style, InBox)>, SightError> {
-        let regions = networks.find(picture, LONGEST)?;
+        let (regions, buttons) = without_buttons(networks.find(picture, LONGEST)?, picture.height() as f32);
         let Some(style) = learn(picture, &regions, finder) else { return Ok(None) };
         *self = Self::default();
         debug!(?style, "learnt how the letters look");
-        Ok(Some((style, InBox::of(&regions))))
+        Ok(Some((style, InBox::of(&regions, buttons))))
     }
 
     /// Looks again at letters of which no page has come. A style is only given up for one that fits this
@@ -82,9 +82,9 @@ impl Lessons {
         /// This part of the text at least is seen with the right style.
         const SEEN: f32 = 0.6;
 
-        let regions = networks.find(picture, LONGEST)?;
+        let (regions, buttons) = without_buttons(networks.find(picture, LONGEST)?, picture.height() as f32);
         let Some(now) = learn(picture, &regions, finder) else { return Ok(Doubted::Nothing) };
-        let layout = InBox::of(&regions);
+        let layout = InBox::of(&regions, buttons);
         let rows: Vec<Row> = regions.iter().filter(|region| region.is_level()).map(Row::from).collect();
         let read = read_blanks(&rows, picture, style, networks)?;
         let fits = if read.is_empty() {
@@ -127,7 +127,7 @@ impl Lessons {
         if self.quiet >= SETTLED && !self.pages.is_multiple_of(4) {
             return Ok(Checked::Fine);
         }
-        let regions = networks.find(picture, LONGEST)?;
+        let (regions, buttons) = without_buttons(networks.find(picture, LONGEST)?, picture.height() as f32);
         let Some((em, lines)) = learn_size(&regions) else { return Ok(Checked::Fine) };
         let rows: Vec<Row> = lines.iter().map(Row::from).collect();
         let mut learnt =
@@ -141,7 +141,7 @@ impl Lessons {
             debug!(em, known = style.em, runs_together, "the letters have another size");
             return Ok(if runs_together { Checked::Fine } else { Checked::Strange });
         }
-        layout.follow(&regions);
+        layout.follow(&regions, buttons);
         finder.find(picture, style, Typing::Rests);
         let lines: Vec<Row> =
             rows.into_iter().filter(|line| layout.kind(line, style.em) == Kind::Text).collect();

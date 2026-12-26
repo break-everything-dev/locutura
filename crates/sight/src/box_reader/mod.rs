@@ -337,7 +337,7 @@ impl<N: Networks> Reader<N> {
                 }
                 if self.page.is_empty() {
                     // The text stands where a name or a menu was thought to be.
-                    *layout = now;
+                    *layout = now.with_buttons_of(layout);
                 }
                 self.confirmed = true;
                 self.loses_blanks |= self.page.makes_sense() == Some(true);
@@ -439,7 +439,7 @@ impl<N: Networks> Reader<N> {
 
     fn wider(&self, now: Area) -> Option<Area> {
         /// Below this, as a part of the height of the screen, are buttons.
-        const FOOT: f32 = 0.975;
+        const FOOT: f32 = 0.965;
 
         let [left, top, right, bottom] = self.cramped?;
         let (width, height) = (now.width(), now.height());

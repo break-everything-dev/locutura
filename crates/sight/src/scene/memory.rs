@@ -41,6 +41,11 @@ impl Memory {
         for known in &mut self.known {
             known.missed += 1;
         }
+        // Options appear one after the other, or the detector overlooks one at first. All or none are told.
+        let is_option = |guess: &Guess| *guess == Guess::Is(Kind::Choice);
+        let mut options = sightings.iter().filter(|(_, guess)| is_option(guess));
+        let is_complete =
+            options.all(|(option, _)| self.known.iter().any(|known| known.is(option) && known.looks > 0));
         let mut new = Vec::new();
         for (sighting, guess) in sightings {
             let at = self.known.iter().position(|known| known.is(&sighting)).unwrap_or_else(|| {
@@ -66,7 +71,7 @@ impl Memory {
             }
             known.sighting = sighting;
             let kind = match guess {
-                Guess::Is(kind) if known.looks >= SURE => kind,
+                Guess::Is(kind) if known.looks >= SURE && (kind != Kind::Choice || is_complete) => kind,
                 Guess::MayBe(kind) if known.same >= SURE => kind,
                 Guess::List if known.looks >= NO_CHOICE => Kind::Caption,
                 _ => continue,
@@ -181,6 +186,16 @@ mod tests {
         looks(&mut memory, &[at("Go away", 80.0)], Guess::List);
         let options = Guess::Is(Kind::Choice);
         assert_eq!(looks(&mut memory, &[at("Go away", 80.0)], options), ["Go away"], "once the game waits");
+    }
+
+    #[test]
+    fn options_are_told_together() {
+        let mut memory = begun();
+        let options = Guess::Is(Kind::Choice);
+        let (one, other) = (at("Stay", 80.0), at("Leave", 300.0));
+        looks(&mut memory, std::slice::from_ref(&one), options);
+        assert_eq!(looks(&mut memory, &[one.clone(), other.clone()], options).len(), 0, "there is one more");
+        assert_eq!(looks(&mut memory, &[one, other], options), ["Stay", "Leave"]);
     }
 
     #[test]
