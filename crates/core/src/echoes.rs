@@ -10,10 +10,12 @@ use crate::{Happening, Moment, PassageId, Utterance};
 
 /// So long the box has to have been empty. Between two lines games clear it for a moment at most.
 const AWAY: Duration = Duration::from_millis(500);
-/// Whatever takes longer to appear is typed.
+/// Whatever takes longer to appear is typed, as long as nobody knows how fast the game types.
 const TYPED: Duration = Duration::from_millis(100);
-/// After so many typed texts, one that is there at once is no line of the story but a menu on top of it.
+/// After so many typed texts the game is known to type.
 const USUAL: u32 = 3;
+/// So many texts may be a menu and its pages.
+const MENU: usize = 3;
 /// One letter of so many may have been read in another way.
 const LETTERS_FOR_A_MISTAKE: usize = 12;
 
@@ -21,25 +23,34 @@ const LETTERS_FOR_A_MISTAKE: usize = 12;
 ///
 /// While a text could still be the one before, nothing of it is handed out. As soon as it says something
 /// else, all of it is.
+///
+/// Where a game types its texts, one that is there at once may be a menu on top of the line, and that comes
+/// back afterwards. But it may also be a line that the player has clicked to its end, so both are remembered.
 #[derive(Debug, Default)]
 pub struct Echoes {
-    /// The last text that was heard to its end, and when it went.
-    before: Option<(Vec<char>, Moment)>,
+    /// The last text, if it was heard to its end, and when it went.
+    last: Option<(Vec<char>, Moment)>,
+    /// Those before it, as long as every text since then may have been a menu.
+    behind: Vec<Vec<char>>,
     current: Option<Current>,
     /// The box has moved, or the window has another size.
     disturbed: bool,
-    /// Texts that were typed.
+    /// Texts that were typed, and how long the game takes for a letter.
     typed: u32,
+    per_letter: Duration,
 }
 
 #[derive(Debug)]
 struct Current {
     passage: PassageId,
     began: Moment,
-    is_typed: bool,
+    /// When its last letter was there.
+    grown: Moment,
     letters: Vec<char>,
     /// What is held back, while this may be an echo.
     held: Option<Vec<Utterance>>,
+    /// The texts of which it may be one.
+    echoes: Vec<Vec<char>>,
 }
 
 impl Echoes {
@@ -60,13 +71,14 @@ impl Echoes {
         match happening {
             Happening::Began { passage, .. } => {
                 let disturbed = std::mem::take(&mut self.disturbed);
-                let gone = self.before.as_ref().map(|(_, gone)| *gone);
-                let may_be_echo = gone.is_some_and(|gone| disturbed || now.since(gone) >= AWAY);
+                let last = self.last.as_ref().filter(|(_, gone)| disturbed || now.since(*gone) >= AWAY);
+                let last = last.map(|(letters, _)| letters);
+                let echoes: Vec<_> = self.behind.iter().chain(last).cloned().collect();
                 let (held, say) =
-                    if may_be_echo { (Some(utterances), Vec::new()) } else { (None, utterances) };
-                let (began, is_typed) = (now, false);
+                    if echoes.is_empty() { (None, utterances) } else { (Some(utterances), Vec::new()) };
+                let letters = Vec::new();
                 self.current =
-                    Some(Current { passage: *passage, began, is_typed, letters: Vec::new(), held });
+                    Some(Current { passage: *passage, began: now, grown: now, letters, held, echoes });
                 say
             }
             Happening::Clause { passage, text, since, .. } => {
@@ -75,11 +87,11 @@ impl Echoes {
                     return utterances;
                 };
                 current.letters.extend(letters(text));
-                current.is_typed |= since.since(current.began) >= TYPED;
+                current.grown = current.grown.max(*since);
                 let Some(mut held) = current.held.take() else { return utterances };
                 held.extend(utterances);
-                let before = self.before.as_ref().map_or(&[][..], |(letters, _)| letters);
-                if !is_beginning(&current.letters, before) {
+                current.echoes.retain(|echo| is_beginning(&current.letters, echo));
+                if current.echoes.is_empty() {
                     return held;
                 }
                 current.held = Some(held);
@@ -87,31 +99,46 @@ impl Echoes {
             }
             Happening::Finished { .. } => {
                 let Some(current) = &mut self.current else { return utterances };
-                let before = self.before.as_ref().map_or(&[][..], |(letters, _)| letters);
                 // A part of what was there is something new after all, though not much.
-                if current.letters.len() + before.len() / LETTERS_FOR_A_MISTAKE < before.len() {
-                    current.held.take().unwrap_or_default()
-                } else {
-                    Vec::new()
-                }
+                let said = current.letters.len();
+                current.echoes.retain(|echo| said + echo.len() / LETTERS_FOR_A_MISTAKE >= echo.len());
+                if current.echoes.is_empty() { current.held.take().unwrap_or_default() } else { Vec::new() }
             }
             Happening::Gone { passage } => {
                 if let Some(current) = self.current.take_if(|current| current.passage == *passage) {
-                    let is_echo = current.held.is_some();
-                    let is_menu = self.typed >= USUAL && !current.is_typed && !is_echo;
-                    self.typed += u32::from(current.is_typed);
-                    if is_menu && self.before.is_some() {
-                        // The line may still be there behind it.
-                        self.disturbed = true;
-                    } else if (heard || is_echo) && !current.letters.is_empty() {
-                        self.before = Some((current.letters, now));
-                    } else {
-                        self.before = None;
-                    }
+                    self.remember(current, heard, now);
                 }
                 utterances
             }
         }
+    }
+
+    fn remember(&mut self, text: Current, heard: bool, now: Moment) {
+        let is_echo = text.held.is_some();
+        let may_be_menu = !self.is_typed(&text) && self.typed >= USUAL && !is_echo;
+        if may_be_menu {
+            self.behind.extend(self.last.take().map(|(letters, _)| letters));
+            let too_many = self.behind.len().saturating_sub(MENU);
+            self.behind.drain(..too_many);
+        } else {
+            self.behind.clear();
+        }
+        self.last = ((heard || is_echo) && !text.letters.is_empty()).then_some((text.letters, now));
+    }
+
+    /// Whether a text came letter by letter, and learns how fast that goes.
+    fn is_typed(&mut self, text: &Current) -> bool {
+        let (took, letters) = (text.grown.since(text.began), text.letters.len().max(1) as u32);
+        let usual = self.per_letter * letters;
+        // Clicking makes the rest of a line come at once. A third of it was typed all the same.
+        let is_typed = took >= TYPED.max(usual / 3);
+        if is_typed {
+            let per_letter = took / letters;
+            self.per_letter =
+                if self.typed == 0 { per_letter } else { (self.per_letter * 3 + per_letter) / 4 };
+            self.typed += 1;
+        }
+        is_typed
     }
 }
 
@@ -256,10 +283,15 @@ mod tests {
             play.said[3..],
             ["The harbour was quiet.", "Nobody had lit the lamps.", "Empty slot.", "Empty slot."]
         );
+        // The menu itself may have been a line that was clicked to its end.
+        play.show(&["Nobody else."], true);
+        play.now += 4000;
+        play.show(&["Nobody else."], true);
+        assert_eq!(play.said.iter().filter(|said| *said == "Nobody else.").count(), 1);
         // Whoever goes back in the story wants to hear it again.
         play.types = 800;
         play.show(&["It stopped raining."], true);
         play.show(&LINE, true);
-        assert_eq!(play.said.len(), 10);
+        assert_eq!(play.said.len(), 11);
     }
 }
