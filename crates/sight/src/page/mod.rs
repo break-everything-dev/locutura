@@ -304,7 +304,7 @@ impl Page {
         const WORDS: usize = 4;
         /// The longest words that are common, and the lengths that words have on average.
         const LONGEST: usize = 18;
-        const USUAL: std::ops::RangeInclusive<f32> = 2.2..=11.0;
+        const USUAL: std::ops::RangeInclusive<f32> = 2.2..=8.5;
 
         let (confidence, letters) = self.confidence();
         if letters < LETTERS {
@@ -314,7 +314,8 @@ impl Page {
         let length = |word: &String| word.chars().filter(|letter| letter.is_alphanumeric()).count();
         let average = words.iter().map(length).sum::<usize>() as f32 / words.len().max(1) as f32;
         let longest = words.iter().map(length).max().unwrap_or(0);
-        let run_together = longest > LONGEST && average > *USUAL.end();
+        // A single long word is no sign, but several are. If that is wrong, the detector will say so.
+        let run_together = average > *USUAL.end() && (longest > LONGEST || words.len() >= WORDS);
         let fallen_apart = words.len() >= WORDS && average < *USUAL.start();
         Some(confidence >= LEGIBLE && !run_together && !fallen_apart)
     }

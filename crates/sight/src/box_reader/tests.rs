@@ -615,6 +615,15 @@ fn a_menu_that_lies_on_the_box_is_not_read() {
 }
 
 #[test]
+fn a_sentence_of_long_words_is_said_all_the_same() {
+    let mut play = Play::known();
+    let text = "Extraordinary circumstances necessitate\nunconventional countermeasures.";
+    play.type_text(text);
+    play.show(text, 2000);
+    assert_eq!(play.said(), text.replace('\n', " / ") + "~");
+}
+
+#[test]
 fn a_blank_that_the_recogniser_loses_is_seen_in_the_ink() {
     let mut play = Play::known();
     play.networks.lose_blanks();
