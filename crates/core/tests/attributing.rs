@@ -224,6 +224,23 @@ fn what_cannot_be_spoken_is_no_utterance() {
     are(&table.shows("Ada", &["NOT NOW!!!"]), &[("ada", Dialogue, "Not now!")]);
 }
 
+#[test]
+fn a_line_without_words_is_told_to_those_who_look() {
+    let mut attribution = Attribution::default();
+    let profile = Profile::default();
+    let reading = Reading::default();
+    let passage = PassageId(1);
+    let since = Moment::default();
+    let mut happens = |happening| attribution.attribute(&happening, &profile, &reading);
+    happens(Happening::Began { passage, name: Some("Ada".to_owned()) });
+    let dots =
+        Happening::Clause { passage, text: "…".to_owned(), ends_sentence: true, own_line: false, since };
+    let attributed = happens(dots.clone());
+    let unspoken = attributed.unspoken.unwrap();
+    assert_eq!((unspoken.text.as_str(), unspoken.kind, attributed.utterances.len()), ("…", Dialogue, 0));
+    assert_eq!(happens(dots).unspoken, None, "not at the end of a text");
+}
+
 /// All the way from typed letters to speakers, in a game that writes names above the text.
 #[test]
 fn a_name_above_the_text_is_found_while_the_game_is_typing() {
