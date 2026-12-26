@@ -13,6 +13,8 @@ use window::Window;
 
 use crate::{Camera, OnScreen, PlatformError, Target, ranking::Candidate};
 
+#[cfg(any(test, feature = "testing"))]
+pub use keys::click;
 pub use keys::press_next;
 pub use pipes::{hang_up, only_this_user};
 #[cfg(any(test, feature = "testing"))]

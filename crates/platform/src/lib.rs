@@ -194,6 +194,12 @@ pub fn press(shortcut: Shortcut) -> Result<(), PlatformError> {
     system::press(shortcut)
 }
 
+/// Clicks on a place on the screen, in real pixels, as a hand would, for tests.
+#[cfg(any(test, feature = "testing"))]
+pub fn click(left: i32, top: i32) -> Result<(), PlatformError> {
+    system::click(left, top)
+}
+
 fn hidden() -> PlatformError {
     PlatformError::NotHere("The window is minimised, so it is nowhere on the screen.".to_owned())
 }

@@ -19,6 +19,8 @@ use x11rb::{
 
 use crate::{Camera, OnScreen, PlatformError, Target, ranking::Candidate};
 
+#[cfg(any(test, feature = "testing"))]
+pub use keys::click;
 pub use keys::press_next;
 #[cfg(any(test, feature = "testing"))]
 pub use shortcuts::press;
