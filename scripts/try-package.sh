@@ -5,7 +5,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 place=$(mktemp -d)
-trap 'rm -rf "$place"' EXIT
+# What the reader has written down says why something went wrong. On Windows, a program that is just ending
+# still holds its folder.
+trap 'code=$?; [[ $code == 0 ]] || cat "$place"/home/*.log; cd /; sleep 2; rm -rf "$place" || true; exit $code' EXIT
 shopt -s nullglob
 archives=("$PWD"/dist/*.zip "$PWD"/dist/*.tar.gz)
 archive=${archives[0]:?There is no archive in dist/. Run scripts/package.sh first.}
@@ -16,7 +18,7 @@ cd "$place"/locutura-*
 # Qt from the PATH would hide that one of its libraries is missing.
 PATH=$(echo "$PATH" | tr ':' '\n' | grep -vi '/qt/' | paste -sd:)
 unset QT_PLUGIN_PATH QML2_IMPORT_PATH QT_ROOT_DIR LD_LIBRARY_PATH
-export PATH LOCUTURA_HOME="$place/home" QT_QPA_PLATFORM=offscreen
+export PATH LOCUTURA_HOME="$place/home" QT_QPA_PLATFORM=offscreen LOCUTURA_LOG=info
 
 ./locutura settings offline true
 ./locutura downloads
