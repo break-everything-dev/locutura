@@ -18,7 +18,7 @@ use locutura_reader::{StartError, run_in};
 use locutura_testkit::{Playthrough, Stage, Story, Style};
 
 const STORY: &str =
-    "Cast: Ada\nThe harbour was quiet.\nAda: Good morning, everybody. Did you sleep?\nNobody had.";
+    "Cast: Ada\nThe harbour was quiet.\nAda: Good morning, everybody. Did you sleep?\nAda: ...\nNobody had.";
 
 fn knock() -> Option<Stream> {
     Stream::connect(address().to_fs_name::<GenericFilePath>().unwrap()).ok()
@@ -170,7 +170,8 @@ fn a_game_is_read_aloud_and_a_client_follows() {
     let is_last = |status: &Status| status.line.as_ref().is_some_and(|line| line.text == "Nobody had.");
     let said = caller.listen_until(is_last);
     let texts: Vec<&str> = said.iter().map(|(_, text)| text.as_str()).collect();
-    assert_eq!(texts, ["The harbour was quiet.", "Good morning, everybody. Did you sleep?", "Nobody had."]);
+    let asked = "Good morning, everybody. Did you sleep?";
+    assert_eq!(texts, ["The harbour was quiet.", asked, "...", "Nobody had."], "nobody can say dots");
 
     assert!(matches!(run_in(world.clone(), &folders), Err(StartError::Running)), "one reader is enough");
     let mut second = Caller::call();

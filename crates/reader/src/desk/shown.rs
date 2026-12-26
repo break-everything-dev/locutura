@@ -43,6 +43,13 @@ impl Shown {
         self.of = Some(of);
     }
 
+    /// There is a line that no voice can say, such as "...".
+    pub fn rest(&mut self, utterance: &Utterance, name: &str) {
+        self.of = None;
+        self.begin(0, utterance, name);
+        (self.of, self.piece) = (None, None);
+    }
+
     /// The word that is being said when `heard` of a piece has been heard, which is `length` long, as its
     /// place in the line. No engine tells, so it is guessed: every letter takes as long as every other
     /// one, and marks take a little longer.
@@ -118,6 +125,17 @@ mod tests {
         assert_eq!([word(0.0), word(0.8), word(1.3), word(9.0)], ["wide", "wide", "sea.", "sea."]);
         assert_eq!(shown.word(2, seconds(0.0), seconds(2.0)), Some((9, 13)));
         assert_eq!(shown.word(1, seconds(0.0), seconds(1.0)), None, "that one is over");
+    }
+
+    #[test]
+    fn a_line_without_words_is_shown_on_its_own() {
+        let mut shown = Shown::default();
+        shown.begin(1, &utterance(1, "Yes."), "Ada");
+        shown.rest(&utterance(1, "…"), "Ada");
+        assert_eq!(shown.line().unwrap().text, "…");
+        assert_eq!(shown.word(1, seconds(0.0), seconds(1.0)), None, "nothing is being said");
+        shown.begin(2, &utterance(2, "No."), "Ada");
+        assert_eq!(shown.line().unwrap().text, "No.");
     }
 
     #[test]
