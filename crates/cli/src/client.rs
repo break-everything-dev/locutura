@@ -50,8 +50,11 @@ impl Client {
     pub fn call() -> Result<Self, Trouble> {
         let stream = knock().map_err(|_| Trouble::NotRunning)?;
         let mut client = Self { line: BufReader::new(stream), asked: 0 };
-        client.ask(Request::Hello { version: VERSION })?;
-        Ok(client)
+        match client.ask(Request::Hello { version: VERSION }) {
+            // It was about to end when we came in.
+            Err(Trouble::Failed(why)) if why == BROKEN => Err(Trouble::NotRunning),
+            answer => answer.map(|_| client),
+        }
     }
 
     /// Connects to the reader, and starts it in the background if there is none.

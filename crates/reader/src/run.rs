@@ -1,9 +1,9 @@
 //! Starting everything, and ending it.
 
 use std::fs::{self, File, TryLockError};
-use std::io;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+use std::{io, thread};
 
 use crossbeam_channel::{bounded, unbounded};
 use locutura_casting::{Folders, LoadedSettings, SettingsFile, StoreError};
@@ -25,6 +25,10 @@ use crate::{log, real, sound};
 const SOUNDINGS: usize = 256;
 /// How long the last files may take to be written.
 const LAST_FILES: Duration = Duration::from_secs(3);
+
+/// How long the reader before us may take to go, and how often we look whether it has.
+const LEAVES: Duration = Duration::from_secs(2);
+const KNOCK: Duration = Duration::from_millis(50);
 
 /// Why the reader does not start.
 #[derive(Debug, Error)]
@@ -76,7 +80,7 @@ pub fn run_in(world: World, folders: &Folders) -> Result<(), StartError> {
     };
     let house = House::furnish(world, folders);
     let guests = Guests::default();
-    guests.receive(door, house.ways.desk.clone());
+    guests.receive(door, &address, house.ways.desk.clone());
     let clerk = house.ways.clerk.clone();
     house.live(settings, &remarks);
 
@@ -151,9 +155,14 @@ fn lock(folders: &Folders) -> Result<File, StartError> {
     let failed = |why| StartError::Folder { folder: folder.to_owned(), why };
     fs::create_dir_all(folder).map_err(failed)?;
     let file = File::create(folder.join("reader.lock")).map_err(failed)?;
-    match file.try_lock() {
-        Ok(()) => Ok(file),
-        Err(TryLockError::WouldBlock) => Err(StartError::Running),
-        Err(TryLockError::Error(why)) => Err(failed(why)),
+    let begun = Instant::now();
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            // The one before us may be on its way out.
+            Err(TryLockError::WouldBlock) if begun.elapsed() < LEAVES => thread::sleep(KNOCK),
+            Err(TryLockError::WouldBlock) => return Err(StartError::Running),
+            Err(TryLockError::Error(why)) => return Err(failed(why)),
+        }
     }
 }
