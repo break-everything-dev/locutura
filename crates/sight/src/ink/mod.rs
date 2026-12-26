@@ -99,7 +99,8 @@ pub(crate) struct Stretch {
     /// How much ink there is, in pixels of a picture that may have been shrunk. Only good to compare it
     /// with that of another look.
     pub(crate) ink: u32,
-    /// Whether it ends with a full stop, a comma or the like, and a blank follows.
+    /// Whether it ends with a full stop, a comma or the like. Only known before a blank and at the end of
+    /// a line.
     pub(crate) ends_clause: bool,
 }
 
@@ -137,11 +138,11 @@ impl Finder {
                 };
                 self.stretches.push(stretch);
             });
-            for at in first + 1..self.stretches.len() {
-                let (before, next) = (self.stretches[at - 1], self.stretches[at]);
-                if (next.left - before.right) as f32 >= style.surely_blank() {
-                    let columns = (before.left / step) as usize..(before.right / step) as usize;
-                    self.stretches[at - 1].ends_clause =
+            for at in first..self.stretches.len() {
+                let (one, next) = (self.stretches[at], self.stretches.get(at + 1));
+                if next.is_none_or(|next| (next.left - one.right) as f32 >= style.surely_blank()) {
+                    let columns = (one.left / step) as usize..(one.right / step) as usize;
+                    self.stretches[at].ends_clause =
                         self.strokes.end_with_mark(rows.clone(), columns, grid.em);
                 }
             }

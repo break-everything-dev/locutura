@@ -20,6 +20,7 @@ use self::line::{Line, Until};
 use self::pace::{Front, Pace};
 pub(crate) use self::turn::Found;
 use self::turn::{Fit, fit};
+use self::words::Agreement;
 pub(crate) use self::words::is_blankless;
 use tracing::debug;
 
@@ -31,6 +32,7 @@ use crate::networks::Reading;
 #[derive(Debug, Default)]
 pub(crate) struct Page {
     lines: Vec<Line>,
+    begun: Option<Moment>,
     pace: Pace,
     /// Since when the ink has not looked like this page. One bad picture does not end a page.
     doubted: Option<Moment>,
@@ -136,11 +138,23 @@ impl Page {
         (self.lines, self.doubted, self.waits) = (lines, None, None);
         (self.rested, self.marker) = (false, false);
         self.pace.begin_page(at);
+        self.begun = Some(at);
         if self.lines.is_empty() {
             return Change::Emptied;
         }
         self.advance(style, at);
         Change::Turned
+    }
+
+    /// Forgets the ink, because the same page will look different from now on. What was read of it is
+    /// remembered, so that it is not taken for a new page.
+    pub(crate) fn read_again(&mut self) {
+        let words: Vec<_> = self.words().collect();
+        if !words.is_empty() {
+            self.before = Some(Before { words, ink: 0 });
+        }
+        self.lines.clear();
+        (self.doubted, self.waits, self.rested, self.marker) = (None, None, false, false);
     }
 
     /// Whether the text that stands there now is certainly another one than before. Nothing as long as
@@ -166,6 +180,8 @@ impl Page {
         if self.marker {
             return false;
         }
+        let ends = last.stretches.last().is_some_and(|stretch| stretch.ends_clause);
+        self.pace.ends_with_mark(ends || style.blankless);
         let quiet = self.pace.rests(at);
         let length = (last.right() - last.left()) as f32 / style.em;
         let grown = self.pace.see(Front { lines: self.lines.len(), length }, at);
@@ -267,6 +283,55 @@ impl Page {
 
     fn words(&self) -> impl Iterator<Item = String> {
         self.seen().into_iter().flat_map(|line| line.words).map(|word| word.text)
+    }
+
+    /// Whether the words are such as people write. Nothing if there are too few of them to tell.
+    ///
+    /// With the wrong colour the reader sees half of the letters, or shadows between the words. Then the
+    /// recogniser is unsure, or the blanks are lost, or the words fall apart.
+    pub(crate) fn makes_sense(&self) -> Option<bool> {
+        /// So sure is the recogniser on average, from 0 to 1.
+        const LEGIBLE: f32 = 0.7;
+        /// So many letters tell something, and so many words.
+        const LETTERS: usize = 8;
+        const WORDS: usize = 4;
+        /// The longest words that are common, and the lengths that words have on average.
+        const LONGEST: usize = 18;
+        const USUAL: std::ops::RangeInclusive<f32> = 2.2..=11.0;
+
+        let (confidence, letters) = self.confidence();
+        if letters < LETTERS {
+            return None;
+        }
+        let words: Vec<String> = self.words().filter(|word| !is_blankless(word)).collect();
+        let length = |word: &String| word.chars().filter(|letter| letter.is_alphanumeric()).count();
+        let average = words.iter().map(length).sum::<usize>() as f32 / words.len().max(1) as f32;
+        let longest = words.iter().map(length).max().unwrap_or(0);
+        let run_together = longest > LONGEST && average > *USUAL.end();
+        let fallen_apart = words.len() >= WORDS && average < *USUAL.start();
+        Some(confidence >= LEGIBLE && !run_together && !fallen_apart)
+    }
+
+    /// Whether the ink has gaps where the recogniser reads blanks. If not, only some of the ink is seen, or
+    /// more than there is. `true` as long as there are too few blanks to tell.
+    pub(crate) fn has_blanks_in_place(&self) -> bool {
+        /// So many blanks tell something, and one in so many may be disputed.
+        const TELLING: usize = 4;
+        const DISPUTED: usize = 4;
+
+        let mut all = Agreement::default();
+        self.lines.iter().for_each(|line| all.add(line.agreement()));
+        all.blanks < TELLING || all.disputed * DISPUTED <= all.blanks
+    }
+
+    /// Whether the game writes its texts letter by letter, as far as that has been seen.
+    pub(crate) fn is_typed(&self) -> bool {
+        self.pace.is_typing()
+    }
+
+    /// When the page began. Nothing if there is none.
+    pub(crate) fn begun(&self) -> Option<Moment> {
+        self.begun.filter(|_| !self.is_empty())
     }
 
     /// How sure the recogniser was of the page on average, and of how many letters.

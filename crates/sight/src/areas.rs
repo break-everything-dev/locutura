@@ -4,7 +4,7 @@ use locutura_core::{Area, Areas, Picture};
 use locutura_onnx::Runtime;
 
 use crate::SightError;
-use crate::layout::{Row, Stack, rows, stacks};
+use crate::layout::{Row, Stack, has_menu, page_of_text, rows, stacks};
 use crate::networks::{Detector, Region};
 
 /// Finds the text box of a game and the name plate on a picture of the whole game.
@@ -23,6 +23,9 @@ pub struct Proposal {
     pub areas: Areas,
     /// How likely it is to be right, from 0 to 1.
     pub confidence: f32,
+    /// Whether the text fills the screen like the page of a book, to which line after line is added. Then
+    /// there is no box and no name plate, and all of it is the telling of the story.
+    pub is_page: bool,
 }
 
 /// The picture is shrunk until its longer side has so many pixels. At less, the letters of a text on a
@@ -35,40 +38,121 @@ impl AreaFinder {
         Ok(Self { detector: Detector::open(runtime, detector)? })
     }
 
-    /// Looks for the text box. The picture should show a complete text.
+    /// Looks for the text box. The picture should show a complete text. Nothing if there is no text that
+    /// could be the story, or if a menu lies on the picture.
     pub fn find(&mut self, picture: &Picture) -> Result<Option<Proposal>, SightError> {
         let regions = self.detector.find(picture, LONGEST)?;
         Ok(propose(&regions, picture.width() as f32, picture.height() as f32))
     }
+
+    /// Looks for a box that is clearly better than the one that is used now. Nothing as long as that one
+    /// holds the text and the name of this picture and no buttons, so that a box that works stays.
+    pub fn find_better(&mut self, picture: &Picture, now: &Areas) -> Result<Option<Proposal>, SightError> {
+        let regions = self.detector.find(picture, LONGEST)?;
+        let (width, height) = (picture.width() as f32, picture.height() as f32);
+        Ok(better(&regions, width, height, now))
+    }
 }
+
+/// Below this, as a part of the height of the screen, stand rows of buttons and notes, but no story.
+const FOOT: f32 = 0.955;
 
 /// Decides which of the texts on a picture is the one in the box.
 fn propose(regions: &[Region], width: f32, height: f32) -> Option<Proposal> {
     let rows = rows(regions);
+    if has_menu(&rows, height) {
+        return None;
+    }
+    if let Some(page) = page_of_text(&rows, width, height) {
+        let area = as_area(page, width, height)?;
+        let areas = Areas { text: Some(area), name: None, ..Areas::default() };
+        return Some(Proposal { areas, confidence: 0.9, is_page: true });
+    }
     let mut stacks: Vec<_> =
         stacks(&rows).into_iter().map(|stack| (likelihood(&stack, width, height), stack)).collect();
     stacks.sort_by(|one, other| other.0.total_cmp(&one.0));
     let mut stacks = stacks.into_iter();
-    let (best, mut text) = stacks.next()?;
+    let (best, mut text) = stacks.next().filter(|(likelihood, _)| *likelihood > 0.0)?;
     let second = stacks.next().map_or(0.0, |(likelihood, _)| likelihood);
     let letters = text.height();
     let inside = text.take_name();
     let name = inside.or_else(|| name_above(&rows, &text));
     let menu = rows.iter().filter(|row| row.top > text.bottom() && row.height() < 0.75 * letters);
-    let floor = menu.map(|row| row.top - 0.05 * letters).fold(height, f32::min);
+    let floor = menu.map(|row| row.top - 0.05 * letters).fold(1.02 * FOOT * height, f32::min);
     let area = room_for(&text, name.as_ref(), floor, width);
-    let as_area = |row: Row| {
-        Area::new(row.left / width, row.top / height, row.width() / width, row.height() / height).ok()
-    };
     let areas = Areas {
-        text: Some(as_area(area)?),
-        name: name.and_then(|name| as_area(plate(name))),
+        text: Some(as_area(area, width, height)?),
+        name: name.and_then(|name| as_area(plate(name), width, height)),
         approved: false,
     };
     // A text of several lines at the usual place, with nothing else that could be one, is certain.
     let clear = best / (best + second);
     let confidence = (0.5 * clear + 0.9 * best.min(0.5)).min(1.0);
-    Some(Proposal { areas, confidence })
+    Some(Proposal { areas, confidence, is_page: false })
+}
+
+fn as_area(row: Row, width: f32, height: f32) -> Option<Area> {
+    Area::new(row.left / width, row.top / height, row.width() / width, row.height() / height).ok()
+}
+
+/// A proposal that is better than the areas that are used now.
+fn better(regions: &[Region], width: f32, height: f32, now: &Areas) -> Option<Proposal> {
+    /// Below this, from 0 to 1, a proposal is no reason to give up anything.
+    const CERTAIN: f32 = 0.6;
+
+    let new = propose(regions, width, height)?;
+    let (Some(text), Some(proposed)) = (now.text, new.areas.text) else { return Some(new) };
+    let (text, proposed) = (as_row(text, width, height), as_row(proposed, width, height));
+    let rows = rows(regions);
+    let is_name = |row: &Row| new.areas.name.is_some_and(|name| holds(&as_row(name, width, height), row));
+    let letters = |row: &&Row| holds(&proposed, row) && !is_name(row) && row.centre() < FOOT * height;
+    let story = || rows.iter().filter(letters);
+    // Smaller rows are buttons. The reader knows how to leave them out, so they do little harm.
+    let largest = story().map(Row::height).fold(0.0, f32::max);
+    let has_text = story().filter(|row| row.height() > 0.7 * largest).all(|row| holds(&text, row));
+    let name_fits = match (now.name, new.areas.name) {
+        (Some(now), Some(new)) => {
+            let new = as_row(new, width, height);
+            rows.iter().filter(|row| holds(&new, row)).all(|row| holds(&as_row(now, width, height), row))
+        }
+        // Nobody speaks on this picture.
+        (_, None) => true,
+        (None, Some(_)) => false,
+    };
+    if new.confidence < CERTAIN {
+        return None;
+    }
+    if now.name.is_none() && text.height() > 0.5 * height && !new.is_page {
+        // After a page the box comes back, in the lower part of the screen. Anything else may be the
+        // beginning of the next page.
+        return (new.areas.name.is_some() || proposed.top > 0.7 * height).then_some(new);
+    }
+    if has_text && name_fits {
+        return None;
+    }
+    if has_text && !new.is_page {
+        // Only the name plate was missing or wrong.
+        return Some(Proposal { areas: Areas { text: now.text, ..new.areas }, ..new });
+    }
+    Some(new)
+}
+
+fn as_row(area: Area, width: f32, height: f32) -> Row {
+    Row {
+        left: area.left() * width,
+        top: area.top() * height,
+        right: (area.left() + area.width()) * width,
+        bottom: (area.top() + area.height()) * height,
+    }
+}
+
+/// Whether an area holds a line of text, but for the air around the letters.
+fn holds(area: &Row, line: &Row) -> bool {
+    let air = 0.3 * line.height();
+    area.left <= line.left + air
+        && area.right + air >= line.right
+        && area.top <= line.top + air
+        && area.bottom + air >= line.bottom
 }
 
 /// How much a stack of lines looks like the text of the story.
@@ -81,6 +165,9 @@ fn likelihood(stack: &Stack, width: f32, height: f32) -> f32 {
     let middle = stack.rows.iter().map(Row::centre).sum::<f32>() / stack.rows.len() as f32;
     let lines = 0.35f32.mul_add((stack.rows.len() - 1) as f32, 1.0);
     let place = if middle > LOWER_PART * height { 1.0 } else { 0.25 };
+    if stack.rows.len() == 1 && middle > FOOT * height {
+        return 0.0;
+    }
     let size = if stack.height() < SMALL * height { 0.15 } else { 1.0 };
     (stack.right() - stack.left()) / width * lines * place * size
 }
@@ -154,6 +241,60 @@ mod tests {
             && area.top() * HEIGHT <= top
             && (area.left() + area.width()) * WIDTH >= right
             && (area.top() + area.height()) * HEIGHT >= bottom
+    }
+
+    /// The box of a common engine: a name, two lines, and a row of buttons at the foot of the screen.
+    fn usual_box(line: f32) -> Vec<Region> {
+        let buttons = [420.0, 480.0, 600.0, 660.0].map(|left| region(left, 700.0, 50.0, 16.0));
+        let text = [
+            region(240.0, 541.0, 90.0, 36.0),
+            region(265.0, 584.0, line, 28.0),
+            region(265.0, 611.0, 300.0, 28.0),
+        ];
+        [&text[..], &buttons[..]].concat()
+    }
+
+    #[test]
+    fn a_box_that_works_stays() {
+        let first = propose(&usual_box(700.0), 1280.0, 720.0).unwrap();
+        for line in [320.0, 450.0, 720.0] {
+            assert_eq!(better(&usual_box(line), 1280.0, 720.0, &first.areas), None, "{line}");
+        }
+        // Somebody speaks on this picture, and nobody has seen the plate yet.
+        let nameless = Areas { name: None, ..first.areas };
+        let better = better(&usual_box(700.0), 1280.0, 720.0, &nameless).unwrap();
+        assert_eq!((better.areas.text, better.areas.name.is_some()), (first.areas.text, true));
+    }
+
+    #[test]
+    fn a_box_that_cuts_the_text_off_is_given_up() {
+        let small = Areas { text: Area::new(0.2, 0.8, 0.3, 0.1).ok(), ..Areas::default() };
+        assert!(better(&usual_box(700.0), 1280.0, 720.0, &small).is_some());
+    }
+
+    #[test]
+    fn a_page_full_of_text_is_a_page_and_has_no_name() {
+        let mut page: Vec<_> = (0..7).map(|at| region(300.0, 60.0 + 70.0 * at as f32, 640.0, 28.0)).collect();
+        page.push(region(130.0, 200.0, 90.0, 28.0));
+        let found = propose(&page, 1280.0, 720.0).unwrap();
+        assert!(found.is_page);
+        let area = found.areas.text.unwrap();
+        assert!(found.areas.name.is_none() && area.left() < 0.1 && area.top() < 0.08);
+        assert!(area.top() + area.height() > 0.95, "there is room for more");
+        let back = better(&usual_box(700.0), 1280.0, 720.0, &found.areas).unwrap();
+        assert!(!back.is_page && back.areas.text.unwrap().height() < 0.3, "the box has come back");
+        assert_eq!(better(&page, 1280.0, 720.0, &found.areas), None);
+    }
+
+    #[test]
+    fn nothing_is_proposed_while_a_menu_is_shown() {
+        let mut title: Vec<_> = [50.0, 45.0, 110.0, 60.0, 42.0]
+            .iter()
+            .enumerate()
+            .map(|(at, &width)| region(70.0, 270.0 + 34.0 * at as f32, width, 26.0))
+            .collect();
+        title.push(region(310.0, 640.0, 300.0, 60.0));
+        assert_eq!(propose(&title, 1280.0, 720.0), None);
     }
 
     #[test]
