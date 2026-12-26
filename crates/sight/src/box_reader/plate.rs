@@ -61,6 +61,7 @@ impl Plate {
 fn read(picture: &Picture, networks: &mut impl Networks) -> Result<Option<String>, SightError> {
     /// Plates are small. More pixels than this do not help.
     const LONGEST: usize = 320;
+    const MOST_WORDS: usize = 5;
     /// What is read with less confidence is an ornament.
     const LEGIBLE: f32 = 0.6;
 
@@ -73,7 +74,9 @@ fn read(picture: &Picture, networks: &mut impl Networks) -> Result<Option<String
     let reading = networks.read(picture, area)?;
     let text = reading.text();
     let name = text.trim();
+    // "The captain of the guard" is a name, a sentence is none.
+    let is_short = name.split_whitespace().count() <= MOST_WORDS;
     let says_something =
         name.contains(|letter: char| letter.is_alphanumeric() || matches!(letter, '?' | '？'));
-    Ok((says_something && reading.confidence() >= LEGIBLE).then(|| name.to_owned()))
+    Ok((is_short && says_something && reading.confidence() >= LEGIBLE).then(|| name.to_owned()))
 }
