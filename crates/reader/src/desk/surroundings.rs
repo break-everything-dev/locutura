@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use locutura_casting::Research;
-use locutura_core::{Areas, AssistantKind, Describe, Kind, Moment};
+use locutura_core::{Area, Areas, AssistantKind, Describe, Kind, Moment, Settings};
 use locutura_protocol::Answer;
 use locutura_sight::Glance;
 
@@ -26,7 +26,7 @@ impl Desk {
     pub(super) fn look_around(&mut self) {
         let now = self.now;
         let is_due = |due: Option<Moment>| due.is_some_and(|due| due <= now);
-        let looks = self.looks_for_words() || self.describes_changes();
+        let looks = self.looks_around();
         let Some(game) = &mut self.game else { return };
         if is_due(game.search_due()) {
             game.search.as_mut().map(Search::begin);
@@ -39,10 +39,16 @@ impl Desk {
         }
     }
 
-    /// Whether to look for words on the picture: because the player wants to hear them, or because nobody may
-    /// press "next" where there is something to choose.
-    pub(super) fn looks_for_words(&self) -> bool {
-        (self.settings.scene.words || self.settings.reading.press_next) && !self.is_blind
+    /// Whether anybody cares for what is outside the text box.
+    pub(super) fn looks_around(&self) -> bool {
+        self.looks_for_words() || self.describes_changes()
+    }
+
+    /// Whether to look for words on the picture: because the player wants to hear them, or the options of a
+    /// choice, or because nobody may press "next" where there is something to choose.
+    fn looks_for_words(&self) -> bool {
+        let Settings { scene, reading, .. } = &self.settings;
+        (scene.words || reading.choices || reading.press_next) && !self.is_blind
     }
 
     /// Whether every new scene is to be described.
@@ -121,10 +127,10 @@ impl Desk {
                 game.scenery.done(now, game.box_rests);
                 self.troubles.set(Place::Scene, None);
                 game.has_choice |= words.iter().any(|(kind, _)| *kind == Kind::Choice);
-                if self.settings.scene.words {
-                    for (kind, text) in words {
-                        self.add_aside(kind, text);
-                    }
+                // Whether options are read has a setting of its own, which the pacing knows.
+                let all = self.settings.scene.words;
+                for (kind, text) in words.into_iter().filter(|(kind, _)| all || *kind == Kind::Choice) {
+                    self.add_aside(kind, text);
                 }
             }
             SceneNews::Found(result) => {
@@ -172,15 +178,25 @@ impl Desk {
         }
     }
 
-    /// Nobody has asked, so nobody will decide: what was found counts until the player says otherwise.
+    /// Nobody has asked, so nobody will decide: what was found counts until the player says otherwise, or
+    /// until the box has been read well for a few lines. Then only the plate with the names is taken over.
     fn use_found(&mut self, found: Option<Areas>) {
         let now = self.now;
         let (Some(game), Some(found)) = (&mut self.game, found) else { return };
         let known = game.profile.areas;
-        if !is_same(known.text, found.text) {
-            self.use_areas(found);
-        } else if known.name.is_none() {
-            self.use_areas(Areas { text: known.text, ..found });
+        // One line is enough against a box that is nearly the same: every look gives slightly different edges.
+        let stays = known.are_kept()
+            || game.good_lines.protect()
+            || game.good_lines.are_there() && is_nearly(known.text, found.text)
+            || is_same(known.text, found.text);
+        let text = if stays { known.text } else { found.text };
+        let name = if stays { known.name.or(found.name) } else { found.name.or(known.name) };
+        let found = Areas { text, name: name.filter(|name| !is_inside(*name, text)), ..known };
+        if (found.text, found.name) != (known.text, known.name) {
+            game.found = Some(found);
+            if known.text.is_none() || game.on_screen.is_none() {
+                self.move_box();
+            }
         }
         // Where nobody has spoken yet, there is no name plate to be found. It comes with a later page.
         if let Some(game) = &mut self.game
@@ -196,7 +212,7 @@ impl Desk {
     pub(super) fn doubt_text_box(&mut self) {
         let now = self.now;
         if let Some(game) = &mut self.game
-            && !game.profile.areas.approved
+            && !game.profile.areas.are_kept()
             && !self.is_blind
         {
             game.search.get_or_insert_with(|| Search::new(now));
@@ -262,3 +278,25 @@ impl Desk {
 
 /// What a player without an assistant hears instead of a description.
 const NO_ASSISTANT: &str = "To describe pictures, Locutura needs an assistant. Choose one in the settings.";
+
+/// Whether most of two boxes is the same.
+fn is_nearly(one: Option<Area>, other: Option<Area>) -> bool {
+    let (Some(one), Some(other)) = (one, other) else { return false };
+    let common = |from: [f32; 2], long: [f32; 2]| {
+        let end = (from[0] + long[0]).min(from[1] + long[1]);
+        (end - from[0].max(from[1])).max(0.0)
+    };
+    let both = common([one.left(), other.left()], [one.width(), other.width()])
+        * common([one.top(), other.top()], [one.height(), other.height()]);
+    let all = one.width() * one.height() + other.width() * other.height() - both;
+    both > all / 2.0
+}
+
+/// Whether the name plate would be a part of the text box, because that is larger than it was thought to be.
+fn is_inside(name: Area, text: Option<Area>) -> bool {
+    text.is_some_and(|text| {
+        let middle = (name.left() + name.width() / 2.0, name.top() + name.height() / 2.0);
+        (text.left()..text.left() + text.width()).contains(&middle.0)
+            && (text.top()..text.top() + text.height()).contains(&middle.1)
+    })
+}

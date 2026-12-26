@@ -36,6 +36,7 @@ fn areas() -> Areas {
         text: Area::new(0.07, 0.70, 0.86, 0.27).ok(),
         name: Area::new(0.09, 0.66, 0.3, 0.06).ok(),
         approved: true,
+        ..Areas::default()
     }
 }
 
@@ -531,6 +532,7 @@ fn next_is_not_pressed_into_a_choice_of_which_the_player_does_not_want_to_hear()
     let mut settings = Settings::default();
     settings.reading.press_next = true;
     settings.scene.words = false;
+    settings.reading.choices = false;
     let story = "Cast: Ada\nAda: Good morning.\nWhat now?\n- Go left.\n- Go right.\nNever.";
     let (mut rehearsal, _home) = stage(story, 40.0, None, settings);
     rehearsal.play(ms(25_000));
@@ -601,13 +603,15 @@ impl AreaFinder for NoBox {
 fn going_back_to_a_text_box_reads_what_stands_in_it() {
     // Without a mark that blinks, so that really nothing is drawn.
     let style = Style { letters_per_second: 0.0, marker: false, ..Style::default() };
-    let story = Story::parse("The harbour was quiet.\nNobody came.").unwrap();
+    let story =
+        Story::parse("The harbour was quiet, and nobody had lit the lamps yet.\nNobody came.").unwrap();
     let home = tempfile::tempdir().unwrap();
     let play = Playthrough::new(Stage::new(story, style, 1280, 720), None);
     let mut rehearsal = rehearse(play, Settings::default(), home.path());
     rehearsal.watch(Profile::default(), Some(areas()));
-    listen(&mut rehearsal);
-    let elsewhere = Areas { text: Area::new(0.0, 0.0, 0.5, 0.3).ok(), name: None, approved: true };
+    // It has begun to speak, and is not at the end.
+    rehearsal.play(ms(600));
+    let elsewhere = Areas { text: Area::new(0.0, 0.0, 0.5, 0.3).ok(), approved: true, ..Areas::default() };
     rehearsal.ask(Request::SetAreas { areas: elsewhere }).unwrap().unwrap();
     listen(&mut rehearsal);
     let before = rehearsal.words().matches("quiet").count();
@@ -639,4 +643,179 @@ fn whoever_asks_whom_the_reader_contacts_hears_of_the_assistant() {
     assert!(with[2].purpose.contains("a picture of the game"), "{}", with[2].purpose);
     assert!(with[2].purpose.contains("not encrypted"), "{}", with[2].purpose);
     assert!(!hosts(AssistantKind::Ollama, "http://localhost:11434")[2].purpose.contains("not encrypted"));
+}
+
+#[test]
+fn whoever_does_not_want_words_from_the_picture_still_hears_what_there_is_to_choose() {
+    let mut settings = Settings::default();
+    settings.scene.words = false;
+    let story = "The harbour was quiet.\n! CRASH\nWhat now?\n- Go left.\n- Go right.";
+    let (mut rehearsal, _home) = stage(story, 40.0, None, settings);
+    listen(&mut rehearsal);
+    rehearsal.game.next();
+    listen(&mut rehearsal);
+    rehearsal.play(ms(6000));
+    assert_eq!(rehearsal.words(), "The harbour was quiet. What now? Go left. Go right.");
+}
+
+#[test]
+fn nobody_wakes_for_what_nobody_wants_to_know() {
+    // Every combination of settings that says who looks at what.
+    for (words, choices, press_next) in
+        [(false, true, false), (false, false, false), (true, false, false), (false, false, true)]
+    {
+        let mut settings = Settings::default();
+        (settings.scene.words, settings.reading.choices) = (words, choices);
+        settings.reading.press_next = press_next;
+        let (mut rehearsal, _home) = stage("The harbour was quiet.", 40.0, None, settings);
+        listen(&mut rehearsal);
+        rehearsal.game.focus(false);
+        rehearsal.play(ms(20_000));
+        let (looks, wakes) = rehearsal.work_in(ms(20_000));
+        let what = format!("words {words}, choices {choices}, next {press_next}");
+        assert!(looks <= 210, "{what}: {looks} looks in 20 s");
+        // Whoever presses "next" tries again every second until the game has the keyboard.
+        assert!(wakes <= if press_next { 60 } else { 10 }, "{what}: woken {wakes} times in 20 s");
+    }
+}
+
+/// Finds the box in a slightly different place every time, as real eyes do.
+struct WaveringEyes(Arc<dyn Sight>, Arc<AtomicU32>);
+
+struct WaveringFinder(Box<dyn AreaFinder>, Arc<AtomicU32>);
+
+impl Sight for WaveringEyes {
+    fn box_reader(&self, light: bool) -> Result<Option<Box<dyn BoxReader>>, Failure> {
+        self.0.box_reader(light)
+    }
+
+    fn area_finder(&self) -> Result<Option<Box<dyn AreaFinder>>, Failure> {
+        let finder = self.0.area_finder()?;
+        Ok(finder.map(|finder| Box::new(WaveringFinder(finder, self.1.clone())) as Box<dyn AreaFinder>))
+    }
+
+    fn scene_reader(&self) -> Result<Option<Box<dyn SceneReader>>, Failure> {
+        self.0.scene_reader()
+    }
+}
+
+impl AreaFinder for WaveringFinder {
+    fn find(&mut self, picture: &Picture) -> Result<Option<(Areas, f32)>, Failure> {
+        // Two are the same, and so they count.
+        let much = 0.03 * (self.1.fetch_add(1, Relaxed) / 2 % 4) as f32;
+        let found = self.0.find(picture)?;
+        Ok(found.map(|(areas, sure)| {
+            let text = areas.text.and_then(|text| {
+                Area::new(text.left(), text.top() - much, text.width(), text.height() + much).ok()
+            });
+            (Areas { text, ..areas }, sure)
+        }))
+    }
+}
+
+/// What is said of a story, without the names.
+fn words_of(story: &str) -> String {
+    let lines =
+        story.lines().skip(1).map(|line| line.trim().split_once(": ").map_or(line.trim(), |(_, said)| said));
+    lines.collect::<Vec<_>>().join(" ")
+}
+
+const LONGER: &str = "Cast: Ada, Ben\n\
+    The harbour was quiet, and nobody had lit the lamps yet.\n\
+    Nobody had thought of it.\n\
+    Ada: Good morning. Did you sleep at all?\n\
+    Ben: Not for a minute, no.\n\
+    Ada: Then sit down, before you fall over.\n\
+    He sat down at last.\n\
+    Ada: That is much better.";
+
+#[test]
+fn while_the_text_box_is_being_found_every_line_is_said_once() {
+    let home = tempfile::tempdir().unwrap();
+    let finds = Arc::new(AtomicU32::new(0));
+    let begin = |story: &str| {
+        let stage = Stage::new(Story::parse(story).unwrap(), Style::default(), 1280, 720);
+        let finds = finds.clone();
+        rehearse_with(Playthrough::new(stage, None), Settings::default(), home.path(), |world| {
+            let sight = Arc::new(WaveringEyes(world.sight.clone(), finds));
+            World { sight, ..world }
+        })
+    };
+    let mut rehearsal = begin(LONGER);
+    rehearsal.ask(Request::Watch { target: 7, profile: None }).unwrap().unwrap();
+    for _ in 0..7 {
+        rehearsal.play(ms(3000));
+        listen(&mut rehearsal);
+        rehearsal.game.next();
+    }
+    // Who speaks is only known once a page with a name has been seen.
+    assert_eq!(rehearsal.words(), words_of(LONGER));
+    let id = rehearsal.status.profile.clone().unwrap();
+    let Some(Ok(Answer::Profile { profile })) = rehearsal.ask(Request::Profile { id }) else {
+        panic!("no profile")
+    };
+    assert!(profile.areas.proven && !profile.areas.approved, "{:?}", profile.areas);
+    assert!(profile.areas.name.is_some());
+
+    // The next time nobody has to search.
+    drop(rehearsal);
+    let before = finds.load(Relaxed);
+    let mut again = begin(LONGER);
+    again.ask(Request::Watch { target: 7, profile: None }).unwrap().unwrap();
+    for _ in 0..7 {
+        again.play(ms(1500));
+        listen(&mut again);
+        again.game.next();
+    }
+    assert_said(&mut again, LONGER);
+    assert_eq!(again.words(), words_of(LONGER));
+    assert_eq!(finds.load(Relaxed), before);
+}
+
+#[test]
+fn a_line_that_was_heard_is_not_said_again_after_a_menu_or_in_another_size() {
+    let (mut rehearsal, _home) = stage(SHORT, 40.0, None, Settings::default());
+    for line in 0..5 {
+        listen(&mut rehearsal);
+        match line {
+            0 => {
+                rehearsal.game.cover(true);
+                rehearsal.play(ms(3000));
+                rehearsal.game.cover(false);
+            }
+            1 => rehearsal.game.resize(1600, 900),
+            2 => {
+                let areas = Areas { text: Area::new(0.06, 0.7, 0.88, 0.28).ok(), ..areas() };
+                rehearsal.ask(Request::SetAreas { areas }).unwrap().unwrap();
+            }
+            _ => {}
+        }
+        rehearsal.play(ms(1500));
+        listen(&mut rehearsal);
+        rehearsal.game.next();
+    }
+    assert_said(&mut rehearsal, SHORT);
+}
+
+#[test]
+fn whoever_was_seen_once_is_not_remembered_if_that_may_have_been_no_name() {
+    let story = "Cast: Ada, Voice from the radio\nAda: Good morning.\nVoice from the radio: Good evening.\n\
+        Ada: Who is that?\nVoice from the radio: Nobody.";
+    let home = tempfile::tempdir().unwrap();
+    let stage = Stage::new(Story::parse(story).unwrap(), Style::default(), 1280, 720);
+    let mut rehearsal = rehearse(Playthrough::new(stage, None), Settings::default(), home.path());
+    rehearsal.watch(Profile::default(), Some(areas()));
+    let mut known = Vec::new();
+    for _ in 0..4 {
+        listen(&mut rehearsal);
+        let id = rehearsal.status.profile.clone().unwrap();
+        let Some(Ok(Answer::Profile { profile })) = rehearsal.ask(Request::Profile { id }) else {
+            panic!("no profile")
+        };
+        known.push(profile.cast.len());
+        rehearsal.game.next();
+    }
+    assert_eq!(known, [1, 1, 1, 2]);
+    let voices: Vec<_> = rehearsal.heard.iter().map(|heard| heard.voice.clone()).collect();
+    assert_eq!(voices[1], voices[3], "but they have had their voice from the beginning");
 }

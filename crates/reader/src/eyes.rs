@@ -31,6 +31,8 @@ const HIDDEN: Duration = Duration::from_millis(500);
 const TROUBLE: Duration = Duration::from_secs(1);
 /// How often to see whether the window is still there while there is nothing to read in it.
 const IDLE: Duration = Duration::from_secs(1);
+/// A window has its new size when it has kept it for this long.
+const STAYS: Duration = Duration::from_millis(300);
 
 /// What the eyes are told.
 pub enum EyesOrder {
@@ -66,6 +68,8 @@ pub enum EyesNews {
     Trouble(Option<String>),
     /// The text ran over the edges of the box that nobody has approved. This one is looked at now.
     Wider(Area),
+    /// The window has another size.
+    Resized,
     /// The window is gone.
     Closed,
 }
@@ -101,6 +105,10 @@ struct Watching {
     /// The box to look at when the page turns. In the middle of a page all lines would seem to move.
     wider: Option<Area>,
     trouble: Option<String>,
+    /// Whether the reader has not read anything yet.
+    is_new: bool,
+    /// Since when the window has this size, if the reader has learnt from another one.
+    resized: Option<Moment>,
 }
 
 /// What came of a look.
@@ -110,6 +118,8 @@ enum Seen {
     /// There is no text box yet, or nobody who could read it.
     NoBox,
     Hidden,
+    /// The window has another size, so the letters have to be learnt again.
+    Resized,
 }
 
 impl Eyes {
@@ -160,7 +170,7 @@ impl Eyes {
             }
             EyesOrder::Areas(areas) => {
                 if let Some(watching) = &mut self.watching {
-                    if areas.text != watching.areas.text {
+                    if (areas.text, areas.name) != (watching.areas.text, watching.areas.name) {
                         // What was learnt about the letters may come from the wrong place.
                         watching.reader = None;
                     }
@@ -212,6 +222,10 @@ impl Eyes {
         };
         let (pause, trouble) = match watching.look(&*self.sight, now) {
             Ok(Seen::NoBox) => (IDLE, None),
+            Ok(Seen::Resized) => {
+                tell(EyesNews::Resized);
+                (TYPING, None)
+            }
             Ok(Seen::Hidden) => (HIDDEN, Some(MINIMISED.to_owned())),
             Ok(seen) => {
                 if let Seen::News(look) = seen {
@@ -284,6 +298,8 @@ impl Watching {
             lively_until: Moment::default(),
             wider: None,
             trouble: None,
+            is_new: true,
+            resized: None,
         }
     }
 
@@ -295,9 +311,10 @@ impl Watching {
     fn look(&mut self, sight: &dyn Sight, now: Moment) -> Result<Seen, Failure> {
         let Some(text) = self.areas.text else { return self.is_there() };
         if self.reader.is_none() {
-            self.reader = sight.box_reader(self.light)?;
+            (self.reader, self.is_new) = (sight.box_reader(self.light)?, true);
         }
         let Some(reader) = &mut self.reader else { return self.is_there() };
+        let size = (self.text.width(), self.text.height());
         let mut shots = [self.camera.shoot(text, &mut self.text)?, Shot::Same];
         if let Some(name) = self.areas.name {
             shots[1] = self.camera.shoot(name, &mut self.name)?;
@@ -305,11 +322,27 @@ impl Watching {
         if shots.contains(&Shot::Hidden) {
             return Ok(Seen::Hidden);
         }
+        if !self.is_new && size != (self.text.width(), self.text.height()) {
+            self.resized = Some(now);
+        }
+        if let Some(since) = self.resized {
+            // Whoever pulls at the edge of a window gives it a hundred sizes.
+            if now.since(since) < STAYS {
+                return Ok(Seen::Nothing);
+            }
+            (self.reader, self.resized) = (None, None);
+            self.camera.forget();
+            return Ok(Seen::Resized);
+        }
         if !shots.contains(&Shot::New) && reader.due().is_none_or(|due| due > now) {
             return Ok(Seen::Nothing);
         }
         let name = self.areas.name.map(|_| &self.name).filter(|name| !name.is_empty());
-        let look = reader.look(&self.text, name, now)?;
+        let mut look = reader.look(&self.text, name, now)?;
+        if let Some(look) = look.as_mut().filter(|_| std::mem::take(&mut self.is_new)) {
+            // It is the first page for this reader, but perhaps not for those who follow the text.
+            look.fresh_page = false;
+        }
         if look.is_some() || reader.due().is_some_and(|due| due < now + RESTING) {
             self.lively_until = now + LIVELY;
         }

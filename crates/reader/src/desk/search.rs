@@ -57,6 +57,11 @@ impl Search {
         self.questions.push(question);
     }
 
+    /// Whether somebody waits for the result.
+    pub const fn is_asked_for(&self) -> bool {
+        !self.questions.is_empty()
+    }
+
     /// When to take the next picture.
     pub const fn due(&self) -> Option<Moment> {
         self.next

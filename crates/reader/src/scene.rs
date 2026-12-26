@@ -234,6 +234,7 @@ mod tests {
             text: Area::new(0.1, 0.5, 0.8, 0.4).ok(),
             name: Area::new(0.1, 0.4, 0.2, 0.1).ok(),
             approved: true,
+            ..Areas::default()
         };
         let with_dot = |x: usize, y: usize, colour: u8| {
             let mut picture = Picture::new(100, 50);
