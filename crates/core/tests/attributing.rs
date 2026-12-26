@@ -3,7 +3,7 @@
 mod typist;
 
 use locutura_core::{
-    Attribution, Character, CharacterId, Happening, Kind, Moment, PassageId, Profile, Reading, Speaker,
+    Area, Attribution, Character, CharacterId, Happening, Kind, Moment, PassageId, Profile, Reading, Speaker,
     Utterance,
 };
 use typist::{Eyes, Game, Page, follow};
@@ -16,6 +16,7 @@ struct Table {
     reading: Reading,
     passages: u64,
     newcomers: Vec<String>,
+    proven: Vec<String>,
 }
 
 impl Table {
@@ -30,6 +31,7 @@ impl Table {
             self.newcomers.push(newcomer.name.clone());
             self.profile.cast.push(newcomer);
         }
+        self.proven.extend(attributed.proven.map(|somebody| somebody.0));
         attributed.utterances
     }
 
@@ -247,4 +249,51 @@ fn a_name_above_the_text_is_found_while_the_game_is_typing() {
             ("ada", Dialogue, "I thought so."),
         ],
     );
+}
+
+/// A game of which it is known where the names stand.
+fn table_with_plate() -> Table {
+    let mut table = Table::default();
+    table.profile.areas.name = Area::new(0.1, 0.6, 0.2, 0.1).ok();
+    table
+}
+
+#[test]
+fn somebody_on_the_plate_is_somebody_at_once_and_a_line_that_stands_apart_only_the_second_time() {
+    let mut table = table_with_plate();
+    table.shows("Mr. Harrow", &["Good morning."]);
+    assert_eq!(table.proven, ["mr-harrow"]);
+
+    let mut table = Table::default();
+    are(&table.shows("Empty Slot", &["One and two."]), &[("empty-slot", Dialogue, "One and two.")]);
+    table.shows("Tamsin", &["Both, I suppose."]);
+    assert_eq!(table.proven, [""; 0]);
+    table.shows("Tamsin", &["My name is Tamsin."]);
+    assert_eq!(
+        (table.proven.join(" "), table.newcomers.join(" ")),
+        ("tamsin".into(), "Empty Slot Tamsin".into())
+    );
+}
+
+#[test]
+fn a_sentence_where_names_stand_is_told_and_not_given_a_voice() {
+    for mut table in [Table::default(), table_with_plate()] {
+        let sentence = "That was the first thing she ever said to me";
+        let said = table.shows(sentence, &["I still think of it."]);
+        are(&said, &[("narrator", Narration, sentence), ("narrator", Narration, "I still think of it.")]);
+        are(
+            &table.shows("1 1", &["The stairs are steep."]),
+            &[("narrator", Narration, "The stairs are steep.")],
+        );
+        assert_eq!(table.newcomers, [""; 0]);
+    }
+}
+
+#[test]
+fn an_unusual_name_needs_a_plate_and_a_second_line() {
+    let mut table = table_with_plate();
+    table.shows("Voice from the radio", &["Good evening."]);
+    assert_eq!(table.proven, [""; 0]);
+    table.shows("Voice from the radio", &["Good night."]);
+    assert_eq!(table.proven, ["voice-from-the-radio"]);
 }
