@@ -4,9 +4,7 @@
 //! yet, and from then on only at pages that are complete, to make sure that nothing was missed: words in
 //! another colour, for instance.
 
-use std::time::Duration;
-
-use locutura_core::{Moment, Picture, PixelArea};
+use locutura_core::{Picture, PixelArea};
 use tracing::debug;
 
 use crate::SightError;
@@ -26,9 +24,6 @@ const MOST_INKS: usize = 4;
 #[derive(Debug, Default)]
 pub(super) struct Lessons {
     blanks: Blanks,
-    /// How long to wait after the next lesson that teaches nothing.
-    patience: Duration,
-    next: Moment,
     /// Pages that were checked in a row without finding anything new.
     quiet: u32,
     pages: u32,
@@ -47,54 +42,66 @@ pub(super) enum Checked {
     Strange,
 }
 
-const SOON: Duration = Duration::from_millis(300);
-const LATE: Duration = Duration::from_secs(5);
+/// What a second look at letters has shown that make no sense.
+#[derive(Debug)]
+pub(super) enum Doubted {
+    /// There is no text.
+    Nothing,
+    /// They look as it was thought. If they are read badly, it is not for that.
+    Confirmed(InBox),
+    /// They look different.
+    Other(Style, InBox),
+}
 
 impl Lessons {
-    /// Tries to learn how the letters look. If there is no text, it waits a little longer every time.
+    /// Tries to learn how the letters look.
     pub(super) fn begin(
         &mut self,
         picture: &Picture,
-        at: Moment,
         finder: &mut Finder,
         networks: &mut impl Networks,
     ) -> Result<Option<(Style, InBox)>, SightError> {
-        if at < self.next {
-            return Ok(None);
-        }
         let regions = networks.find(picture, LONGEST)?;
-        let style = learn(picture, &regions, finder);
-        if style.is_none() {
-            self.patience = (self.patience * 2).clamp(SOON, LATE);
-            self.next = at + self.patience;
-            return Ok(None);
-        }
+        let Some(style) = learn(picture, &regions, finder) else { return Ok(None) };
         *self = Self::default();
         debug!(?style, "learnt how the letters look");
-        Ok(style.map(|style| (style, InBox::of(&regions))))
+        Ok(Some((style, InBox::of(&regions))))
     }
 
-    /// Looks whether the letters are those that are known, because they make no page. Returns how they
-    /// really look if they are others.
+    /// Looks again at letters of which no page has come. A style is only given up for one that fits this
+    /// picture better. `is_proven` says that pages could be read with it.
     pub(super) fn doubt(
-        &mut self,
         picture: &Picture,
         style: &Style,
+        is_proven: bool,
         finder: &mut Finder,
         networks: &mut impl Networks,
-    ) -> Result<Option<(Style, InBox)>, SightError> {
-        let regions = networks.find(picture, LONGEST)?;
-        let now = learn(picture, &regions, finder).filter(|now| !looks_like(now, style));
-        if now.is_some() {
-            debug!(?now, "the letters look different than they seemed at first");
-            *self = Self::default();
-        }
-        Ok(now.map(|now| (now, InBox::of(&regions))))
-    }
+    ) -> Result<Doubted, SightError> {
+        /// So much better, from 0 to 1, another style has to fit than one that has proven itself.
+        const BETTER: f32 = 0.1;
+        /// This part of the text at least is seen with the right style.
+        const SEEN: f32 = 0.6;
 
-    /// When the next attempt is due.
-    pub(super) const fn next(&self) -> Moment {
-        self.next
+        let regions = networks.find(picture, LONGEST)?;
+        let Some(now) = learn(picture, &regions, finder) else { return Ok(Doubted::Nothing) };
+        let layout = InBox::of(&regions);
+        let rows: Vec<Row> = regions.iter().filter(|region| region.is_level()).map(Row::from).collect();
+        let read = read_blanks(&rows, picture, style, networks)?;
+        let fits = if read.is_empty() {
+            // Too short to count blanks. Whoever sees the ink sees the letters.
+            finder.find(picture, style, Typing::Rests);
+            let width = rows.iter().map(Row::width).sum::<f32>();
+            is_proven && ink_in(&rows, finder) as f32 > SEEN * width
+        } else {
+            let (known, now) = (misfit(&read, picture, style, finder), misfit(&read, picture, &now, finder));
+            debug!(known, now, "how well the styles fit");
+            if is_proven { known < now + BETTER } else { known < now }
+        };
+        if fits || (!is_proven && looks_like(&now, style) && read.is_empty()) {
+            return Ok(Doubted::Confirmed(layout));
+        }
+        debug!(?now, "the letters look different than was thought");
+        Ok(Doubted::Other(now, layout))
     }
 
     /// Looks at a complete page with the detector: is there text that the finder has not seen? At first
@@ -102,6 +109,7 @@ impl Lessons {
     pub(super) fn check(
         &mut self,
         picture: &Picture,
+        makes_sense: bool,
         style: &mut Style,
         layout: &mut InBox,
         finder: &mut Finder,
@@ -113,6 +121,9 @@ impl Lessons {
         const ENOUGH: u32 = 2;
 
         self.pages += 1;
+        if !makes_sense {
+            (self.quiet, self.good_pages) = (0, 0);
+        }
         if self.quiet >= SETTLED && !self.pages.is_multiple_of(4) {
             return Ok(Checked::Fine);
         }
@@ -193,11 +204,7 @@ impl Lessons {
         const GOOD: f32 = 0.15;
         const SAME: f32 = 0.05;
 
-        let mut read = Vec::new();
-        for line in lines.iter().filter(|line| line.width() > 6.0 * style.em).take(3) {
-            let Some(area) = line.area(picture) else { continue };
-            read.push((*line, networks.read(picture, area)?.text().trim().matches(' ').count()));
-        }
+        let read = read_blanks(lines, picture, style, networks)?;
         if read.is_empty() {
             return Ok(false);
         }
@@ -272,9 +279,24 @@ fn looks_like(one: &Style, other: &Style) -> bool {
     !one.inks[0].is_other_than(other.inks[0]) && (0.9..1.1).contains(&(one.em / other.em))
 }
 
+/// How many blanks the recogniser sees in a few lines that are long enough to tell.
+fn read_blanks(
+    lines: &[Row],
+    picture: &Picture,
+    style: &Style,
+    networks: &mut impl Networks,
+) -> Result<Vec<(Row, usize)>, SightError> {
+    let mut read = Vec::new();
+    for line in lines.iter().filter(|line| line.width() > 6.0 * style.em).take(3) {
+        let Some(area) = line.area(picture) else { continue };
+        read.push((*line, networks.read(picture, area)?.text().trim().matches(' ').count()));
+    }
+    Ok(read)
+}
+
 /// Which part of the blanks in some lines has no gap in the ink, or the other way round, whatever is a
 /// blank in this font. With the colour of an outline or a shadow it is a large one.
-fn misfit(lines: &[(Row, usize)], picture: &Picture, style: &Style, finder: &mut Finder) -> f32 {
+pub(super) fn misfit(lines: &[(Row, usize)], picture: &Picture, style: &Style, finder: &mut Finder) -> f32 {
     /// Borders between the gaps in words and those between them, in em.
     const BORDERS: [f32; 5] = [0.17, 0.24, 0.33, 0.5, 0.8];
 

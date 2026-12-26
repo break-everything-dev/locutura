@@ -11,10 +11,12 @@ use super::Desk;
 use super::games::key_if_any;
 use super::search::{Search, is_same};
 use super::troubles::Place;
+use super::watching::{Elsewhere, GoodLines};
 use crate::client::Question;
 use crate::eyes::{EyesOrder, Photo};
 use crate::photograph;
 use crate::scene::{NOT_FETCHED, SceneNews, SceneOrder};
+use crate::world::Places;
 
 /// Between two descriptions that nobody has asked for.
 const DESCRIBE_AGAIN: Duration = Duration::from_secs(20);
@@ -86,7 +88,7 @@ impl Desk {
         if !looks_for_words {
             return game.scenery.done(now, game.box_rests);
         }
-        let (session, areas, waits) = (game.number, game.profile.areas, game.on_screen.is_some());
+        let (session, areas, waits) = (game.number, game.areas(), game.on_screen.is_some());
         self.order_scene(SceneOrder::Look { session, photo, areas, waits });
     }
 
@@ -108,11 +110,12 @@ impl Desk {
     fn search_on(&mut self, photo: Result<Photo, String>) {
         let now = self.now;
         let Some(game) = &mut self.game else { return };
+        let areas = game.areas();
         let Some(search) = &mut game.search else { return };
         match photo {
             Ok(photo) if search.is_worth_a_look(photo.number) => {
-                let session = game.number;
-                self.order_scene(SceneOrder::Find { session, photo });
+                let (session, known) = (game.number, search.is_check().then_some(areas));
+                self.order_scene(SceneOrder::Find { session, photo, known });
             }
             Ok(_) => search.postpone(now),
             Err(why) => search.give_up(&why, now),
@@ -166,11 +169,13 @@ impl Desk {
 
     fn take_found(&mut self, found: super::search::Found) {
         if found.questions.is_empty() {
-            return self.use_found(found.areas.map(|(areas, _)| areas));
+            return self.use_found(found.places);
         }
         for question in found.questions {
-            match found.areas {
-                Some((areas, confidence)) => question.answer(Answer::Areas { areas, confidence }),
+            match found.places {
+                Some(Places { areas, sure, .. }) => {
+                    question.answer(Answer::Areas { areas, confidence: sure });
+                }
                 None => question.fail(
                     "No text box was found. Try again while the game shows a line of dialogue, or mark it yourself.",
                 ),
@@ -180,29 +185,73 @@ impl Desk {
 
     /// Nobody has asked, so nobody will decide: what was found counts until the player says otherwise, or
     /// until the box has been read well for a few lines. Then only the plate with the names is taken over.
-    fn use_found(&mut self, found: Option<Areas>) {
-        let (Some(game), Some(found)) = (&mut self.game, found) else { return };
+    fn use_found(&mut self, found: Option<Places>) {
+        let Some(game) = &mut self.game else { return };
+        let Some(found) = found else { return self.check_again() };
+        game.checks_in_vain = 0;
         let known = game.profile.areas;
-        // One line is enough against a box that is nearly the same: every look gives slightly different edges.
-        let stays = known.are_kept()
-            || game.good_lines.protect()
-            || game.good_lines.are_there() && is_nearly(known.text, found.text)
-            || is_same(known.text, found.text);
-        let text = if stays { known.text } else { found.text };
-        let name = if stays { known.name.or(found.name) } else { found.name.or(known.name) };
-        let found =
-            Areas { text, name: name.filter(|name| !text.is_some_and(|text| text.holds(*name))), ..known };
-        if (found.text, found.name) != (known.text, known.name) {
-            game.found = Some(found);
-            if known.text.is_none() || game.on_screen.is_none() {
-                self.move_box();
-            }
+        let is_empty = game.on_screen.is_none();
+        let elsewhere = if found.is_page {
+            Elsewhere::Page(found.areas)
+        } else if game.page.is_some() {
+            Elsewhere::Back
+        } else if known.approved {
+            return;
+        } else {
+            Elsewhere::Box(better(known, found.areas, &game.good_lines, is_empty))
+        };
+        if elsewhere == Elsewhere::Box(known) {
+            return;
+        }
+        game.found = Some(elsewhere);
+        if known.text.is_none() || is_empty {
+            self.move_box();
+        }
+    }
+
+    /// The box is empty. That may be a pause in the story, or the text stands somewhere else now: a whole page
+    /// of it, or a box in another place.
+    pub(super) fn check_empty_box(&mut self) {
+        /// Many games clear the box for a moment between two scenes.
+        const PAUSE: Duration = Duration::from_secs(1);
+        /// So often the pause doubles.
+        const DOUBLES: u32 = 4;
+
+        let now = self.now;
+        if let Some(game) = &mut self.game
+            && game.on_screen.is_none()
+            && game.profile.areas.text.is_some()
+            && game.search.is_none()
+            && !self.is_blind
+        {
+            game.search = Some(Search::check(now + PAUSE * 2_u32.pow(game.checks_in_vain.min(DOUBLES))));
+        }
+    }
+
+    /// There was no better box. As long as this one stays empty, that may change.
+    fn check_again(&mut self) {
+        if let Some(game) = self.game.as_mut().filter(|game| game.on_screen.is_none()) {
+            game.checks_in_vain += 1;
+            self.check_empty_box();
+        }
+    }
+
+    /// The box is not empty any more, so it seems to be the right one. A page may be over with every new text.
+    pub(super) fn check_new_text(&mut self) {
+        let now = self.now;
+        let Some(game) = &mut self.game else { return };
+        game.checks_in_vain = 0;
+        game.search.take_if(|search| search.is_check() && !search.is_asked_for() && search.is_waiting());
+        if game.page.is_some() {
+            game.search.get_or_insert_with(|| Search::check(now));
+        } else {
+            self.search_for_name();
         }
     }
 
     /// Where nobody has spoken yet, there is no name plate to be found. It comes with a later line, so every
     /// new one is worth a search, but no line is worth two.
-    pub(super) fn search_for_name(&mut self) {
+    fn search_for_name(&mut self) {
         let now = self.now;
         if let Some(game) = &mut self.game
             && !game.profile.areas.approved
@@ -213,7 +262,7 @@ impl Desk {
             && !self.is_blind
         {
             game.searches_for_name += 1;
-            game.search = Some(Search::new(now));
+            game.search = Some(Search::check(now));
         }
     }
 
@@ -224,7 +273,8 @@ impl Desk {
             && !game.profile.areas.are_kept()
             && !self.is_blind
         {
-            game.search.get_or_insert_with(|| Search::new(now));
+            let is_known = game.profile.areas.text.is_some();
+            game.search.get_or_insert_with(|| if is_known { Search::check(now) } else { Search::new(now) });
         }
     }
 
@@ -299,4 +349,22 @@ fn is_nearly(one: Option<Area>, other: Option<Area>) -> bool {
         * common([one.top(), other.top()], [one.height(), other.height()]);
     let all = one.width() * one.height() + other.width() * other.height() - both;
     both > all / 2.0
+}
+
+/// The areas to be used from now on, if others have been found than those that are known.
+fn better(known: Areas, found: Areas, good: &GoodLines, is_empty: bool) -> Areas {
+    // One line is enough against a box that is nearly the same: every look gives slightly different edges.
+    let nearly = is_same(known.text, found.text) || good.are_there() && is_nearly(known.text, found.text);
+    // A box that is empty while text stands somewhere else is not the right one, however good it was.
+    let stays = nearly || (known.proven || good.protect()) && !is_empty;
+    if stays {
+        return Areas { name: known.name.or_else(|| outside(found.name, known.text)), ..known };
+    }
+    let name = found.name.or_else(|| outside(known.name, found.text));
+    Areas { text: found.text, name, approved: false, proven: false }
+}
+
+/// The name plate, unless it would be a part of the text box.
+fn outside(name: Option<Area>, text: Option<Area>) -> Option<Area> {
+    name.filter(|name| !text.is_some_and(|text| text.holds(*name)))
 }

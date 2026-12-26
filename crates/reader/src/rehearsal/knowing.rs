@@ -5,7 +5,7 @@ use locutura_core::{Area, Areas, Kind, Look, Moment, Picture, PixelArea, SeenLin
 use locutura_testkit::Truth;
 
 use super::MadeUpGame;
-use crate::world::{AreaFinder, BoxReader, Failure, SceneReader, Sight};
+use crate::world::{AreaFinder, BoxReader, Failure, Places, SceneReader, Sight};
 
 /// Somebody who reads without mistakes, because the game says what is written on it. Otherwise it behaves like
 /// the real reader: a word is told when something follows it, and that the text rests, 120 ms after the last letter.
@@ -140,7 +140,7 @@ impl KnowsBox {
 struct KnowsPlaces(Arc<MadeUpGame>);
 
 impl AreaFinder for KnowsPlaces {
-    fn find(&mut self, picture: &Picture) -> Result<Option<(Areas, f32)>, Failure> {
+    fn find(&mut self, picture: &Picture, known: Option<&Areas>) -> Result<Option<Places>, Failure> {
         let truth = self.0.truth();
         let part = |area: PixelArea| area.of(picture.width(), picture.height()).ok();
         let name = truth.plate.and_then(|plate| {
@@ -148,7 +148,12 @@ impl AreaFinder for KnowsPlaces {
             // Other names are longer.
             Area::new(place.left(), place.top(), place.width().max(0.25), place.height()).ok()
         });
-        Ok(Some((Areas { text: part(truth.text_box), name, ..Areas::default() }, 0.9)))
+        let areas = Areas { text: part(truth.text_box), name, ..Areas::default() };
+        let is_right = known.is_some_and(|known| {
+            let holds = known.text.zip(areas.text).is_some_and(|(known, text)| known.holds(text));
+            holds && (known.name.is_some() || name.is_none())
+        });
+        Ok((!is_right).then_some(Places { areas, sure: 0.9, is_page: false }))
     }
 }
 

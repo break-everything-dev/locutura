@@ -4,12 +4,18 @@
 //! |---|---|
 //! | `watch` | whether there is anything to do at all |
 //! | `lessons` | how the letters look, and what else is in the box |
+//! | `doubt` | when to look again because nothing legible comes |
+//! | `wardrobe` | how the letters looked on earlier pages |
+//! | `places` | where a page begins, and whether a menu lies on the box |
 //! | `plate` | who speaks |
 
+mod doubt;
 mod lessons;
+mod places;
 mod plate;
 #[cfg(test)]
 mod tests;
+mod wardrobe;
 mod watch;
 
 use std::time::Duration;
@@ -17,9 +23,13 @@ use std::time::Duration;
 use locutura_core::{Area, Look, Moment, Picture, PixelArea};
 use locutura_onnx::Runtime;
 use thiserror::Error;
+use tracing::debug;
 
-use self::lessons::{Checked, Lessons};
+use self::doubt::Doubt;
+use self::lessons::{Checked, Doubted, Lessons};
+use self::places::Places;
 use self::plate::Plate;
+use self::wardrobe::{Wardrobe, Worn};
 use self::watch::Watch;
 use crate::SightError;
 use crate::ink::{Finder, Style, Typing};
@@ -72,7 +82,8 @@ impl BoxReader {
     }
 
     /// The box to look at from now on, if the last complete page ran over the edges of the one that is
-    /// looked at now. It may have to grow more than once.
+    /// looked at now. It may have to grow more than once. It grows neither over the name plate
+    /// nor over buttons at the foot of the screen.
     pub fn wider(&self, now: Area) -> Option<Area> {
         self.0.wider(now)
     }
@@ -93,24 +104,34 @@ struct Reader<N> {
     known: Option<(Style, InBox)>,
     /// Whether a page could be read with it.
     proven: bool,
-    /// When to doubt it if there is no legible page before.
-    doubt: Option<Moment>,
+    /// Whether to believe it, and when to look again if not.
+    doubt: Doubt,
+    /// How they looked on earlier pages.
+    wardrobe: Wardrobe,
+    places: Places,
+    /// Whether the name stands on a plate of its own.
+    has_plate: bool,
     page: Page,
     plate: Plate,
     /// Since when nothing but a name has stood in the box.
     alone: Option<Moment>,
     due: Option<Moment>,
     trouble: Option<Trouble>,
-    /// When the search for text began, if nothing has been found since.
-    searching: Option<Moment>,
-    /// How often the detector has learnt nothing from the picture as it is now.
-    tries: u8,
     /// Whether the complete page has been checked for text that was missed.
     checked: bool,
     /// Whether the next look has to say that a new page has begun.
     turned: bool,
     /// Since when the looks have been saying that the text rests.
     still: Option<Moment>,
+    /// Whether the detector has confirmed how the letters look, although the page makes no sense.
+    confirmed: bool,
+    /// Whether it did so because of the blanks alone. In some fonts the recogniser loses many of them.
+    loses_blanks: bool,
+    /// Whether there is something new that was not said because it makes no sense.
+    withheld: bool,
+    /// Whether the last look had words, and whether they were those of an earlier page.
+    said_words: bool,
+    said_before: bool,
     /// Pages in a row that could hardly be read.
     illegible: u8,
     /// By which part of its size the box should grow at the left, the top, the right and the bottom.
@@ -120,13 +141,13 @@ struct Reader<N> {
 /// So long after the text has come to rest the page is checked for text that was missed. By then the last
 /// letters have faded in, and many a pause is over.
 const SETTLED: Duration = Duration::from_millis(300);
-/// So long a page may take to become legible: with a style that has not proven itself, and with one that
-/// has. And so long the box may be empty before that is doubted.
-const SHORT: Duration = Duration::from_millis(700);
-const LONG: Duration = Duration::from_secs(6);
+/// So long a page may take until something of it is legible, and so long the box may be empty, before what
+/// is known about the letters is doubted. Styles that were seen before are tried earlier.
+const PAGE: Duration = Duration::from_millis(700);
 const EMPTY: Duration = Duration::from_secs(1);
-/// So often the detector looks at the same picture. A third time it would see the same again, and it is slow.
-const TRIES: u8 = 2;
+const RECALL: Duration = Duration::from_millis(400);
+/// After this time without any text, or with text that nobody can read, the player should know.
+const TOO_LONG: Duration = Duration::from_secs(20);
 /// So long a name may stand in the box without any text before it counts as text itself.
 const ALONE: Duration = Duration::from_millis(600);
 
@@ -139,17 +160,23 @@ impl<N: Networks> Reader<N> {
             lessons: Lessons::default(),
             known: None,
             proven: false,
-            doubt: None,
+            doubt: Doubt::default(),
+            wardrobe: Wardrobe::default(),
+            places: Places::default(),
+            has_plate: false,
             page: Page::default(),
             plate: Plate::default(),
             alone: None,
             due: None,
             trouble: None,
-            searching: None,
-            tries: 0,
             checked: false,
             turned: false,
             still: None,
+            confirmed: false,
+            loses_blanks: false,
+            withheld: false,
+            said_words: false,
+            said_before: false,
             illegible: 0,
             cramped: None,
         }
@@ -166,14 +193,11 @@ impl<N: Networks> Reader<N> {
         if !changed && self.due.is_none_or(|due| at < due) {
             return Ok(None);
         }
-        self.due = None;
         if changed {
-            self.tries = 0;
+            self.doubt.see_change(at);
         }
-        if self.known.is_none() && !self.begin(text, at)? {
-            return Ok(None);
-        }
-        self.doubt_style(text, at)?;
+        self.has_plate = name.is_some();
+        self.look_for_style(text, at)?;
         let change = self.see(text, at);
         let mut news = match change {
             Change::Doubt => {
@@ -183,16 +207,18 @@ impl<N: Networks> Reader<N> {
             Change::None => false,
             Change::Grown => true,
             Change::Emptied | Change::Turned => {
-                (self.checked, self.still) = (false, None);
-                self.turned = change == Change::Turned;
-                let patience = if change == Change::Emptied { EMPTY } else { LONG };
-                // Until a style has proven itself, new pages may be nothing but its mistakes.
-                self.doubt = if self.proven { Some(at + patience) } else { self.doubt };
-                self.plate.begin_page();
+                self.begin_page(change, at);
                 true
             }
         };
         news |= self.read(text, at)?;
+        if self.makes_sense() == Some(false) && !self.confirmed {
+            return Ok(self.withhold(at));
+        }
+        news |= std::mem::take(&mut self.withheld);
+        if self.is_well_read(at) {
+            self.doubt.end();
+        }
         // The page is complete and has been handed out. Now there is time to make sure of it.
         if !self.checked && self.page.rests(at) && self.still.is_some_and(|since| at >= since + SETTLED) {
             self.checked = true;
@@ -207,67 +233,131 @@ impl<N: Networks> Reader<N> {
         if !news {
             return Ok(None);
         }
-        Ok(self.compose(at, still))
+        let look = self.compose(at, still);
+        if let Some(look) = &look {
+            (self.said_words, self.said_before) = (!look.is_empty(), false);
+        }
+        Ok(look)
     }
 
-    /// Learns how the letters look. Returns whether that is known now.
-    fn begin(&mut self, picture: &Picture, at: Moment) -> Result<bool, SightError> {
-        /// After this time without any text the player should know.
-        const TOO_LONG: Duration = Duration::from_secs(20);
+    fn begin_page(&mut self, change: Change, at: Moment) {
+        (self.checked, self.still, self.confirmed) = (false, None, false);
+        self.turned = change == Change::Turned;
+        self.said_before = true;
+        self.plate.begin_page();
+        self.doubt.begin(
+            at,
+            match change {
+                Change::Turned => PAGE,
+                _ if self.wardrobe.is_empty() => EMPTY,
+                _ => RECALL,
+            },
+        );
+    }
 
-        if self.tries < TRIES && at >= self.lessons.next() {
-            self.tries += 1;
-            self.known = self.lessons.begin(picture, at, &mut self.finder, &mut self.networks)?;
+    /// Says nothing of a page that makes no sense. With the wrong idea of the letters the reader sees half
+    /// of them, and nonsense is worse than silence. If there were words before, they are gone now.
+    fn withhold(&mut self, at: Moment) -> Option<Look> {
+        self.withheld = true;
+        self.doubt.hurry(at);
+        self.due = self.due_after(at);
+        if !(self.said_words && self.said_before) {
+            return None;
         }
+        self.said_words = false;
+        Some(Look { at, lines: Vec::new(), name: None, still: false, fresh_page: false })
+    }
+
+    /// Whether the page is one that people could have written, and all of its ink is seen. Nothing if there
+    /// is too little of it to tell.
+    fn makes_sense(&self) -> Option<bool> {
+        let words = self.page.makes_sense()?;
+        Some(words && (self.loses_blanks || self.page.has_blanks_in_place()))
+    }
+
+    /// Whether there is no reason to doubt what is known about the letters.
+    fn is_well_read(&self, at: Moment) -> bool {
+        /// So sure the recogniser should be of a word or two, from 0 to 1.
+        const SURE: f32 = 0.7;
+
+        match self.makes_sense() {
+            Some(sense) => sense,
+            // A short line like "No." is complete before there is enough of it to tell.
+            None => self.page.rests(at) && self.page.confidence().0 >= SURE,
+        }
+    }
+
+    /// Learns how the letters look, or learns it again if nothing legible has come of it: it may have been
+    /// learnt from the title of the game, or from a few letters that were still fading in, or the game has
+    /// changed its looks.
+    fn look_for_style(&mut self, picture: &Picture, at: Moment) -> Result<(), SightError> {
         if self.known.is_none() {
-            let since = *self.searching.get_or_insert(at);
-            if at.since(since) >= TOO_LONG {
+            self.doubt.begin(at, Duration::ZERO);
+        }
+        if !self.doubt.is_due(at) {
+            if self.known.is_none() && self.doubt.lasts(at) >= TOO_LONG {
                 self.trouble = Some(Trouble::NoText);
             }
-            self.due = if self.tries < TRIES {
-                Some(self.lessons.next())
-            } else {
-                // Only another picture can help, or the player, who has to know.
-                self.trouble.is_none().then(|| since + TOO_LONG)
-            };
-            return Ok(false);
-        }
-        (self.searching, self.trouble) = (None, None);
-        (self.proven, self.doubt) = (false, Some(at + SHORT));
-        Ok(true)
-    }
-
-    /// Whether the recogniser is sure of the page, if there is enough of it to tell.
-    fn is_legible(&self) -> Option<bool> {
-        /// From 0 to 1.
-        const LEGIBLE: f32 = 0.7;
-        const TELLING: usize = 8;
-
-        let (confidence, letters) = self.page.confidence();
-        (letters >= TELLING).then_some(confidence >= LEGIBLE)
-    }
-
-    /// Learns again how the letters look if no page has come of it. It may have been learnt from a few
-    /// letters that were still fading in, or the game has changed its looks.
-    fn doubt_style(&mut self, picture: &Picture, at: Moment) -> Result<(), SightError> {
-        let Some((style, _)) = &self.known else { return Ok(()) };
-        if self.doubt.is_none_or(|doubt| at < doubt) {
             return Ok(());
         }
-        self.doubt = (!self.proven).then(|| at + SHORT * 2);
-        if self.is_legible() == Some(true) {
-            // Only a long page.
+        let Some((style, layout)) = &mut self.known else {
+            let learnt = self.lessons.begin(picture, &mut self.finder, &mut self.networks)?;
+            self.doubt.note(at, learnt.is_some());
+            if let Some((style, layout)) = learnt {
+                self.wear(Worn { style, layout, lessons: Lessons::default() });
+            } else if self.doubt.lasts(at) >= TOO_LONG {
+                self.trouble = Some(Trouble::NoText);
+            }
+            return Ok(());
+        };
+        let is_waiting = !self.page.is_empty() && self.page.makes_sense().is_none();
+        if self.proven && is_waiting && !self.page.rests(at) {
+            // The page has only just begun.
+            self.doubt.wait_until(at + PAGE);
             return Ok(());
         }
-        if self.tries >= TRIES {
+        if let Some(worn) = self.wardrobe.fitting(picture, &mut self.finder, &mut self.networks)? {
+            debug!(em = worn.style.em, "the letters look as they did before");
+            self.wear(worn);
             return Ok(());
         }
-        self.tries += 1;
-        if let Some(now) = self.lessons.doubt(picture, style, &mut self.finder, &mut self.networks)? {
-            (self.known, self.page, self.proven) = (Some(now), Page::default(), false);
-            (self.checked, self.still) = (false, None);
+        if self.page.is_empty() && self.doubt.lasts(at) < EMPTY {
+            self.doubt.wait_until(at + EMPTY.saturating_sub(self.doubt.lasts(at)));
+            return Ok(());
+        }
+        let seen = Lessons::doubt(picture, style, self.proven, &mut self.finder, &mut self.networks)?;
+        self.doubt.note(at, !matches!(seen, Doubted::Nothing));
+        let is_too_long = self.doubt.lasts(at) >= TOO_LONG;
+        match seen {
+            Doubted::Nothing if is_too_long => self.trouble = Some(Trouble::NoText),
+            Doubted::Nothing => {}
+            Doubted::Confirmed(now) => {
+                if is_too_long {
+                    self.trouble = Some(Trouble::Illegible);
+                }
+                if self.page.is_empty() {
+                    // The text stands where a name or a menu was thought to be.
+                    *layout = now;
+                }
+                self.confirmed = true;
+                self.loses_blanks |= self.page.makes_sense() == Some(true);
+            }
+            Doubted::Other(style, layout) => self.wear(Worn { style, layout, lessons: Lessons::default() }),
         }
         Ok(())
+    }
+
+    /// Looks at the letters with other eyes from now on. The page is read again.
+    fn wear(&mut self, now: Worn) {
+        let before = self.known.replace((now.style, now.layout));
+        let lessons = std::mem::replace(&mut self.lessons, now.lessons);
+        if let Some((style, layout)) = before.filter(|_| self.proven) {
+            self.wardrobe.put(Worn { style, layout, lessons });
+        }
+        (self.proven, self.loses_blanks) = (false, false);
+        self.page.read_again();
+        (self.checked, self.still, self.confirmed) = (false, None, false);
+        self.trouble = self.trouble.filter(|trouble| *trouble != Trouble::NoText);
     }
 
     /// Finds the ink and compares it with the page.
@@ -276,6 +366,14 @@ impl<N: Networks> Reader<N> {
         let typing = if self.page.rests(at) { Typing::Rests } else { Typing::Goes };
         self.finder.find(picture, style, typing);
         let (mut found, name) = sorted(&self.finder, style, layout);
+        let first = found.first().map(Found::row);
+        let ink = found.iter().map(|line| line.row().width()).sum::<f32>() / style.em;
+        let age = (self.page.begun(), at);
+        if self.places.are_covered(first.as_ref(), style.em, age, ink, self.page.is_typed()) {
+            // A menu or something else lies on the box. The letters are known well enough.
+            found.clear();
+            self.doubt.end();
+        }
         // In some games the text takes the place of the name if nobody speaks. A name is soon followed by
         // text, so what stays alone is none.
         let name = name.filter(|_| found.is_empty());
@@ -284,15 +382,24 @@ impl<N: Networks> Reader<N> {
             found.extend(name);
         }
         self.alone = since;
-        self.page.see(&found, style, at)
+        let change = self.page.see(&found, style, at);
+        let is_new = change == Change::Turned;
+        if is_new && self.places.are_covered(first.as_ref(), style.em, (None, at), ink, self.page.is_typed())
+        {
+            self.doubt.end();
+            self.page.clear(at);
+            return Change::Emptied;
+        }
+        change
     }
 
     /// When to look again if the picture stays as it is now.
     fn due_after(&self, at: Moment) -> Option<Moment> {
         let alone = self.alone.map(|since| since + ALONE).filter(|&due| due > at);
-        let is_doubtful = (!self.proven || self.page.is_empty()) && self.tries < TRIES;
-        let doubt = self.doubt.filter(|_| is_doubtful);
-        [self.page.due(at), alone, doubt].into_iter().flatten().min()
+        // Also if nothing changes the player should know that there is no text.
+        let trouble = self.doubt.since().filter(|_| self.known.is_none() && self.trouble.is_none());
+        let trouble = trouble.map(|since| since + TOO_LONG);
+        [self.page.due(at), alone, self.doubt.due(), trouble].into_iter().flatten().min()
     }
 
     /// Reads what is complete. Returns whether there was anything.
@@ -304,18 +411,22 @@ impl<N: Networks> Reader<N> {
 
     /// Checks a complete page for text that was missed, and reads it if there is any.
     fn check(&mut self, picture: &Picture, at: Moment) -> Result<bool, SightError> {
+        let sense = self.makes_sense();
         let Some((style, layout)) = &mut self.known else { return Ok(false) };
         let (found, _) = sorted(&self.finder, style, layout);
         self.cramped = cramped(&found, picture, style.em);
-        let checked = self.lessons.check(picture, style, layout, &mut self.finder, &mut self.networks)?;
-        let is_legible = self.is_legible();
-        self.illegible = if is_legible == Some(false) { self.illegible.saturating_add(1) } else { 0 };
-        self.trouble = (self.illegible >= 3).then_some(Trouble::Illegible);
-        if is_legible == Some(true) {
-            (self.proven, self.doubt) = (true, None);
+        if let Some(first) = found.first().filter(|_| sense == Some(true)) {
+            self.places.note(&first.row(), style.em);
         }
+        let (finder, networks) = (&mut self.finder, &mut self.networks);
+        let checked = self.lessons.check(picture, sense != Some(false), style, layout, finder, networks)?;
+        self.illegible = if sense == Some(false) { self.illegible.saturating_add(1) } else { 0 };
+        self.trouble = (self.illegible >= 3).then_some(Trouble::Illegible);
+        self.proven |= sense == Some(true);
         if checked == Checked::Strange || self.illegible == 2 {
-            self.known = self.lessons.begin(picture, at, &mut self.finder, &mut self.networks)?;
+            if let Some(now) = self.lessons.begin(picture, &mut self.finder, &mut self.networks)? {
+                self.known = Some(now);
+            }
         } else if checked == Checked::Fine {
             return Ok(false);
         }
@@ -327,11 +438,17 @@ impl<N: Networks> Reader<N> {
     }
 
     fn wider(&self, now: Area) -> Option<Area> {
+        /// Below this, as a part of the height of the screen, are buttons.
+        const FOOT: f32 = 0.975;
+
         let [left, top, right, bottom] = self.cramped?;
         let (width, height) = (now.width(), now.height());
+        // Right above the text is the name plate.
+        let top = if self.has_plate { 0.0 } else { top };
         let (left, top) = ((now.left() - left * width).max(0.0), (now.top() - top * height).max(0.0));
         let right = (now.left() + width + right * width).min(1.0);
-        let bottom = (now.top() + height + bottom * height).min(1.0);
+        let foot = now.top() + height;
+        let bottom = (foot + bottom * height).min(FOOT.max(foot));
         Area::new(left, top, right - left, bottom - top).ok().filter(|wider| *wider != now)
     }
 
@@ -373,13 +490,7 @@ fn sorted<'a>(finder: &'a Finder, style: &Style, layout: &InBox) -> (Vec<Found<'
     for band in finder.bands() {
         let line = Found { top: band.top, bottom: band.bottom, stretches: finder.stretches(band) };
         let line = without_strays(line, style.em);
-        let row = Row {
-            left: line.stretches[0].left as f32,
-            top: line.top as f32,
-            right: line.stretches[line.stretches.len() - 1].right as f32,
-            bottom: line.bottom as f32,
-        };
-        match layout.kind(&row, style.em) {
+        match layout.kind(&line.row(), style.em) {
             Kind::Text => lines.push(line),
             Kind::Name => name = Some(line),
             Kind::Other => {}

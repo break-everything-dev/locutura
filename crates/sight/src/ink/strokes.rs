@@ -76,26 +76,37 @@ impl Strokes {
     }
 
     /// Whether what stands at the right end of these columns has something short at its foot: a full stop,
-    /// a comma, or the dot under an exclamation mark. Letters stand on longer strokes.
+    /// a comma, or the dot under an exclamation mark. Letters stand on longer strokes. A closing quotation
+    /// mark behind it changes nothing.
     pub(super) fn end_with_mark(&self, rows: Range<usize>, columns: Range<usize>, em: f32) -> bool {
         /// In em: a question mark is so wide, and a comma so high.
         const WIDEST: f32 = 0.5;
         const HIGHEST: f32 = 0.3;
-        /// From this part of the line on, from the top, is its foot.
+        /// From this part of the line on, from the top, is its foot. Quotation marks end above it.
         const FOOT: f32 = 0.55;
+        /// A quotation mark has two strokes, and there may be a second one.
+        const GLYPHS: usize = 4;
 
         let has_ink = |column: &usize| rows.clone().any(|row| self.row(row)[*column] != 0);
         let widest = (WIDEST * em) as usize;
-        let Some(end) = columns.clone().rev().take(widest).find(has_ink) else { return false };
-        let width = (columns.start..=end).rev().take(widest + 1).take_while(has_ink).count();
-        if width > widest {
-            return false;
+        let mut end = columns.end;
+        for _ in 0..GLYPHS {
+            let from = columns.start.min(end)..end;
+            let Some(last) = from.clone().rev().take(widest).find(has_ink) else { return false };
+            let width = (from.start..=last).rev().take(widest + 1).take_while(has_ink).count();
+            if width > widest {
+                return false;
+            }
+            let glyph = last + 1 - width..last + 1;
+            let is_inked = |row: &usize| self.row(*row)[glyph.clone()].contains(&1);
+            let Some(foot) = rows.clone().rev().find(is_inked) else { return false };
+            if (foot - rows.start) as f32 > FOOT * rows.len() as f32 {
+                let height = (rows.start..=foot).rev().take_while(is_inked).count();
+                return height as f32 <= HIGHEST * em;
+            }
+            end = glyph.start;
         }
-        let glyph = end + 1 - width..end + 1;
-        let is_inked = |row: &usize| self.row(*row)[glyph.clone()].contains(&1);
-        let Some(foot) = rows.clone().rev().find(is_inked) else { return false };
-        let height = (rows.start..=foot).rev().take_while(is_inked).count();
-        (foot - rows.start) as f32 > FOOT * rows.len() as f32 && height as f32 <= HIGHEST * em
+        false
     }
 
     /// The marks of one row.

@@ -33,8 +33,13 @@ pub struct Game {
     pub scenery: Scenery,
     /// The search for the text box, while there is one.
     pub search: Option<Search>,
-    /// Areas that were found and are used as soon as the line that is there has gone.
-    pub found: Option<Areas>,
+    /// Where to look as soon as the line that is there has gone.
+    pub found: Option<Elsewhere>,
+    /// The whole picture is a page of text at the moment, and this is where it stands. The box of the profile
+    /// counts again when it is over.
+    pub page: Option<Areas>,
+    /// How often an empty box was looked at without finding a better one.
+    pub checks_in_vain: u32,
     /// How many different lines have been read well where we look now.
     pub good_lines: GoodLines,
     /// Those who are in the cast only for as long as this game is being read, because nobody knows yet whether
@@ -64,6 +69,17 @@ pub struct Game {
     pub glance: Option<Glance>,
     /// Not before this moment is a picture described that nobody has asked about.
     pub describe_at: Moment,
+}
+
+/// Another place for the text.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Elsewhere {
+    /// Another box, to be remembered.
+    Box(Areas),
+    /// A page of text, for as long as it is there.
+    Page(Areas),
+    /// The box of the profile, because the page is over.
+    Back,
 }
 
 /// Lines that say that the text box is the right one.
@@ -127,7 +143,10 @@ pub struct PressNext {
 
 impl Game {
     fn new(number: u64, target: Target, profile: Profile, settings: &Settings, now: Moment) -> Self {
-        let search = (!profile.areas.are_kept()).then(|| Search::new(now));
+        let search = (!profile.areas.are_kept()).then(|| {
+            // Whatever was found the last time is as good as anything until something better turns up.
+            if profile.areas.text.is_some() { Search::check(now) } else { Search::new(now) }
+        });
         Self {
             number,
             target,
@@ -138,6 +157,8 @@ impl Game {
             scenery: Scenery::default(),
             search,
             found: None,
+            page: None,
+            checks_in_vain: 0,
             good_lines: GoodLines::default(),
             strangers: HashSet::new(),
             introductions: Introductions::default(),
@@ -153,6 +174,11 @@ impl Game {
             glance: None,
             describe_at: Moment::default(),
         }
+    }
+
+    /// Where the text is read at the moment.
+    pub fn areas(&self) -> Areas {
+        self.page.unwrap_or(self.profile.areas)
     }
 
     /// The next text is there.
@@ -177,6 +203,9 @@ impl Game {
     /// Takes note of what happens to the text in the box. Once enough lines have been read well, the box is
     /// kept, and nobody searches for another one. Says whether that has just happened.
     pub fn note_line(&mut self, happening: &Happening) -> bool {
+        if self.page.is_some() {
+            return false;
+        }
         let is_new = self.good_lines.note(happening) && !self.profile.areas.are_kept();
         if is_new {
             self.profile.areas.proven = true;
@@ -268,9 +297,8 @@ impl Desk {
     /// Reads these areas from now on, and remembers them.
     pub(super) fn use_areas(&mut self, areas: Areas) {
         let Some(game) = &mut self.game else { return };
-        if game.profile.areas == areas {
-            return;
-        }
+        let looked_at = game.areas();
+        game.page = None;
         let before = std::mem::replace(&mut game.profile.areas, areas);
         if areas.approved {
             (game.search, game.found) = (None, None);
@@ -278,8 +306,10 @@ impl Desk {
         if before.text != areas.text {
             game.good_lines = GoodLines::default();
         }
-        self.look_at(before, areas);
-        self.save_profile();
+        self.look_at(looked_at, areas);
+        if before != areas {
+            self.save_profile();
+        }
     }
 
     /// Has the eyes look somewhere else, if that is somewhere else. Whether another text stands there, or
@@ -302,7 +332,21 @@ impl Desk {
             // If the next line has begun already, that was read in the wrong place.
             game.follower.forget();
         }
-        self.use_areas(found);
+        match found {
+            Elsewhere::Box(areas) => self.use_areas(areas),
+            Elsewhere::Page(areas) => self.turn_page(Some(areas)),
+            Elsewhere::Back => self.turn_page(None),
+        }
+    }
+
+    /// Reads a page of text for as long as it is there, or goes back to the box.
+    fn turn_page(&mut self, page: Option<Areas>) {
+        let Some(game) = &mut self.game else { return };
+        let before = game.areas();
+        // It is as large as it will ever be, and nobody widens it.
+        game.page = page.map(|areas| Areas { name: None, approved: true, ..areas });
+        let now = game.areas();
+        self.look_at(before, now);
     }
 
     pub(super) fn order_eyes(&self, order: EyesOrder) {

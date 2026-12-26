@@ -18,14 +18,20 @@ const BLANK: f32 = 1.05;
 
 /// Puts letters together to words. Where a blank is, the ink says better than the recogniser, which
 /// loses blanks more often than anything else. Only where the ink leaves it open is the recogniser asked.
-pub(super) fn words_in(reading: &Reading, stretches: &[Stretch], style: &Style) -> Vec<Word> {
+///
+/// Also returns how far the two agree.
+pub(super) fn words_in(reading: &Reading, stretches: &[Stretch], style: &Style) -> (Vec<Word>, Agreement) {
     let parts = spread(reading, stretches);
     if style.blankless || is_blankless(&reading.text()) {
-        return sentences(parts);
+        return (sentences(parts), Agreement::default());
     }
+    let mut agreement = Agreement::default();
     let mut words: Vec<Vec<Part>> = Vec::new();
     for part in parts {
         let gap = part.before.map_or(f32::MAX, |before| (part.stretch.left - before.right) as f32);
+        if part.before.is_some() {
+            agreement.note(gap >= BLANK * style.blank * style.em, part.after_blank);
+        }
         match words.last_mut() {
             Some(word) if gap < BLANK * style.blank * style.em && !part.after_blank => word.push(part),
             _ => words.push(vec![part]),
@@ -34,7 +40,29 @@ pub(super) fn words_in(reading: &Reading, stretches: &[Stretch], style: &Style) 
     let mut words: Vec<Word> =
         words.into_iter().flat_map(|word| divided(word, style)).filter_map(|word| finished(&word)).collect();
     give_back_dots(&mut words);
-    words
+    (words, agreement)
+}
+
+/// Whether the ink has gaps where the recogniser reads blanks. With the right idea of the letters the two
+/// agree but for a few places.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct Agreement {
+    /// Places where at least one of them sees a blank.
+    pub(super) blanks: usize,
+    /// Those where only one of them does.
+    pub(super) disputed: usize,
+}
+
+impl Agreement {
+    const fn note(&mut self, in_ink: bool, was_read: bool) {
+        self.blanks += (in_ink || was_read) as usize;
+        self.disputed += (in_ink != was_read) as usize;
+    }
+
+    pub(super) const fn add(&mut self, other: Self) {
+        self.blanks += other.blanks;
+        self.disputed += other.disputed;
+    }
 }
 
 /// In many fonts three dots stand so far apart that they seem to be words, or parts of the next one. No
@@ -219,7 +247,7 @@ mod tests {
         let stretches: Vec<_> =
             ink.iter().map(|&(left, right)| Stretch { left, right, ink: 0, ends_clause: false }).collect();
         let reading = Reading { letters: letters.collect() };
-        words_in(&reading, &stretches, &STYLE).into_iter().map(|word| word.text).collect()
+        words_in(&reading, &stretches, &STYLE).0.into_iter().map(|word| word.text).collect()
     }
 
     #[test]

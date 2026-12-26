@@ -17,7 +17,7 @@ use tempfile::TempDir;
 
 use crate::rehearsal::{Humming, Rehearsal, rehearse, rehearse_with};
 use crate::runner::Runner;
-use crate::world::{AreaFinder, BoxReader, EngineCard, Failure, SceneReader, Sight, Speech, World};
+use crate::world::{AreaFinder, BoxReader, EngineCard, Failure, Places, SceneReader, Sight, Speech, World};
 
 const SHORT: &str = "Cast: Ada, Ben\n\
     The harbour was quiet, and nobody had lit the lamps yet.\n\
@@ -594,7 +594,7 @@ impl Sight for NoBox {
 }
 
 impl AreaFinder for NoBox {
-    fn find(&mut self, _: &Picture) -> Result<Option<(Areas, f32)>, Failure> {
+    fn find(&mut self, _: &Picture, _: Option<&Areas>) -> Result<Option<Places>, Failure> {
         Ok(None)
     }
 }
@@ -700,15 +700,15 @@ impl Sight for WaveringEyes {
 }
 
 impl AreaFinder for WaveringFinder {
-    fn find(&mut self, picture: &Picture) -> Result<Option<(Areas, f32)>, Failure> {
+    fn find(&mut self, picture: &Picture, _: Option<&Areas>) -> Result<Option<Places>, Failure> {
         // Two are the same, and so they count.
         let much = 0.03 * (self.1.fetch_add(1, Relaxed) / 2 % 4) as f32;
-        let found = self.0.find(picture)?;
-        Ok(found.map(|(areas, sure)| {
-            let text = areas.text.and_then(|text| {
+        let found = self.0.find(picture, None)?;
+        Ok(found.map(|places| {
+            let text = places.areas.text.and_then(|text| {
                 Area::new(text.left(), text.top() - much, text.width(), text.height() + much).ok()
             });
-            (Areas { text, ..areas }, sure)
+            Places { areas: Areas { text, ..places.areas }, ..places }
         }))
     }
 }
@@ -818,4 +818,108 @@ fn whoever_was_seen_once_is_not_remembered_if_that_may_have_been_no_name() {
     assert_eq!(known, [1, 1, 1, 2]);
     let voices: Vec<_> = rehearsal.heard.iter().map(|heard| heard.voice.clone()).collect();
     assert_eq!(voices[1], voices[3], "but they have had their voice from the beginning");
+}
+
+/// Says where the text is, whatever the picture shows, and remembers how large the pictures were that were
+/// read.
+struct PagingEyes {
+    inner: Arc<dyn Sight>,
+    /// 0 for nothing better, 1 for a page, 2 for the box.
+    now: Arc<AtomicU32>,
+    height: Arc<AtomicU32>,
+}
+
+struct PagingFinder(Arc<AtomicU32>);
+
+struct PagingReader(Box<dyn BoxReader>, Arc<AtomicU32>);
+
+impl Sight for PagingEyes {
+    fn box_reader(&self, light: bool) -> Result<Option<Box<dyn BoxReader>>, Failure> {
+        let reader = self.inner.box_reader(light)?;
+        Ok(reader.map(|reader| Box::new(PagingReader(reader, self.height.clone())) as Box<dyn BoxReader>))
+    }
+
+    fn area_finder(&self) -> Result<Option<Box<dyn AreaFinder>>, Failure> {
+        Ok(Some(Box::new(PagingFinder(self.now.clone()))))
+    }
+
+    fn scene_reader(&self) -> Result<Option<Box<dyn SceneReader>>, Failure> {
+        self.inner.scene_reader()
+    }
+}
+
+impl AreaFinder for PagingFinder {
+    fn find(&mut self, _: &Picture, _: Option<&Areas>) -> Result<Option<Places>, Failure> {
+        let page = Areas { text: Some(Area::WHOLE), ..Areas::default() };
+        let found = match self.0.load(Relaxed) {
+            0 => return Ok(None),
+            1 => Places { areas: page, sure: 0.9, is_page: true },
+            _ => Places { areas: Areas { approved: false, ..areas() }, sure: 0.9, is_page: false },
+        };
+        Ok(Some(found))
+    }
+}
+
+impl BoxReader for PagingReader {
+    fn look(&mut self, text: &Picture, name: Option<&Picture>, at: Moment) -> Result<Option<Look>, Failure> {
+        self.1.store(text.height(), Relaxed);
+        self.0.look(text, name, at)
+    }
+
+    fn due(&self) -> Option<Moment> {
+        self.0.due()
+    }
+
+    fn trouble(&self) -> Option<String> {
+        self.0.trouble()
+    }
+
+    fn wider(&self, text: Area) -> Option<Area> {
+        self.0.wider(text)
+    }
+}
+
+#[test]
+fn a_page_of_text_is_read_while_it_is_there_and_then_the_box_again() {
+    let (now, height) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicU32::new(0)));
+    let home = tempfile::tempdir().unwrap();
+    let play = Playthrough::new(Stage::new(Story::parse(LONGER).unwrap(), Style::default(), 1280, 720), None);
+    let mut rehearsal = rehearse_with(play, Settings::default(), home.path(), |world| {
+        let sight = PagingEyes { inner: world.sight.clone(), now: now.clone(), height: height.clone() };
+        World { sight: Arc::new(sight), ..world }
+    });
+    rehearsal.watch(Profile::default(), Some(areas()));
+    let mut heights = Vec::new();
+    for line in 0..5 {
+        rehearsal.play(ms(3000));
+        listen(&mut rehearsal);
+        heights.push(height.load(Relaxed));
+        match line {
+            0 => {
+                // The box goes, and a page takes its place.
+                rehearsal.game.cover(true);
+                now.store(1, Relaxed);
+                rehearsal.play(ms(5000));
+                rehearsal.game.next();
+                rehearsal.game.cover(false);
+                continue;
+            }
+            2 => now.store(2, Relaxed),
+            _ => {}
+        }
+        rehearsal.game.next();
+    }
+    let box_height = heights[0];
+    assert_eq!(
+        heights,
+        [box_height, 720, 720, 720, box_height],
+        "the box is used again from the next line on"
+    );
+    let five: String = LONGER.lines().take(6).collect::<Vec<_>>().join("\n");
+    assert_eq!(rehearsal.words(), words_of(&five));
+    let id = rehearsal.status.profile.clone().unwrap();
+    let Some(Ok(Answer::Profile { profile })) = rehearsal.ask(Request::Profile { id }) else {
+        panic!("no profile")
+    };
+    assert_eq!(profile.areas, areas(), "a page is not remembered");
 }
