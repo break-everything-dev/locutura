@@ -360,6 +360,7 @@ Card {
 
         title: "Take " + (sheet.person?.name ?? "") + " out?"
         yes: "Take out"
+        grave: true
         onAccepted: sheet.cast.remove()
 
         contentItem: Words {

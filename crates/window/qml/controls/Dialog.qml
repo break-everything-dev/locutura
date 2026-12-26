@@ -9,6 +9,8 @@ T.Dialog {
     // The button that does it, and the one that does not.
     property string yes: ""
     property string no: "Cancel"
+    // Whether something is lost for good. Then Enter alone does not do it.
+    property bool grave: false
 
     parent: T.Overlay.overlay
     x: parent ? Math.round((parent.width - width) / 2) : 0
@@ -41,6 +43,7 @@ T.Dialog {
 
             Button {
                 visible: dialog.yes !== ""
+                focus: !dialog.grave
                 look: "solid"
                 text: dialog.yes
                 onClicked: dialog.accept()
@@ -48,6 +51,7 @@ T.Dialog {
 
             Button {
                 visible: dialog.no !== ""
+                focus: dialog.grave
                 text: dialog.no
                 onClicked: dialog.reject()
             }

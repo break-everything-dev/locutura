@@ -14,6 +14,10 @@ T.Button {
     // On a dark ground by day as well: on the curtain and over the game.
     property bool onCurtain: false
 
+    // As in `Pressable`.
+    Keys.onReturnPressed: click()
+    Keys.onEnterPressed: click()
+
     readonly property bool solid: look === "solid"
     readonly property color words: solid ? (onCurtain ? Theme.lampInk : Theme.solidInk) : onCurtain ? Theme.curtainInk : Theme.ink
 
