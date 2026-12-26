@@ -1,5 +1,7 @@
 //! From looks to orders.
 
+use std::time::Duration;
+
 use locutura_core::{Happening, Kind, Look, OnNext, Order, PassageId, Speaker, Utterance};
 use locutura_protocol::News;
 
@@ -9,6 +11,9 @@ use super::watching::PressNext;
 use crate::eyes::EyesNews;
 use crate::guard::guarded;
 use crate::sound::SoundOrder;
+
+/// So long the box has to be empty before the game is taken to wait for the player.
+pub(super) const EMPTY: Duration = Duration::from_millis(600);
 
 impl Desk {
     pub(super) fn see(&mut self, news: EyesNews) {
@@ -42,7 +47,11 @@ impl Desk {
     fn read(&mut self, look: &Look) {
         let Some(game) = &mut self.game else { return };
         let rests = look.still || look.is_empty();
-        if rests {
+        game.empty_since = look.is_empty().then(|| game.empty_since.unwrap_or(self.now));
+        if look.is_empty() && game.has_shown_text() {
+            // Between two lines it is empty for a moment. If it stays so, there may be something to choose.
+            game.scenery.box_rests(self.now + EMPTY);
+        } else if rests {
             game.scenery.box_rests(self.now);
         } else {
             game.scenery.box_moves();
