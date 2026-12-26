@@ -42,7 +42,7 @@ impl Carrier for Web {
         let range = format!("bytes={from}-{}", from + count.max(1) - 1);
         let mut address = address.to_owned();
         for _ in 0..DIVERSIONS {
-            let host = host_of(&address).to_owned();
+            let host = host_of(&address);
             let unreachable = |why: String| FetchError::Unreachable { host: host.clone(), why };
             let question = self.agent.get(&address).header("Range", &range);
             let answer = question.config().timeout_recv_body(Some(LONGEST)).build().call();
@@ -59,7 +59,7 @@ impl Carrier for Web {
                         place.to_owned()
                     };
                     if !is_known(&next) {
-                        return Err(FetchError::Strange { from: host, to: host_of(&next).to_owned() });
+                        return Err(FetchError::Strange { from: host, to: host_of(&next) });
                     }
                     address = next;
                 }
@@ -71,10 +71,7 @@ impl Carrier for Web {
                 status => return Err(FetchError::Refused { host, status }),
             }
         }
-        Err(FetchError::Unreachable {
-            host: host_of(&address).to_owned(),
-            why: "it sends us in circles".to_owned(),
-        })
+        Err(FetchError::Unreachable { host: host_of(&address), why: "it sends us in circles".to_owned() })
     }
 }
 
@@ -99,6 +96,10 @@ mod tests {
             "https://huggingface.co.example/x",
             "https://example/huggingface.co",
             "https://huggingface.co@example/x",
+            "https://evil.example#.hf.co/",
+            "https://evil.example\\.hf.co/",
+            "https://evil.example?.hf.co/",
+            "nonsense",
         ] {
             assert!(!is_known(strange), "{strange}");
         }
