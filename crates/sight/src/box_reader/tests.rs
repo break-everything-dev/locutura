@@ -114,8 +114,8 @@ impl Play {
 }
 
 fn said(look: &Look) -> String {
-    let word = |word: &locutura_core::SeenWord| format!("{}{}", word.text, if word.whole { "" } else { "~" });
-    let line = |line: &locutura_core::SeenLine| line.words.iter().map(word).collect::<Vec<_>>().join(" ");
+    let word = |word: &SeenWord| format!("{}{}", word.text, if word.whole { "" } else { "~" });
+    let line = |line: &SeenLine| line.words.iter().map(word).collect::<Vec<_>>().join(" ");
     look.lines.iter().map(line).collect::<Vec<_>>().join(" / ")
 }
 
@@ -391,6 +391,97 @@ fn a_box_that_cuts_the_text_off_is_made_wider() {
     assert_eq!((wider.left(), wider.top()), (0.2, 0.7));
     assert!((wider.height() - 0.2).abs() < 0.001);
     assert!(wider.width() > 0.52 && wider.width() < 0.7);
+}
+
+#[test]
+fn a_page_of_nothing_but_dots_is_a_page() {
+    let mut play = Play::known();
+    play.type_text("Say something.");
+    play.show("Say something.", 1000);
+    let signs = [
+        ("...", "…"),
+        ("......", "…"),
+        ("—", "—"),
+        ("!", "!"),
+        ("?!", "?!"),
+        ("...?", "…?"),
+        ("(...)", "…"),
+        ("\"...\"", "…"),
+        ("...", "…"),
+    ];
+    for (dots, sign) in signs {
+        play.show("", 200);
+        play.looks.clear();
+        play.type_text(dots);
+        play.show(dots, 4000);
+        let told: Vec<_> = play.looks.iter().filter(|look| !look.is_empty()).collect();
+        assert_eq!(told.len(), 1, "it is told once");
+        assert_eq!(said(told[0]), sign);
+        assert!(told[0].still);
+        assert_eq!(play.pages(), 1, "{dots}");
+        assert_eq!(play.reader.due, None, "and then there is nothing to wait for");
+    }
+    // The next page follows at once.
+    play.looks.clear();
+    play.type_text("Say something.");
+    play.show("Say something.", 1000);
+    assert_eq!((play.said().as_str(), play.pages()), ("Say something.~", 1));
+}
+
+#[test]
+fn whoever_is_silent_next_has_a_page_of_their_own() {
+    let mut play = with_names_in_the_box();
+    for (page, name) in [
+        ("Mirabel\nNobody saw me when I left.", "Mirabel"),
+        ("Mirabel\n...", "Mirabel"),
+        ("Tom\n...", "Tom"),
+        ("Tom\n?", "Tom"),
+        ("Mirabel\n?", "Mirabel"),
+        ("Mirabel\n...", "Mirabel"),
+        ("Tom\n... Is anybody there at this hour?", "Tom"),
+    ] {
+        play.looks.clear();
+        play.show(page, 1500);
+        play.show(page, 1500);
+        assert_eq!((play.pages(), play.looks.last().unwrap().name.as_deref()), (1, Some(name)), "{page}");
+    }
+}
+
+#[test]
+fn a_text_that_goes_on_after_the_dots_is_the_same_page() {
+    let mut play = Play::known();
+    play.type_text("Say something.");
+    play.show("Say something.", 1000);
+    play.looks.clear();
+    play.type_text("...");
+    play.show("...", 900);
+    play.type_after("...", "what?");
+    play.show("...what?", 900);
+    assert_eq!((play.said().as_str(), play.pages()), ("...what?~", 1));
+}
+
+#[test]
+fn a_marker_or_what_is_left_of_a_page_is_no_page_of_dots() {
+    let mut play = Play::known();
+    play.type_text("Say something.");
+    play.show("Say something.", 1000);
+    play.looks.clear();
+    for _ in 0..4 {
+        let mut sheet = play.around.clone();
+        sheet.write(840, 160, "▼", play.pen);
+        play.show_sheet(&sheet, 500);
+        let mut sheet = play.around.clone();
+        sheet.write(800, 160, "...", play.pen);
+        play.show_sheet(&sheet, 500);
+    }
+    // The letters vanish bit by bit.
+    for left in [40, 44, 47] {
+        let mut sheet = play.around.clone();
+        sheet.write(left, 20, "..", play.pen);
+        play.show_sheet(&sheet, 100);
+    }
+    play.show("", 1000);
+    assert!(play.looks.iter().all(Look::is_empty), "{}", play.said());
 }
 
 #[test]
