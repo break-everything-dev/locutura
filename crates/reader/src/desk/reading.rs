@@ -106,6 +106,7 @@ impl Desk {
             }
             game.pacing.happened(happening);
             let attributed = game.attribution.attribute(happening, &game.profile, &self.settings.reading);
+            tracing::debug!(?happening, heard, "the text");
             let say = game.echoes.let_through(happening, attributed.utterances, heard, self.now);
             for utterance in say {
                 game.pacing.add(utterance);
