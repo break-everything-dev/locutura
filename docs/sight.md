@@ -18,6 +18,7 @@ grows. The network reads **every word once, as soon as it is complete**.
 | Where is ink? | `ink/` | marks strokes in the colour of the letters, finds lines, and gaps in them | 0.3 to 1.1 ms |
 | Is it the same page? | `page/turn.rs` | compares ink with the ink that is known | nothing |
 | What is complete? | `page/line.rs` | a piece ends at a sure blank with more ink behind it, at the end of its line, or when the text rests | nothing |
+| Is there no letter at all? | `ink/marks.rs`, `box_reader/signs.rs` | tells "..." and "!?" by their shape | nothing |
 | What does it say? | `networks/recogniser.rs` | reads the piece | 8 to 25 ms |
 | Is anything missing? | `box_reader/lessons.rs` | the detector looks at a page that is complete, 0.3 s after it has come to rest | 40 to 100 ms |
 
@@ -57,6 +58,12 @@ first picture.
 
 A short first line may be a name. It is believed to be one if it stands apart from the rest, or if there was
 one in the same place on the page before. Reading a name aloud once does less harm than leaving out a line.
+
+**A page without a single letter is a page too**: `...`, `!?` or `—`, also with quotation marks or brackets round it.
+Visual novels are full of them, and whoever waits for the text would wait for ever. Dots are lower than any line, and
+a recogniser that sees "!" without neighbours reads "1". So such pages never reach it: `ink/marks.rs` tells the marks
+by their shape (nothing else has a dot standing under it), and `box_reader/signs.rs` believes them if they stand where
+earlier pages began, for 0.3 s, and nothing else is near them but a sign for "next". Any number of dots is told as "…".
 
 If there is no text for 20 seconds, or three pages can hardly be read, `BoxReader::trouble` says so.
 
@@ -191,7 +198,8 @@ At the level `debug`, the reader says in the log what it learns and why it takes
 - **The first two lines of a page full of text** are taken for a box at the top of the screen.
 - **The first page.** Until it is complete, sizes and colours are guesses. Handwriting and pixel fonts may
   be misread on it.
-- **Dots.** `...` is sometimes read as `..`. A page of nothing but dots is not seen at all.
+- **Dots.** `...` is sometimes read as `..`. A page of nothing but dots is not seen before the reader knows the letters
+  of the game from another page, nor where no page has begun before.
 - **A marked word** is missed the first time its colour appears, until the page is checked.
 - **Text without a box** on a picture that has the colour of the letters loses words where they cross.
 - **Centred lines, coloured words, pages that fill the screen and names inside the box** are covered by tests
