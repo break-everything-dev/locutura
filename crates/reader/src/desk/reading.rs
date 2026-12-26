@@ -7,6 +7,7 @@ use super::Desk;
 use super::troubles::Place;
 use super::watching::PressNext;
 use crate::eyes::EyesNews;
+use crate::guard::guarded;
 use crate::sound::SoundOrder;
 
 impl Desk {
@@ -142,7 +143,7 @@ impl Desk {
         let (target, passage) = (game.target.clone(), press.passage);
         self.later(
             &self.ways.errands,
-            move |ways| ways.world.windows.press_next(&target),
+            move |ways| guarded(|| ways.world.windows.press_next(&target)).unwrap_or(Ok(false)),
             move |desk, pressed| desk.has_pressed(passage, pressed),
         );
     }

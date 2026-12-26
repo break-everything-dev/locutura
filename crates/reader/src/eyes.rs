@@ -13,6 +13,7 @@ use locutura_platform::{Camera, PlatformError, Shot, Work};
 
 use crate::clock::Clock;
 use crate::desk::Message;
+use crate::guard::{guarded, has_stumbled};
 use crate::runner::yield_to_game;
 use crate::world::{BoxReader, Failure, Sight};
 
@@ -169,13 +170,30 @@ impl Eyes {
                 }
             }
             EyesOrder::TryAgain => self.due = self.watching.as_ref().map(|_| now),
-            EyesOrder::Photograph(whom) => whom(self.photograph()),
+            EyesOrder::Photograph(whom) => {
+                let photo = guarded(|| self.photograph()).unwrap_or_else(|| Err(has_stumbled("The camera")));
+                guarded(|| whom(photo));
+            }
             EyesOrder::Leave => (self.watching, self.due) = (None, None),
         }
     }
 
     /// Looks once.
     pub fn step(&mut self, now: Moment) {
+        if guarded(|| self.look(now)).is_some() {
+            return;
+        }
+        self.due = Some(now + TROUBLE);
+        let Some(watching) = &mut self.watching else { return };
+        let broken = watching.reader.take();
+        guarded(|| drop(broken));
+        // It is taken back with the first look that works.
+        watching.trouble = Some(has_stumbled("The reading"));
+        let news = EyesNews::Trouble(watching.trouble.clone());
+        let _ = self.news.send(Message::Eyes(watching.session, news));
+    }
+
+    fn look(&mut self, now: Moment) {
         let Some(watching) = &mut self.watching else {
             self.due = None;
             return;

@@ -10,6 +10,7 @@ use locutura_protocol::Answer;
 use crate::client::Question;
 use crate::desk::Message;
 use crate::eyes::Photo;
+use crate::guard::{guarded, has_stumbled};
 use crate::runner::yield_to_game;
 use crate::world::{AreaFinder, Failure, SceneReader, Sight};
 
@@ -88,6 +89,22 @@ impl Scene {
 
     /// Does what it is told.
     pub fn obey(&mut self, order: SceneOrder) {
+        let session = match &order {
+            SceneOrder::Look { session, .. } | SceneOrder::Find { session, .. } => Some(*session),
+            // The question says itself that nothing came of it.
+            SceneOrder::Try { .. } => None,
+        };
+        if guarded(|| self.do_as_told(order)).is_none() {
+            let broken = (self.reader.take(), self.finder.take());
+            guarded(|| drop(broken));
+            if let Some(session) = session {
+                let why = has_stumbled("The look at the whole picture");
+                let _ = self.news.send(Message::Scene(session, SceneNews::Cannot(Some(why))));
+            }
+        }
+    }
+
+    fn do_as_told(&mut self, order: SceneOrder) {
         let (session, news) = match order {
             SceneOrder::Look { session, photo, areas, waits } => {
                 (session, self.look(session, &photo, &areas, waits).map(|words| words.map(SceneNews::Words)))

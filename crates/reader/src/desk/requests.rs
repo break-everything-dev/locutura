@@ -7,6 +7,7 @@ use locutura_protocol::{Answer, EngineEntry, Host, News, Request};
 use super::Desk;
 use crate::client::Question;
 use crate::eyes::EyesOrder;
+use crate::guard::{guarded, has_stumbled};
 use crate::photograph;
 use crate::scene::SceneOrder;
 use crate::world::EngineCard;
@@ -223,7 +224,11 @@ impl Desk {
                     let _ = desk.send(super::Message::Then(Box::new(move |desk| desk.tell(&news))));
                     !stop.load(std::sync::atomic::Ordering::Relaxed)
                 };
-                ways.world.shop.fetch(&name, &mut progress).map_err(|failure| failure.to_string())
+                let fetched = guarded(|| ways.world.shop.fetch(&name, &mut progress));
+                fetched.map_or_else(
+                    || Err(has_stumbled("The download")),
+                    |it| it.map_err(|failure| failure.to_string()),
+                )
             },
             move |desk, fetched_all| desk.has_fetched(fetched, fetched_all),
         );

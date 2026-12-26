@@ -55,6 +55,8 @@ impl Desk {
             }
             VoiceNews::NotReady { engine, why } => self.dismiss(engine, why),
             VoiceNews::Made { tag, length } => {
+                // Whatever was wrong with an earlier line is over.
+                self.troubles.set(Place::Speech, None);
                 if let Some(ticket) = self.mouth.lasts(tag, length)
                     && let Some(game) = &mut self.game
                 {

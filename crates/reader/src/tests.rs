@@ -1,17 +1,23 @@
 //! The whole chain, from the picture to the ear, in simulated time.
 
+use std::ops::ControlFlow;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::Duration;
 
 use locutura_casting::{Http, Request as Asked, Response};
 use locutura_core::{
-    Area, Areas, AssistantKind, Character, Describe, OnNext, Profile, Reading, Settings, VoiceChoice,
+    Area, Areas, AssistantKind, Character, Describe, Look, Moment, OnNext, Picture, Profile, Reading,
+    Settings, VoiceCard, VoiceChoice,
 };
 use locutura_protocol::{Answer, News, Request};
+use locutura_speech::{Engine, Line, SpeechError};
 use locutura_testkit::{Playthrough, Stage, Story, Style};
 use tempfile::TempDir;
 
-use crate::rehearsal::{Rehearsal, rehearse, rehearse_with};
+use crate::rehearsal::{Humming, Rehearsal, rehearse, rehearse_with};
+use crate::runner::Runner;
+use crate::world::{BoxReader, EngineCard, Failure, Sight, Speech, World};
 
 const SHORT: &str = "Cast: Ada, Ben\n\
     The harbour was quiet, and nobody had lit the lamps yet.\n\
@@ -340,7 +346,8 @@ fn every_new_scene_is_described_if_the_player_wants_that_and_never_over_a_line()
     let home = tempfile::tempdir().unwrap();
     let stage = Stage::new(Story::parse(story).unwrap(), Style::default(), 1280, 720);
     let play = Playthrough::new(stage, None);
-    let mut rehearsal = rehearse_with(play, settings, home.path(), Arc::new(SeesHarbour));
+    let mut rehearsal =
+        rehearse_with(play, settings, home.path(), |world| World { web: Arc::new(SeesHarbour), ..world });
     rehearsal.watch(Profile::default(), Some(areas()));
     for _ in 0..3 {
         listen(&mut rehearsal);
@@ -387,4 +394,133 @@ fn voices_of_every_engine_can_be_kept_in_a_profile() {
             profiles.save(&mut profile).unwrap();
         }
     }
+}
+
+/// An engine that comes down at a certain word, and only there.
+struct Fragile;
+
+struct FragileEngine(Box<dyn Engine>);
+
+impl Speech for Fragile {
+    fn engines(&self) -> Vec<EngineCard> {
+        Humming.engines()
+    }
+
+    fn open(&self, id: &str) -> Result<Box<dyn Engine>, SpeechError> {
+        Ok(Box::new(FragileEngine(Humming.open(id)?)))
+    }
+}
+
+impl Engine for FragileEngine {
+    fn id(&self) -> &'static str {
+        self.0.id()
+    }
+
+    fn sample_rate(&self) -> u32 {
+        self.0.sample_rate()
+    }
+
+    fn voices(&self) -> &[VoiceCard] {
+        self.0.voices()
+    }
+
+    fn speak(
+        &mut self,
+        line: &Line<'_>,
+        sound: &mut dyn FnMut(&[f32]) -> ControlFlow<()>,
+    ) -> Result<(), SpeechError> {
+        assert!(!line.text.contains("Sss"), "a hiss");
+        self.0.speak(line, sound)
+    }
+}
+
+#[test]
+fn a_line_that_brings_the_voice_down_does_not_silence_the_next_one() {
+    let home = tempfile::tempdir().unwrap();
+    let stage = Stage::new(Story::parse("Sss...\nIt was a snake.").unwrap(), Style::default(), 1280, 720);
+    let play = Playthrough::new(stage, None);
+    let settings = Settings::default();
+    let mut rehearsal =
+        rehearse_with(play, settings, home.path(), |world| World { speech: Arc::new(Fragile), ..world });
+    rehearsal.watch(Profile::default(), Some(areas()));
+    rehearsal.play(ms(3000));
+    assert!(rehearsal.status.trouble.contains("stumbled"), "{:?}", rehearsal.status.trouble);
+    assert!(!rehearsal.status.speaking, "nobody waits for a line that will never be said");
+    rehearsal.game.next();
+    listen(&mut rehearsal);
+    assert_eq!(rehearsal.words(), "It was a snake.");
+    assert_eq!(rehearsal.status.trouble, "", "what is over is over");
+}
+
+/// Somebody who reads and comes down when they have read so many looks.
+struct ClumsyEyes(Arc<dyn Sight>, AtomicU32);
+
+struct ClumsyReader(Box<dyn BoxReader>, u32);
+
+impl Sight for ClumsyEyes {
+    fn box_reader(&self, light: bool) -> Result<Option<Box<dyn BoxReader>>, Failure> {
+        // The first reader fails, the second one is fine.
+        let looks = if self.1.fetch_add(1, Relaxed) == 0 { 5 } else { u32::MAX };
+        Ok(self
+            .0
+            .box_reader(light)?
+            .map(|reader| Box::new(ClumsyReader(reader, looks)) as Box<dyn BoxReader>))
+    }
+
+    fn area_finder(&self) -> Result<Option<Box<dyn crate::world::AreaFinder>>, Failure> {
+        self.0.area_finder()
+    }
+
+    fn scene_reader(&self) -> Result<Option<Box<dyn crate::world::SceneReader>>, Failure> {
+        panic!("this one always fails");
+    }
+}
+
+impl BoxReader for ClumsyReader {
+    fn look(&mut self, text: &Picture, name: Option<&Picture>, at: Moment) -> Result<Option<Look>, Failure> {
+        self.1 = self.1.checked_sub(1).unwrap_or_else(|| panic!("clumsy"));
+        self.0.look(text, name, at)
+    }
+
+    fn due(&self) -> Option<Moment> {
+        self.0.due()
+    }
+
+    fn trouble(&self) -> Option<String> {
+        self.0.trouble()
+    }
+
+    fn wider(&self, now: Area) -> Option<Area> {
+        self.0.wider(now)
+    }
+}
+
+#[test]
+fn eyes_that_fail_are_opened_again_and_a_second_pass_that_fails_holds_nothing_up() {
+    let mut settings = Settings::default();
+    settings.reading.press_next = true;
+    let home = tempfile::tempdir().unwrap();
+    let story = "The harbour was quiet tonight, and nobody had lit the lamps.\nNobody came.\nNobody left.";
+    let stage = Stage::new(Story::parse(story).unwrap(), Style::default(), 1280, 720);
+    let play = Playthrough::new(stage, None);
+    let mut rehearsal = rehearse_with(play, settings, home.path(), |world| {
+        let sight = Arc::new(ClumsyEyes(world.sight.clone(), AtomicU32::new(0)));
+        World { sight, ..world }
+    });
+    rehearsal.watch(Profile::default(), Some(areas()));
+    assert!(rehearsal.play_until(ms(3000), |it| it.status.trouble.contains("reading has stumbled")));
+    assert!(
+        rehearsal.play_until(ms(30_000), |it| it.words().ends_with("Nobody left.")),
+        "{}",
+        rehearsal.words()
+    );
+}
+
+#[test]
+fn a_clerk_who_fails_at_one_file_saves_the_next() {
+    let clerk = Runner::clerk();
+    let (done, saved) = crossbeam_channel::bounded(1);
+    clerk.run(|| panic!("a file that cannot be"));
+    clerk.run(move || done.send(()).unwrap());
+    assert_eq!(saved.recv_timeout(ms(5000)), Ok(()));
 }
