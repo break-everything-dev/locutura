@@ -1,5 +1,6 @@
 //! Choosing the game, and what stands in the way of reading it.
 
+use locutura_core::Profile;
 use locutura_protocol::Target;
 use serde::Serialize;
 
@@ -15,6 +16,8 @@ pub struct View {
     pub connected: bool,
     /// What stands in the way, the most important first.
     pub obstacles: Vec<Obstacle>,
+    /// What would make it better although nothing stands in the way.
+    pub advice: Vec<Obstacle>,
     /// How long it takes from the letters to the voice. Empty as long as nobody knows.
     pub delay: String,
 }
@@ -46,7 +49,29 @@ pub struct Obstacle {
 /// What the page shows now.
 pub fn view(known: &Known) -> View {
     let connected = known.connection == Connection::Here;
-    View { connected, targets: targets(known), obstacles: obstacles(known), delay: delay(known) }
+    View {
+        connected,
+        targets: targets(known),
+        obstacles: obstacles(known),
+        advice: advice(known),
+        delay: delay(known),
+    }
+}
+
+/// The first word on a new game: who is in it can be looked up, and then nobody has a voice by chance.
+fn advice(known: &Known) -> Vec<Obstacle> {
+    let is_new = |profile: &Profile| profile.sources.is_empty() && profile.setting.is_none();
+    let game = known.playing().filter(|profile| is_new(profile));
+    game.map(|profile| Obstacle {
+        key: "research",
+        words: format!(
+            "Nobody knows yet who is in “{}”. If you look it up, everybody gets a voice that suits them.",
+            profile.title
+        ),
+        button: "Look it up…",
+    })
+    .into_iter()
+    .collect()
 }
 
 fn targets(known: &Known) -> Vec<Row> {
@@ -107,6 +132,7 @@ fn delay(known: &Known) -> String {
 
 #[cfg(test)]
 mod tests {
+    use locutura_core::Source;
     use locutura_protocol::{Download, EngineEntry};
 
     use super::*;
@@ -122,6 +148,21 @@ mod tests {
         let rows = view(&known).targets;
         assert_eq!(rows.iter().map(|row| row.key.as_str()).collect::<Vec<_>>(), ["3", "1", "2"]);
         assert!(rows[0].watched && !rows[1].watched);
+    }
+
+    #[test]
+    fn a_new_game_can_be_looked_up_and_a_known_one_need_not_be() {
+        let mut known = Known::default();
+        assert!(view(&known).advice.is_empty(), "there is no game");
+        let mut profile = Profile { id: "one".into(), title: "Lantern Harbour".into(), ..Profile::default() };
+        known.status.profile = Some("one".into());
+        known.profiles.insert("one".into(), profile.clone());
+        let advice = view(&known).advice;
+        assert!(advice[0].words.contains("Lantern Harbour") && advice[0].key == "research");
+        let (name, address, licence) = ("A database".into(), String::new(), String::new());
+        profile.sources.push(Source { name, address, licence });
+        known.profiles.insert("one".into(), profile);
+        assert_eq!(view(&known).advice, []);
     }
 
     #[test]

@@ -53,23 +53,33 @@ not those on the first page, while the letters of the game are still being learn
 
 ## The second pass
 
-Only while the text box is at rest is the whole picture looked at: at once, once more after 0.3 s to be sure,
+Only while the text box is at rest, or empty for 0.6 s, is the whole picture looked at: at once, once more after 0.3 s to be sure,
 then every second and later every four, and only if something outside the text box has changed: a mark that
 blinks in the box is no reason. If the player wants every new scene described, this is when it is noticed. What is found is said by the narrator behind
 the line that is on the screen, or before the next one if the box is empty, and it is cut together with that line.
 
 If "next" is to be pressed, that waits until the picture has been looked at twice. Otherwise Enter
 would take the first option of a choice that nobody has seen. For that reason the picture is looked at even if the
-player does not want to hear what stands in it.
+player does not want to hear what stands in it, and also for `reading.choices` alone. If none of these wants it, nobody
+looks, and nobody is woken for it.
 
 ## The life of a game
 
 1. **Chosen.** The profile that knows the program or the title is used, or a new one is made.
-2. **The text box.** What a person has approved is not searched for again. Otherwise it is read at the old place, if
-   there is one, and searched for meanwhile: two pictures have to give the same result. Often nobody speaks on the
-   first page, so the name plate is looked for on later pages as well, up to twenty times.
-3. **Minimised.** `trouble` says so; two looks a second until it is back.
-4. **Closed.** The voice falls silent and the reader waits for the next window. Whether the window is still there is
+2. **The text box** is searched for until two pictures give the same result. From then on the question is only whether
+   there is a better one, and it is asked rarely: with each new line while there is no name plate, up to twenty times;
+   when the box has been empty for a second, then after two and every four, if the picture is another one; and when a
+   text goes on after it was complete. After three different lines that could be read well the box is `proven`: it is
+   remembered, and only given up if it is empty while text stands somewhere else. What a person has approved is
+   never given up.
+3. **Moving it** is done between two lines, never in the middle of one, or, if the box only grows, when all that
+   stands in it has been said. It never grows over the name plate.
+4. **A page** of text that fills the picture is read for as long as it is there, in no box and with no plate. The
+   profile does not change.
+5. **Another size** of the window counts when it has stayed for 0.3 s. The letters are learnt again, but a line that is
+   being said goes on.
+6. **Minimised.** `trouble` says so; two looks a second until it is back.
+7. **Closed.** The voice falls silent and the reader waits for the next window. Whether the window is still there is
    asked every second, also while there is no text box yet and no network to read with.
 
 After five seconds without anything to say, the sound card is sent to sleep. It is woken by the first letters of

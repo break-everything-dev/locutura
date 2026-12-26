@@ -15,6 +15,7 @@ use crate::clock::Clock;
 use crate::desk::Message;
 use crate::guard::{guarded, has_stumbled};
 use crate::runner::yield_to_game;
+use crate::scene::fingerprint;
 use crate::world::{BoxReader, Failure, Sight};
 
 /// Between two looks while the game types. Letters come every 10 to 50 ms, and nothing can be said before
@@ -31,6 +32,8 @@ const HIDDEN: Duration = Duration::from_millis(500);
 const TROUBLE: Duration = Duration::from_secs(1);
 /// How often to see whether the window is still there while there is nothing to read in it.
 const IDLE: Duration = Duration::from_secs(1);
+/// A window has its new size when it has kept it for this long.
+const STAYS: Duration = Duration::from_millis(300);
 
 /// What the eyes are told.
 pub enum EyesOrder {
@@ -66,6 +69,8 @@ pub enum EyesNews {
     Trouble(Option<String>),
     /// The text ran over the edges of the box that nobody has approved. This one is looked at now.
     Wider(Area),
+    /// The window has another size.
+    Resized,
     /// The window is gone.
     Closed,
 }
@@ -96,11 +101,17 @@ struct Watching {
     text: Picture,
     name: Picture,
     whole: Arc<Picture>,
+    /// The fingerprint of that picture, and how many different ones there were.
+    looks: Option<u64>,
     number: u64,
     lively_until: Moment,
     /// The box to look at when the page turns. In the middle of a page all lines would seem to move.
     wider: Option<Area>,
     trouble: Option<String>,
+    /// Whether the reader has not read anything yet.
+    is_new: bool,
+    /// Since when the window has this size, if the reader has learnt from another one.
+    resized: Option<Moment>,
 }
 
 /// What came of a look.
@@ -110,6 +121,8 @@ enum Seen {
     /// There is no text box yet, or nobody who could read it.
     NoBox,
     Hidden,
+    /// The window has another size, so the letters have to be learnt again.
+    Resized,
 }
 
 impl Eyes {
@@ -160,7 +173,7 @@ impl Eyes {
             }
             EyesOrder::Areas(areas) => {
                 if let Some(watching) = &mut self.watching {
-                    if areas.text != watching.areas.text {
+                    if (areas.text, areas.name) != (watching.areas.text, watching.areas.name) {
                         // What was learnt about the letters may come from the wrong place.
                         watching.reader = None;
                     }
@@ -212,6 +225,10 @@ impl Eyes {
         };
         let (pause, trouble) = match watching.look(&*self.sight, now) {
             Ok(Seen::NoBox) => (IDLE, None),
+            Ok(Seen::Resized) => {
+                tell(EyesNews::Resized);
+                (TYPING, None)
+            }
             Ok(Seen::Hidden) => (HIDDEN, Some(MINIMISED.to_owned())),
             Ok(seen) => {
                 if let Seen::News(look) = seen {
@@ -259,7 +276,13 @@ impl Eyes {
         }
         let Some(watching) = &mut self.watching else { return Err(PlatformError::Closed.to_string()) };
         match shot.map_err(|error| error.to_string())? {
-            Shot::New => watching.number += 1,
+            Shot::New => {
+                // Many games draw the same picture sixty times a second.
+                let looks = fingerprint(&watching.whole);
+                if watching.looks.replace(looks) != Some(looks) {
+                    watching.number += 1;
+                }
+            }
             Shot::Same => {}
             Shot::Hidden => return Err(MINIMISED.to_owned()),
         }
@@ -280,10 +303,13 @@ impl Watching {
             text: Picture::default(),
             name: Picture::default(),
             whole: Arc::default(),
+            looks: None,
             number: 0,
             lively_until: Moment::default(),
             wider: None,
             trouble: None,
+            is_new: true,
+            resized: None,
         }
     }
 
@@ -295,9 +321,10 @@ impl Watching {
     fn look(&mut self, sight: &dyn Sight, now: Moment) -> Result<Seen, Failure> {
         let Some(text) = self.areas.text else { return self.is_there() };
         if self.reader.is_none() {
-            self.reader = sight.box_reader(self.light)?;
+            (self.reader, self.is_new) = (sight.box_reader(self.light)?, true);
         }
         let Some(reader) = &mut self.reader else { return self.is_there() };
+        let size = (self.text.width(), self.text.height());
         let mut shots = [self.camera.shoot(text, &mut self.text)?, Shot::Same];
         if let Some(name) = self.areas.name {
             shots[1] = self.camera.shoot(name, &mut self.name)?;
@@ -305,15 +332,32 @@ impl Watching {
         if shots.contains(&Shot::Hidden) {
             return Ok(Seen::Hidden);
         }
+        if !self.is_new && size != (self.text.width(), self.text.height()) {
+            self.resized = Some(now);
+        }
+        if let Some(since) = self.resized {
+            // Whoever pulls at the edge of a window gives it a hundred sizes.
+            if now.since(since) < STAYS {
+                return Ok(Seen::Nothing);
+            }
+            (self.reader, self.resized) = (None, None);
+            self.camera.forget();
+            return Ok(Seen::Resized);
+        }
         if !shots.contains(&Shot::New) && reader.due().is_none_or(|due| due > now) {
             return Ok(Seen::Nothing);
         }
         let name = self.areas.name.map(|_| &self.name).filter(|name| !name.is_empty());
-        let look = reader.look(&self.text, name, now)?;
+        let mut look = reader.look(&self.text, name, now)?;
+        if let Some(look) = look.as_mut().filter(|_| std::mem::take(&mut self.is_new)) {
+            // It is the first page for this reader, but perhaps not for those who follow the text.
+            look.fresh_page = false;
+        }
         if look.is_some() || reader.due().is_some_and(|due| due < now + RESTING) {
             self.lively_until = now + LIVELY;
         }
-        self.wider = reader.wider(text).filter(|_| !self.areas.approved).or(self.wider);
+        let wider = reader.wider(text).filter(|_| !self.areas.approved);
+        self.wider = wider.and_then(|wider| beside(self.areas.name, text, wider)).or(self.wider);
         Ok(look.map_or(Seen::Nothing, Seen::News))
     }
 
@@ -325,6 +369,42 @@ impl Watching {
     }
 }
 
+/// The larger box without the name plate, which would be read as a part of the text. Nothing if no more is left
+/// of it than there was.
+pub fn beside(name: Option<Area>, text: Area, wider: Area) -> Option<Area> {
+    let bottom = |area: Area| area.top() + area.height();
+    let area = match name.filter(|name| wider.holds(*name) && !text.holds(*name)) {
+        None => wider,
+        // It grows on the other sides only.
+        Some(name) => {
+            let is_above = name.top() < text.top();
+            let top = if is_above { text.top() } else { wider.top() };
+            let end = if is_above { bottom(wider) } else { bottom(text) };
+            Area::new(wider.left(), top, wider.width(), end - top).ok()?
+        }
+    };
+    (area != text).then_some(area)
+}
+
 fn is_closed(failure: &Failure) -> bool {
     matches!(failure.downcast_ref(), Some(PlatformError::Closed))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[test]
+    fn a_box_that_grows_leaves_the_name_plate_alone() {
+        let area = |top: f32, height: f32| Area::new(0.1, top, 0.8, height).unwrap();
+        let (text, name) = (area(0.75, 0.125), Area::new(0.1, 0.6875, 0.2, 0.0625).ok());
+        let wider = area(0.625, 0.3125);
+        assert_eq!(beside(None, text, wider), Some(wider));
+        assert_eq!(beside(name, text, wider), Some(area(0.75, 0.1875)), "down, but not up");
+        assert_eq!(beside(name, text, area(0.625, 0.25)), None, "there is nothing but the name");
+        let below = Area::new(0.1, 0.9, 0.2, 0.05).ok();
+        assert_eq!(beside(below, text, area(0.625, 0.375)), Some(area(0.625, 0.25)));
+    }
 }

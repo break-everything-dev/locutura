@@ -20,6 +20,8 @@ pub(crate) struct Measured {
     words_per_minute: f32,
     loudness_db: f32,
     quality: f32,
+    #[serde(default)]
+    alike: Vec<String>,
     /// Of the file of the voice, if it has one of its own.
     #[serde(default)]
     pub(crate) sha256: String,
@@ -58,6 +60,7 @@ pub(crate) fn cards(voices: &[Measured]) -> Vec<VoiceCard> {
         brightness: (voice.brightness_db - dark) / (bright - dark),
         pace: voice.pace(average),
         quality: voice.quality,
+        alike: voice.alike.clone(),
     };
     voices.iter().map(card).collect()
 }
@@ -91,6 +94,18 @@ mod tests {
     fn quiet_voices_are_made_louder_and_loud_ones_softer() {
         for voice in all().concat() {
             assert!((0.5..2.5).contains(&voice.gain()), "{voice:?}");
+        }
+    }
+
+    #[test]
+    fn voices_that_are_alike_know_each_other() {
+        let phonon = table(include_str!("../data/voices/phonon.json"));
+        assert!(phonon.iter().filter(|voice| !voice.alike.is_empty()).count() > 10);
+        for voice in &phonon {
+            for other in &voice.alike {
+                let other = phonon.iter().find(|one| one.id == *other).unwrap();
+                assert!(other.alike.contains(&voice.id), "{} and {}", voice.name, other.name);
+            }
         }
     }
 }

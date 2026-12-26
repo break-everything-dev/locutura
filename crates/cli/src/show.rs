@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use locutura_core::{AgeGroup, Area, Gender, Profile, VoiceCard, VoiceChoice};
+use locutura_core::{AgeGroup, Area, Areas, Gender, Profile, VoiceCard, VoiceChoice};
 use locutura_protocol::{Answer, Status};
 use serde_json::Value;
 
@@ -26,9 +26,15 @@ pub fn text(answer: &Answer) -> String {
             (text, Some(name)) => format!("{name}: {text}"),
             (text, None) => text.to_owned(),
         },
-        Answer::Areas { areas, .. } => {
+        Answer::Areas { areas, confidence } => {
             let place = |area: Option<Area>| area.map_or_else(|| "none".to_owned(), numbers);
-            format!("text {}\nname {}", place(areas.text), place(areas.name))
+            let sure = match confidence {
+                1.0.. => "",
+                0.75.. => "\nThat is the text box, as far as one can tell.",
+                0.5.. => "\nThat could be the text box.",
+                _ => "\nThat is not certain. It may be a title or a menu.",
+            };
+            format!("text {}\nname {}{sure}", place(areas.text), place(areas.name))
         }
         Answer::Profiles { profiles } if profiles.is_empty() => "There are no profiles yet.".to_owned(),
         Answer::Profiles { profiles } => table(
@@ -42,7 +48,7 @@ pub fn text(answer: &Answer) -> String {
         Answer::Games { games } if games.is_empty() => "No source knows a game with that title.".to_owned(),
         Answer::Games { games } => table(games.iter().map(|game| {
             let year = game.year.map_or_else(String::new, |year| year.to_string());
-            [game.key.clone(), game.title.clone(), year, game.source.clone()]
+            [game.key.clone(), short(&game.title, 56), year, game.source.clone()]
         })),
         Answer::Question { text } => text.clone(),
         Answer::Engines { engines } => table(engines.iter().map(|engine| {
@@ -139,10 +145,41 @@ fn download(download: &locutura_protocol::Download) -> String {
     )
 }
 
+/// How sure Locutura is of the text box, and what the player can do about it. Nothing if they have said
+/// themselves where it is.
+pub fn how_sure_of_the_box(areas: &Areas) -> Option<String> {
+    let text = match areas {
+        Areas { approved: true, .. } => return None,
+        Areas { text: None, .. } => {
+            "Looking for the text box. That takes a line of dialogue or two. If it does not work, type \
+             `locutura areas find --use` while a line is on the screen."
+        }
+        Areas { proven: true, .. } => {
+            "The text box was found by itself and reads well. `locutura areas find --use` confirms it, while a line \
+             is on the screen."
+        }
+        _ => {
+            "The text box was found by itself, and nobody has confirmed it. Type `locutura areas find --use` while \
+             a line is on the screen."
+        }
+    };
+    Some(text.to_owned())
+}
+
+/// A title that fits into a line.
+pub fn short(text: &str, longest: usize) -> String {
+    if text.chars().count() <= longest {
+        return text.to_owned();
+    }
+    let kept: String = text.chars().take(longest - 1).collect();
+    format!("{}…", kept.trim_end())
+}
+
 /// Everybody in a game and their voices.
-pub fn cast(profile: &Profile, engine: &str) -> String {
-    let row = |name: &str, voices: &locutura_core::Voices, about: String| {
-        [name.to_owned(), voices.on(engine).map_or_else(String::new, |choice| choice.voice.clone()), about]
+pub fn cast(profile: &Profile, engine: &str, voices: &[VoiceCard]) -> String {
+    let row = |name: &str, given: &locutura_core::Voices, about: String| {
+        let voice = given.on(engine).map_or_else(String::new, |choice| voice_by_name(&choice.voice, voices));
+        [name.to_owned(), voice, about]
     };
     let narrator = row("(narrator)", &profile.narrator, String::new());
     let everybody = profile.cast.iter().map(|somebody| {
@@ -153,13 +190,31 @@ pub fn cast(profile: &Profile, engine: &str) -> String {
     table(std::iter::once(narrator).chain(everybody))
 }
 
+/// "Sterling, a middle-aged man". If the engine does not know it any more, what is written in the profile.
+fn voice_by_name(id: &str, voices: &[VoiceCard]) -> String {
+    let Some(card) = voices.iter().find(|card| card.id == id) else { return id.to_owned() };
+    let (woman, man) = match card.age {
+        AgeGroup::Child => ("a girl", "a boy"),
+        AgeGroup::Teen => ("a teenage girl", "a teenage boy"),
+        AgeGroup::Young => ("a young woman", "a young man"),
+        AgeGroup::Middle => ("a middle-aged woman", "a middle-aged man"),
+        AgeGroup::Old => ("an old woman", "an old man"),
+    };
+    match card.gender {
+        Gender::Female => format!("{}, {woman}", card.name),
+        Gender::Male => format!("{}, {man}", card.name),
+        Gender::Unknown => card.name.clone(),
+    }
+}
+
 /// One voice.
-pub fn voice(choice: Option<&VoiceChoice>) -> String {
+pub fn voice(choice: Option<&VoiceChoice>, voices: &[VoiceCard]) -> String {
     let Some(VoiceChoice { engine, voice, shift, pace, chosen_by_player }) = choice else {
         return "No voice yet.".to_owned();
     };
     let chosen = if *chosen_by_player { ", chosen by you" } else { "" };
-    format!("{voice} of {engine}, moved by {shift} semitones, at the pace {pace}{chosen}")
+    let voice = voice_by_name(voice, voices);
+    format!("{voice} ({engine}), moved by {shift} semitones, at the pace {pace}{chosen}")
 }
 
 /// All settings, one in each line, by their names.
@@ -262,6 +317,12 @@ mod tests {
         assert_eq!(printed, "\nAda: Well, sit down.\nHe did.");
         let silent = Status { trouble: "No loudspeaker.".into(), ..Status::default() };
         assert_eq!(changes(&Status::default(), &silent), "\n(No loudspeaker.)");
+    }
+
+    #[test]
+    fn a_title_never_breaks_the_table() {
+        assert_eq!(short("The Lamp House", 14), "The Lamp House");
+        assert_eq!(short("The Lamp House of Averley", 15), "The Lamp House…");
     }
 
     #[test]
