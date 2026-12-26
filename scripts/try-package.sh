@@ -6,7 +6,10 @@ cd "$(dirname "$0")/.."
 
 place=$(mktemp -d)
 trap 'rm -rf "$place"' EXIT
-archive=$(ls "$PWD"/dist/*.zip "$PWD"/dist/*.tar.gz 2>/dev/null | head -1)
+shopt -s nullglob
+archives=("$PWD"/dist/*.zip "$PWD"/dist/*.tar.gz)
+archive=${archives[0]:?There is no archive in dist/. Run scripts/package.sh first.}
+echo "$(basename "$archive"): $(($(stat -c %s "$archive") / 1000000)) MB"
 if [[ $archive == *.zip ]]; then 7z x -bso0 -o"$place" "$archive"; else tar xzf "$archive" -C "$place"; fi
 cd "$place"/locutura-*
 
