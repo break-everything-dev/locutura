@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - run: |
-          gh api repos/break-everything-dev/locutura/actions/artifacts/17884002333/zip > a.zip && unzip -q a.zip -d dist && 7z x -bso0 -oplace dist/*.zip
+          gh api repos/break-everything-dev/locutura/actions/artifacts/17884002333/zip > a.zip && 7z x -bso0 -odist a.zip && 7z x -bso0 -oplace dist/*.zip
           powershell -NoProfile -Command "(New-Object -ComObject Shell.Application).MinimizeAll()"
           export LOCUTURA_HOME="$PWD/home" LOCUTURA_LOG=debug
           cd place/locutura-*
