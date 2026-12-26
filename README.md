@@ -78,9 +78,12 @@ All of them can be changed. Ctrl is not used because it skips text in most visua
   text box helps.
 - **A thin yellow line** around the game is drawn by Windows while a program looks at a window. Windows 11 can be told not to:
   *Settings*, *Privacy & security*, *Screenshot borders*.
+- **Look the game up when Locutura offers to.** Before that it only knows names, and has to guess who is a woman and who
+  is a man.
+- **Whole pages of text**, as some games have them, are read, but the first one with gaps, and by the narrator alone.
 - **It never touches the game.** Nothing is loaded into it or read from its memory; Locutura only looks at the window.
 - **What it costs**, measured on two cores of a server without a graphics card: from the last letter of a clause to its first
-  sound about 0.2 seconds; 12 to 19 % of one core while a game types and somebody speaks, 0.2 % while nothing moves;
+  sound about 0.2 seconds, and up to one if other programs keep both cores busy; 12 to 19 % of one core while a game types and somebody speaks, 0.2 % while nothing moves;
   about 250 MB of memory. For weak computers there is a lighter way of reading and a lighter voice, with 6 % and
   120 MB. `locutura bench` measures yours.
 

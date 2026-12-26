@@ -1,60 +1,74 @@
 //! Given names and whose they usually are, put together by hand for this project.
 //!
-//! The lists are short on purpose. They hold names that hardly anybody would hesitate about, and those that
-//! women and men share, so that no rule can be wrong about them. A name that is missing costs little: its
-//! owner gets a voice that stands apart from the others.
+//! These lists hold names that hardly anybody would hesitate about, and those that women and men share, so
+//! that no rule can be wrong about them. What they do not know is looked up in two longer lists, which are
+//! free for everybody (see `data/first-names`) but old, and so are only asked second. A name that is
+//! missing there as well costs little: its owner gets a voice that stands apart from the others.
+
+/// Names that only women have, and names that only men have, one in each line.
+const LONGER_LISTS: [&str; 2] =
+    [include_str!("../../data/first-names/women.txt"), include_str!("../../data/first-names/men.txt")];
 
 /// Women's names in European languages.
 const FEMALE: &str = "\
     abigail ada adele adriana agatha agnes aileen aisha alana alexandra alice alicia alina alison alma \
-    amanda amber amelia amelie amy anastasia andrea angela angelica angelina anita ann anna annabel anne \
-    annette annie antonia april aria ariana astrid aurora ava barbara beatrice bella bertha bianca \
-    bonnie brenda bridget brigitte camilla carla carmen carol carolina caroline cassandra catherine \
-    cecilia celeste celia charlotte chloe christina christine cindy claire clara clarice claudia \
-    clementine cordelia cynthia daisy daniela daphne deborah denise diana dolores donna dora doris \
-    dorothy edith edna eileen elaine eleanor elena eliza elizabeth ella ellen eloise elsa elsie emilia \
-    emily emma erica erika esmeralda estelle esther eva eve evelyn faye felicia fiona flora florence \
-    freya frida gabriela gemma georgia gertrude gina giulia gloria grace greta gwen gwendolyn hannah \
-    harriet hazel heather heidi helen helena henrietta hermione hilda holly ida ines inga ingrid irene \
-    iris irma isabel isabella isolde ivy jane janet janice jasmine jennifer jenny jessica joan joanna \
-    josephine joyce judith judy julia juliana julie juliet june karen karin katarina kate katherine \
-    kathleen katie katja katrina kirsten kristina lara laura lauren lena leona lily linda lisa liza lola \
-    lorraine louisa louise lucia lucille lucy lydia mabel madeleine madison magdalena maggie margaret \
-    margarita margot maria marianne marie marina marjorie martha mary matilda maud maya megan melanie \
-    melinda melissa mia michelle mildred millie mina minerva miranda miriam molly monica monika morgana \
-    nadia nancy naomi natalia natalie natasha nicole nina nora octavia olga olive olivia ophelia paige \
-    pamela patricia paula pauline penelope penny petra petunia philippa phoebe polly priscilla rachel \
-    ramona rebecca regina renata rita roberta rosa rosalie rosalind rose rosemary rosie roxanne ruby \
-    ruth sabrina sally samantha sandra sara sarah savannah scarlett selena serena sharon sheila shirley \
-    silvia simone sofia sonia sonja sophia sophie stella stephanie susan susanna suzanne svetlana sybil \
-    sylvia tabitha tamara tatiana teresa tessa thea theresa tiffany tina ursula valentina valerie \
-    vanessa vera veronica victoria viola violet virginia vivian wanda wendy wilhelmina winifred yolanda \
-    yvette yvonne zelda zoe";
+    amanda amber amelia amelie amira amy ananya anastasia andrea angela angelica angelina anita ann anna \
+    annabel anne annette annie antonia anya april aria ariana astrid aurora ava barbara beatrice beatrix \
+    bella bertha bianca bonnie brenda bridget brigitte camilla carla carmen carol carolina caroline \
+    cassandra catherine cecilia celeste celia charlotte chloe christina christine cindy claire clara \
+    clarice claudia clementine coraline cordelia cynthia daisy daniela daphne deborah delphine denise \
+    desdemona diana divya dolores donna dora doris dorothy edith edna eileen elaine eleanor elena eliza \
+    elizabeth ella ellen elodie eloise elowen elsa elsie emilia emily emma erica erika esmeralda estelle \
+    esther eva eve evelyn fatima faye felicia fiona fleur flora florence freya frida gabriela gemma \
+    genevieve georgia gertrude gina giselle giulia gloria grace greta guinevere gwen gwendolyn gwyneth \
+    hannah harriet hazel heather heidi helen helena henrietta hermione hilda holly honora ida ilse imogen \
+    ines inga ingrid iona irene iris irma isabel isabella isadora isla isolde ivy jane janet janice jasmine \
+    jennifer jenny jessica joan joanna jocelyn josephine joyce judith judy julia juliana julie juliet june \
+    juno karen karin katarina kate katherine kathleen katie katja katrina katya kavya kiera kirsten kirsty \
+    kristina ksenia lara laura lauren layla leila lena leona leonie lilith lily linda linnea lisa liv liza \
+    lola lorraine lottie louisa louise lucia lucille lucy luna lydia lyra mabel madeleine madison maeve \
+    magdalena maggie margaret margarita margot maria marianne marie marina marjorie martha mary matilda \
+    matilde maud mavis maya meera megan melanie melinda melissa mia michelle mildred millie mina minerva \
+    miranda mireille miriam molly monica monika morgana morwenna nadia nadine nancy naomi natalia natalie \
+    natasha nell nerissa niamh nicole nina nisha noelle nora nova octavia odette odile oksana olga olive \
+    olivia ophelia ophelie ottilie paige pamela patricia paula pauline pearl penelope penny persephone \
+    petra petunia phaedra philippa philomena phoebe pippa polly pooja priscilla priya rachel ramona rebecca \
+    regina renata rita roberta romy rosa rosalie rosalina rosalind rosalyn rose rosemary rosie roxanne ruby \
+    ruth sabine sabrina sally samantha sandra saoirse sara sarah saskia savannah scarlett selena seraphina \
+    serena sharon sheila shirley sienna signe sigrid silvia simone siobhan sofia solveig sonia sonja sophia \
+    sophie stella stephanie susan susanna suzanne svetlana sybil sylvia sylvie tabby tabitha talia tamara \
+    tamsin tatiana teresa tessa thalia thea theresa thora tiffany tilda tilly tina ursula valentina valerie \
+    vanessa vera verity veronica victoria viola violet virginia vivian vivienne wanda wendy wilhelmina \
+    winifred xenia yara yasmin yolanda yvaine yvette yvonne zara zelda zoe zoey zora zoya";
 
 /// Men's names in European languages.
 const MALE: &str = "\
-    aaron abraham adam adrian aidan alan albert alessandro alexander alfred allen ambrose anders andre \
-    andreas andrew angus anton antonio archibald arnold arthur augustus axel barry bartholomew basil \
-    benedict benjamin bernard bill bob boris bradley brandon brian bruce bruno byron caleb calvin carl \
-    carlos cedric cesar charles chester christian christopher clarence claude claudius clifford clive \
-    conrad constantine cornelius craig cyril damian daniel dante darius david dean dennis derek desmond \
-    dick diego dieter dimitri dirk dmitri dominic donald douglas duncan edgar edmund eduardo edward \
-    edwin elias elijah elliot emil enrique eric erich ernest ethan eugene fabian felix ferdinand \
-    fernando finn francisco frank franz fred frederick friedrich fritz gabriel garrett gary gavin \
-    geoffrey george gerald gerard gilbert giovanni godfrey gordon graham gregory gunther gustav hamish \
-    hans harold harry harvey hector heinrich henri henry herbert herman horace howard hubert hugh hugo \
-    humphrey ian igor isaac ivan jack jacob james jan jason jasper javier jeffrey jeremy jerome jim \
-    joachim joe joel johann johannes john johnny jonathan jorge jose joseph joshua juan julian julius \
-    jurgen karl keith kenneth kevin klaus konrad kurt lambert lance larry lars laurence lawrence leon \
-    leonard leonardo leopold liam lionel lorenzo louis lucas lucius ludwig luigi luis lukas luke magnus \
-    malcolm manuel marco marcus mario mark markus marshall martin marvin matthew matthias maurice \
-    maximilian michael miguel mikhail miles mortimer nathan nathaniel neil nicholas nigel nikolai noah \
-    norman olaf oliver orlando oscar oswald otto owen pablo patrick paul pedro percival percy peter \
-    philip pierre quentin ralph randolph raphael raymond reginald richard robert roberto roderick rodney \
-    roger roland roman ronald ross rudolf rupert russell samuel sebastian sergei seth seymour sigmund \
-    simon solomon stanley stefan stephen steve steven stuart sven sylvester tadeusz theodore thomas \
-    timothy tobias tom trevor tristan ulrich ulysses vernon victor vincent vladimir walter warren wayne \
-    wilfred wilhelm william winston wolfgang xavier zachary";
+    aaron abraham adam adrian aidan alan alasdair albert aleksander aleksei alessandro alexander alfred \
+    allen ambrose amir anatoly anders andre andreas andrew angus anton antonio archibald arjun arnold \
+    arthur augustus axel barry bartholomew basil benedict benjamin bernard bill bjorn bob boris bradley \
+    brandon brian bruce bruno byron caleb callum calvin carl carlos casimir caspar caspian cedric cesar \
+    charles chester christian christopher clarence claude claudius clifford clive conrad constantine cormac \
+    cornelius craig cyril cyrus damian daniel dante dario darius david dean declan dennis derek desmond \
+    dick diego dieter dimitri dirk dmitri dominic donald dorian douglas duncan edgar edmund eduardo edward \
+    edwin elias elijah eliot elliot emeric emil enrique enzo ephraim eric erich ernest ethan eugene fabian \
+    felix ferdinand fergus fernando finn finnian florian francisco frank franz fred frederick friedrich \
+    fritz fyodor gabriel gareth garrett gary gavin geoffrey george gerald gerard gideon gilbert giovanni \
+    godfrey gordon graham gregory gunnar gunther gustav hamish hans harold harry harvey hassan hector \
+    heinrich henri henry herbert herman horace howard hubert hugh hugo humphrey ian igor isaac ivan jack \
+    jacob james jan jason jasper javier jeffrey jeremy jerome jim joachim joaquin joe joel johann johannes \
+    john johnny jonah jonathan jorge jose joseph joshua juan julian julius jurgen karl keith kenneth kevin \
+    khalid kieran klaus konrad kurt lachlan lambert lance larry lars laurence lawrence leif leon leonard \
+    leonardo leopold liam lionel lorenzo louis lucas lucian lucius ludwig luigi luis lukas luke magnus \
+    malachi malcolm manuel marcel marco marcus mario mark markus marshall martin marvin mateo matteo \
+    matthew matthias maurice maxim maximilian michael miguel mikhail miles milo mortimer nathan nathaniel \
+    neil nicholas nigel nikolai nikolas noah norman odin olaf oliver omar orion orlando oscar osric oswald \
+    otto owen pablo patrick paul pedro percival percy peter philip pierre quentin rafael rahul ralph \
+    randolph raoul raphael raymond reginald rhys richard robert roberto roderick rodney roger rohan roland \
+    rolf roman ronald ronan ross rudolf rufus rupert russell samuel santiago seamus sebastian sergei seth \
+    seymour sigmund silas simon solomon soren stanley stefan stephen steve steven stuart sven sylvester \
+    tadeusz tariq thaddeus theo theodore thomas timothy tobias tom trevor tristan ulrich ulysses valentin \
+    vasily vernon victor vikram viktor vincent vladimir walter warren wayne wilfred wilhelm william winston \
+    wolfgang xavier yusuf zachary";
 
 /// Women's names in Japanese, as they are written in Latin letters. Names in -ko have a rule.
 const FEMALE_JAPANESE: &str = "\
@@ -122,6 +136,38 @@ pub fn look_up(name: &str) -> Option<Whose> {
         (true, true) => Some(Whose::Either),
         (true, false) => Some(Whose::Woman),
         (false, true) => Some(Whose::Man),
-        (false, false) => None,
+        (false, false) => {
+            let [women, men] = LONGER_LISTS.map(|list| list.lines().any(|known| known == name));
+            if women { Some(Whose::Woman) } else { men.then_some(Whose::Man) }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_that_games_like_are_known() {
+        for name in ["sylvie", "juno", "tamsin", "iris", "mirelle", "violette"] {
+            assert_eq!(look_up(name), Some(Whose::Woman), "{name}");
+        }
+        for name in ["casimir", "tobias", "siegfried", "ezekiel", "dmitri"] {
+            assert_eq!(look_up(name), Some(Whose::Man), "{name}");
+        }
+    }
+
+    #[test]
+    fn nobody_is_sure_about_names_that_women_and_men_share() {
+        for name in ["wren", "robin", "alex", "yuki"] {
+            assert_eq!(look_up(name), Some(Whose::Either), "{name}");
+        }
+        assert_eq!(look_up("harrow"), None);
+    }
+
+    #[test]
+    fn no_name_stands_in_both_longer_lists() {
+        let [women, men] = LONGER_LISTS;
+        assert_eq!(women.lines().find(|name| men.lines().any(|known| known == *name)), None);
     }
 }
