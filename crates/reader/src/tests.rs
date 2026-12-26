@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use locutura_casting::{Http, Request as Asked, Response};
-use locutura_core::{Area, Areas, AssistantKind, Character, Describe, OnNext, Profile, Reading, Settings};
+use locutura_core::{
+    Area, Areas, AssistantKind, Character, Describe, OnNext, Profile, Reading, Settings, VoiceChoice,
+};
 use locutura_protocol::{Answer, News, Request};
 use locutura_testkit::{Playthrough, Stage, Story, Style};
 use tempfile::TempDir;
@@ -353,4 +355,36 @@ fn every_new_scene_is_described_if_the_player_wants_that_and_never_over_a_line()
     );
     rehearsal.ask(Request::Leave);
     assert!(matches!(rehearsal.ask(Request::Describe), Some(Err(_))), "there is nothing to describe");
+}
+
+#[test]
+fn a_window_with_a_strange_title_is_read_like_any_other() {
+    let home = tempfile::tempdir().unwrap();
+    let stage = Stage::new(Story::parse("Yes.").unwrap(), Style::default(), 640, 360);
+    let mut rehearsal = rehearse(Playthrough::new(stage, None), Settings::default(), home.path());
+    rehearsal.game.rename(&format!("Harbour \u{200b}Edge\u{1b}[2J {}", "very long ".repeat(60)));
+    let Some(Ok(Answer::Targets { targets })) = rehearsal.ask(Request::Targets) else { panic!("no windows") };
+    assert!(targets[0].title.starts_with("Harbour Edge [2J very long"), "{}", targets[0].title);
+    rehearsal.ask(Request::Watch { target: 7, profile: None }).unwrap().unwrap();
+    assert!(rehearsal.status.profile.is_some());
+}
+
+#[test]
+fn voices_of_every_engine_can_be_kept_in_a_profile() {
+    let home = tempfile::tempdir().unwrap();
+    let profiles = locutura_casting::Profiles::in_folder(home.path().to_owned());
+    for engine in locutura_speech::catalogue() {
+        for card in &engine.voices {
+            let mut profile = Profile { title: "Harbour".into(), ..Profile::default() };
+            let (engine, voice) = (engine.id.to_owned(), card.id.clone());
+            profile.narrator.give(VoiceChoice {
+                engine,
+                voice,
+                shift: 0.0,
+                pace: 1.0,
+                chosen_by_player: true,
+            });
+            profiles.save(&mut profile).unwrap();
+        }
+    }
 }
