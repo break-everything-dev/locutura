@@ -102,10 +102,8 @@ fn go_on(
     }
     let (mut source, from) = carrier.bring(&file.address, begins + here, file.bytes - here)?;
     let mut target = OpenOptions::new().create(true).write(true).truncate(false).open(part)?;
-    let broken = |why: &io::Error| FetchError::Unreachable {
-        host: host_of(&file.address).to_owned(),
-        why: why.to_string(),
-    };
+    let broken =
+        |why: &io::Error| FetchError::Unreachable { host: host_of(&file.address), why: why.to_string() };
     if from != begins + here {
         // The host sends all of it. What is before our place is passed over, and we begin again.
         here = 0;
@@ -158,7 +156,7 @@ fn check(file: &PinnedFile, part: &Path, unpacked: &Path) -> Result<PathBuf, Fet
     if sum.is_some_and(|sum| sum == file.sha256) {
         return Ok(place.to_owned());
     }
-    Err(FetchError::Wrong(host_of(&file.address).to_owned()))
+    Err(FetchError::Wrong(host_of(&file.address)))
 }
 
 fn sum_of(source: &mut impl Read) -> io::Result<String> {

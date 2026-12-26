@@ -176,8 +176,8 @@ impl Package {
         self.files.iter().all(|file| fetch::is_right(file, &folder.join(&file.place)))
     }
 
-    fn host(&self) -> &str {
-        self.files.first().map_or("", |file| host_of(&file.address))
+    fn host(&self) -> String {
+        self.files.first().map(|file| host_of(&file.address)).unwrap_or_default()
     }
 }
 
@@ -187,7 +187,7 @@ impl Shop for Packages {
             id: package.id.to_owned(),
             name: package.name.clone(),
             purpose: package.purpose.clone(),
-            from: package.host().to_owned(),
+            from: package.host(),
             bytes: package.bytes(),
             licence: package.licence.clone(),
             here: self.complete(package.id).is_some(),
@@ -241,10 +241,10 @@ pub fn shipped_folder() -> Option<PathBuf> {
     Some(program.parent()?.join("files")).filter(|folder| folder.is_dir())
 }
 
-/// The name of the computer in an address.
-fn host_of(address: &str) -> &str {
-    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
-    rest.split(['/', '?']).next().unwrap_or(rest)
+/// The name of the computer in an address, exactly as the connection will understand it.
+fn host_of(address: &str) -> String {
+    let address = address.parse::<ureq::http::Uri>().ok();
+    address.and_then(|address| address.host().map(str::to_lowercase)).unwrap_or_default()
 }
 
 #[cfg(test)]
