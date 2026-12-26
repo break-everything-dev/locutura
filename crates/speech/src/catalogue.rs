@@ -44,6 +44,8 @@ pub struct EngineInfo {
     pub files: Vec<ModelFile>,
     /// A file for each voice, in the order of `voices`. Voices without theirs are silent, the others speak.
     pub voice_files: Vec<ModelFile>,
+    /// Whether it needs ONNX Runtime. The voices of the system do not.
+    pub needs_runtime: bool,
 }
 
 impl EngineInfo {
@@ -62,11 +64,13 @@ pub fn catalogue() -> &'static [EngineInfo] {
     &ALL
 }
 
-/// Opens an engine. `folder` is where its files lie, under the names in [`ModelFile::file`].
-pub fn open(id: &str, runtime: &Runtime, folder: &Path) -> Result<Box<dyn Engine>, SpeechError> {
+/// Opens an engine. `folder` is where its files lie, under the names in [`ModelFile::file`]. The `runtime` is
+/// only needed by those that say so in [`EngineInfo::needs_runtime`].
+pub fn open(id: &str, runtime: Option<&Runtime>, folder: &Path) -> Result<Box<dyn Engine>, SpeechError> {
+    let runtime = || runtime.ok_or_else(|| SpeechError::NotFetched("onnxruntime".to_owned()));
     match id {
-        phonon::ID => Ok(Box::new(phonon::Phonon::open(runtime, folder)?)),
-        chotu::ID => Ok(Box::new(chotu::Chotu::open(runtime)?)),
+        phonon::ID => Ok(Box::new(phonon::Phonon::open(runtime()?, folder)?)),
+        chotu::ID => Ok(Box::new(chotu::Chotu::open(runtime()?)?)),
         system::ID => system::open(),
         _ => Err(SpeechError::NoSuchEngine(id.to_owned())),
     }

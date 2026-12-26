@@ -26,7 +26,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let runtime = Runtime::open(Path::new(&env::var("LOCUTURA_ONNXRUNTIME")?))?;
     let models = env::var("LOCUTURA_MODELS").unwrap_or_default();
     let (clock, before) = (Clock::start(), memory());
-    let mut engine = open(engine, &runtime, Path::new(&models))?;
+    let mut engine = open(engine, Some(&runtime), Path::new(&models))?;
     println!("opened in {:.0} ms", clock.milliseconds());
     let clock = Clock::start();
     engine.prepare(voice)?;

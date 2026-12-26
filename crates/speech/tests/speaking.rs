@@ -11,7 +11,7 @@ use locutura_speech::{Engine, Line, SpeechError, catalogue, open};
 fn engine(id: &str) -> Box<dyn Engine> {
     let path = |name: &str| PathBuf::from(env::var_os(name).unwrap_or_default());
     let runtime = Runtime::open(&path("LOCUTURA_ONNXRUNTIME")).unwrap();
-    open(id, &runtime, &path("LOCUTURA_MODELS")).unwrap()
+    open(id, Some(&runtime), &path("LOCUTURA_MODELS")).unwrap()
 }
 
 fn line<'a>(text: &'a str, voice: &'a str) -> Line<'a> {
@@ -132,8 +132,8 @@ fn whatever_a_game_writes_can_be_said() {
 #[ignore = "needs ONNX Runtime"]
 fn a_missing_file_is_said_and_not_a_riddle() {
     let runtime = Runtime::open(&PathBuf::from(env::var_os("LOCUTURA_ONNXRUNTIME").unwrap())).unwrap();
-    let error = open("phonon", &runtime, &PathBuf::from("/nowhere")).err().unwrap();
+    let error = open("phonon", Some(&runtime), &PathBuf::from("/nowhere")).err().unwrap();
     assert!(matches!(error, SpeechError::NotFetched(_)), "{error}");
-    assert!(open("harp", &runtime, &PathBuf::new()).is_err());
+    assert!(open("harp", Some(&runtime), &PathBuf::new()).is_err());
     assert!(catalogue().iter().all(|info| !info.summary.is_empty()));
 }
