@@ -3,7 +3,7 @@ use std::time::Duration;
 use locutura_core::{Moment, PixelArea, SeenLine, SeenWord};
 
 use super::turn::Found;
-use super::words::{Word, words_in};
+use super::words::{Agreement, Word, words_in};
 use crate::SightError;
 use crate::ink::{Stretch, Style};
 use crate::networks::{Letter, Reading};
@@ -31,6 +31,7 @@ struct Piece {
     /// Whether it was read because nothing came after it. Then it may still grow.
     open: bool,
     words: Vec<(Word, Option<Moment>)>,
+    agreement: Agreement,
 }
 
 /// Longer pieces, in em, are cut where a blank is likely, so that no word has to wait for the end of the
@@ -283,10 +284,10 @@ impl Line {
         self.read.retain(|piece| piece.begin < begin);
         let ends_line = range.end == self.stretches.len();
         let open = ends_line && matches!(until, Until::End { is_last: true });
-        let words = words_in(&reading, &self.stretches[range], style).into_iter();
-        let words = words.map(|word| (self.since(word.right.saturating_sub(left)), word));
+        let (words, agreement) = words_in(&reading, &self.stretches[range], style);
+        let words = words.into_iter().map(|word| (self.since(word.right.saturating_sub(left)), word));
         let words = words.map(|(since, word)| (word, since)).collect();
-        self.read.push(Piece { begin, end, open, words });
+        self.read.push(Piece { begin, end, open, words, agreement });
         Ok(())
     }
 
@@ -339,6 +340,14 @@ impl Line {
         words.fold((0.0, 0), |(sum, count), (word, _)| {
             let letters = word.text.chars().count();
             (word.confidence.mul_add(letters as f32, sum), count + letters)
+        })
+    }
+
+    /// How far ink and recogniser agree about the blanks.
+    pub(super) fn agreement(&self) -> Agreement {
+        self.read.iter().fold(Agreement::default(), |mut all, piece| {
+            all.add(piece.agreement);
+            all
         })
     }
 
