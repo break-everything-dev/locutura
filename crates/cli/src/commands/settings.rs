@@ -1,12 +1,12 @@
 //! Settings by name, and the key of the assistant.
 
-use std::io;
+use std::io::{self, IsTerminal as _};
 
 use locutura_core::Settings;
 use locutura_protocol::{Answer, Request};
 use serde_json::Value;
 
-use super::{Done, NONSENSE, Session, ask_person, print_json, say};
+use super::{Done, NONSENSE, Session, print_json, say};
 use crate::arguments::Key;
 use crate::client::Trouble;
 use crate::show;
@@ -50,11 +50,13 @@ impl Session {
             Key::Show => self.show(Request::HasKey),
             Key::Forget => self.tell(Request::SaveKey { key: None }),
             Key::Set => {
-                let typed = ask_person("The key (it can be seen while you type it):").map(Ok);
-                let key = typed.unwrap_or_else(|| {
+                let key = if io::stdin().is_terminal() {
+                    // Whoever looks over the player's shoulder, or at a recording, sees nothing.
+                    rpassword::prompt_password("The key (nothing appears while you type): ")
+                } else {
                     let mut line = String::new();
                     io::stdin().read_line(&mut line).map(|_| line)
-                });
+                };
                 let key = key.map_err(|error| error.to_string())?.trim().to_owned();
                 self.tell(Request::SaveKey { key: Some(key) })
             }
