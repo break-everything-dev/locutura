@@ -1,6 +1,8 @@
 //! From looks to orders.
 
-use locutura_core::{Happening, Kind, Look, Order, PassageId, Speaker, Utterance};
+use std::time::Duration;
+
+use locutura_core::{Happening, Kind, Look, OnNext, Order, PassageId, Speaker, Utterance};
 use locutura_protocol::News;
 
 use super::Desk;
@@ -9,6 +11,9 @@ use super::watching::PressNext;
 use crate::eyes::EyesNews;
 use crate::guard::guarded;
 use crate::sound::SoundOrder;
+
+/// So long the box has to be empty before the game is taken to wait for the player.
+pub(super) const EMPTY: Duration = Duration::from_millis(600);
 
 impl Desk {
     pub(super) fn see(&mut self, news: EyesNews) {
@@ -22,9 +27,14 @@ impl Desk {
             }
             EyesNews::Wider(area) => {
                 // What a person has drawn meanwhile counts more.
-                if let Some(game) = self.game.as_mut().filter(|game| !game.profile.areas.approved) {
+                if let Some(game) = self.game.as_mut().filter(|game| !game.areas().approved) {
                     game.profile.areas.text = Some(area);
                     self.save_profile();
+                }
+            }
+            EyesNews::Resized => {
+                if let Some(game) = &mut self.game {
+                    game.echoes.disturb();
                 }
             }
             EyesNews::Closed => {
@@ -37,7 +47,16 @@ impl Desk {
     fn read(&mut self, look: &Look) {
         let Some(game) = &mut self.game else { return };
         let rests = look.still || look.is_empty();
-        if rests {
+        let was_empty = game.empty_since.is_some();
+        game.empty_since = look.is_empty().then(|| game.empty_since.unwrap_or(self.now));
+        if look.is_empty() && game.has_shown_text() {
+            // Between two lines it is empty for a moment. If it stays so, there may be something to choose, which
+            // nobody has looked for while the line was there.
+            if !was_empty {
+                game.scenery.box_moves();
+            }
+            game.scenery.box_rests(self.now + EMPTY);
+        } else if rests {
             game.scenery.box_rests(self.now);
         } else {
             game.scenery.box_moves();
@@ -65,22 +84,53 @@ impl Desk {
     fn take_in(&mut self, happenings: &[Happening]) {
         for happening in happenings {
             let Some(game) = &mut self.game else { return };
+            if game.found.is_some() && matches!(happening, Happening::Began { .. }) {
+                // This line is read again in the right place.
+                break;
+            }
+            let heard = matches!(happening, Happening::Gone { passage }
+                if self.settings.reading.on_next == OnNext::FinishAll || game.pacing.has_said(*passage));
+            let is_proven = game.note_line(happening);
+            let grows = game.is_complete && matches!(happening, Happening::Clause { .. });
+            game.is_complete = matches!(happening, Happening::Finished { .. });
             match happening {
                 Happening::Began { passage, .. } => game.turn_to(*passage),
-                Happening::Clause { since, .. } if game.knows_its_letters() => {
-                    game.waiting_since = Some(*since);
+                Happening::Clause { since, text, .. } => {
+                    game.introductions.listen(text);
+                    if game.knows_its_letters() {
+                        game.waiting_since = Some(*since);
+                    }
                 }
                 Happening::Gone { .. } => (game.on_screen, game.press) = (None, None),
-                _ => {}
+                Happening::Finished { .. } => {}
             }
             game.pacing.happened(happening);
             let attributed = game.attribution.attribute(happening, &game.profile, &self.settings.reading);
+            tracing::debug!(?happening, heard, "the text");
+            let say = game.echoes.let_through(happening, attributed.utterances, heard, self.now);
+            for utterance in say {
+                game.pacing.add(utterance);
+            }
             if let Some(newcomer) = attributed.newcomer {
                 self.welcome(newcomer);
             }
-            if let Some(game) = &mut self.game {
-                attributed.utterances.into_iter().for_each(|utterance| game.pacing.add(utterance));
+            if let Some(somebody) = attributed.proven {
+                self.remember(&somebody);
             }
+            if grows {
+                self.check_growing_text();
+            }
+            if is_proven {
+                self.save_profile();
+                self.tell_profile();
+            }
+        }
+        if happenings.iter().any(|happening| matches!(happening, Happening::Gone { .. })) {
+            self.move_box();
+            self.check_empty_box();
+        }
+        if happenings.iter().any(|happening| matches!(happening, Happening::Began { .. })) {
+            self.check_new_text();
         }
     }
 

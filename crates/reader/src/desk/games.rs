@@ -57,7 +57,9 @@ impl Ways {
 impl Desk {
     /// Keeps the profile of the game as it is now.
     pub(super) fn save_profile(&self) {
-        let Some(mut profile) = self.game.as_ref().map(|game| game.profile.clone()) else { return };
+        let Some(mut profile) = self.game.as_ref().map(|game| self.without_strangers(&game.profile)) else {
+            return;
+        };
         self.later(
             &self.ways.clerk,
             move |ways| ways.profiles().save(&mut profile).err().map(|error| error.to_string()),
@@ -105,12 +107,21 @@ impl Desk {
                 Err(error) => question.fail(error),
                 Ok(profile) => {
                     let current = desk.game.as_ref().map(|game| &game.profile);
-                    let profile =
-                        current.filter(|current| current.id == profile.id).cloned().unwrap_or(profile);
+                    let current = current.filter(|current| current.id == profile.id);
+                    let profile = current.map_or(profile, |current| desk.without_strangers(current));
                     then(desk, question, profile);
                 }
             },
         );
+    }
+
+    /// The profile without those who may be nobody.
+    fn without_strangers(&self, profile: &Profile) -> Profile {
+        let mut profile = profile.clone();
+        if let Some(game) = self.game.as_ref().filter(|game| game.profile.id == profile.id) {
+            profile.cast.retain(|somebody| !game.strangers.contains(&somebody.id));
+        }
+        profile
     }
 
     /// Keeps a profile that has been changed, gives a voice to whoever has none, and uses it if it is that of
@@ -178,12 +189,16 @@ impl Desk {
     }
 
     pub(super) fn recast_in_profile(
-        &self,
+        &mut self,
         question: Question,
         id: String,
         who: Option<CharacterId>,
         wanted: Wanted,
     ) {
+        // Whoever is given a voice by the player is somebody.
+        if let (Some(game), Some(who)) = (self.game.as_mut().filter(|game| game.profile.id == id), &who) {
+            game.strangers.remove(who);
+        }
         self.with_profile(question, id, move |desk, question, mut profile| {
             match desk.recast(&mut profile, who.as_ref(), wanted) {
                 Ok(()) => desk.keep_profile(question, profile),

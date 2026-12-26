@@ -1,8 +1,10 @@
 //! Who sounds how, and fetching what they need.
 
 use std::io::{self, IsTerminal as _, Write as _};
+use std::thread;
+use std::time::{Duration, Instant};
 
-use locutura_core::{CharacterId, Profile, VoiceChoice, Voices, Wanted};
+use locutura_core::{CharacterId, Profile, VoiceCard, VoiceChoice, Voices, Wanted};
 use locutura_protocol::{Answer, Download, EngineEntry, News, Request};
 
 use super::{Done, NONSENSE, Session, print_json, say};
@@ -14,13 +16,24 @@ impl Session {
     pub(super) fn cast(&mut self, game: Option<String>) -> Done {
         let id = self.game_or_current(game)?;
         let profile = self.profile(id)?;
+        if self.json {
+            return print_json(&profile);
+        }
         let engine = self.engine(None)?;
-        if self.json { print_json(&profile) } else { say(&show::cast(&profile, &engine)) }
+        let voices = self.voices_on(&engine)?;
+        say(&show::cast(&profile, &engine, &voices))
     }
 
     pub(super) fn voices(&mut self, engine: Option<String>) -> Done {
         let engine = self.engine(engine)?;
         self.show(Request::Voices { engine })
+    }
+
+    fn voices_on(&mut self, engine: &str) -> Result<Vec<VoiceCard>, Trouble> {
+        match self.client.ask(Request::Voices { engine: engine.to_owned() })? {
+            Answer::Voices { voices } => Ok(voices),
+            _ => Err(NONSENSE.into()),
+        }
     }
 
     /// The engine that is meant: the named one, or the best one that can speak.
@@ -44,9 +57,7 @@ impl Session {
 
     pub(super) fn say(&mut self, text: String, voice: Option<&str>, engine: Option<String>) -> Done {
         let engine = self.engine(engine)?;
-        let Answer::Voices { voices } = self.client.ask(Request::Voices { engine: engine.clone() })? else {
-            return Err(NONSENSE.into());
-        };
+        let voices = self.voices_on(&engine)?;
         let known = match voice {
             Some(name) => voices.iter().find(|card| card.id == name || card.name.eq_ignore_ascii_case(name)),
             None => voices.first(),
@@ -54,7 +65,33 @@ impl Session {
         let known = known.ok_or("There is no such voice. `locutura voices` lists them.")?;
         let voice =
             VoiceChoice { engine, voice: known.id.clone(), shift: 0.0, pace: 1.0, chosen_by_player: true };
-        self.tell(Request::Hear { voice, text: Some(text) })
+        self.client.ask(Request::Hear { voice, text: Some(text) })?;
+        self.until_it_sounds()
+    }
+
+    /// Waits until it has been said, or says why nothing is heard.
+    fn until_it_sounds(&mut self) -> Done {
+        /// Loading a voice for the first time takes a moment.
+        const BEGINS: Duration = Duration::from_secs(5);
+        /// Whoever has spoken for so long has been heard. Without a loudspeaker it is over at once.
+        const HEARD: Duration = Duration::from_millis(300);
+
+        let asked = Instant::now();
+        let mut began = None;
+        loop {
+            let status = self.how_things_are()?;
+            if status.speaking {
+                began.get_or_insert_with(Instant::now);
+            } else if began.is_some_and(|began: Instant| began.elapsed() > HEARD) {
+                break;
+            } else if !status.trouble.is_empty() {
+                return Err(status.trouble.into());
+            } else if asked.elapsed() > BEGINS {
+                break;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
+        if self.json { print_json(&Answer::Done) } else { Ok(()) }
     }
 
     pub(super) fn voice(&mut self, voice: &Voice) -> Done {
@@ -92,12 +129,15 @@ impl Session {
             return self.hear(&profile, who.as_ref(), &engine);
         }
         let choice = voices_of(&mut profile, who.as_ref()).on(&engine).cloned();
-        if self.json { print_json(&choice) } else { say(&show::voice(choice.as_ref())) }
+        if self.json {
+            return print_json(&choice);
+        }
+        let voices = self.voices_on(&engine)?;
+        say(&show::voice(choice.as_ref(), &voices))
     }
 
     fn known_voice(&mut self, engine: &str, name: &str) -> Result<String, Trouble> {
-        let request = Request::Voices { engine: engine.to_owned() };
-        let Answer::Voices { voices } = self.client.ask(request)? else { return Err(NONSENSE.into()) };
+        let voices = self.voices_on(engine)?;
         let card = voices.iter().find(|card| card.id == name || card.name.eq_ignore_ascii_case(name));
         card.map(|card| card.id.clone())
             .ok_or_else(|| "There is no such voice. `locutura voices` lists them.".into())
@@ -132,7 +172,17 @@ impl Session {
             })?;
             self.fetch_one(download)?;
         }
-        Ok(())
+        if self.json {
+            return Ok(());
+        }
+        // What is still to be done before it is good.
+        if let Some(missing) = self.what_is_missing()? {
+            return say(&missing);
+        }
+        match self.better_voices()? {
+            Some(better) => say(&better),
+            None => say("Everything is here. Start your game, and then `locutura play`."),
+        }
     }
 
     fn fetch_one(&mut self, download: &Download) -> Done {

@@ -3,6 +3,7 @@ use std::time::Duration;
 use locutura_core::{Area, Areas, Moment};
 
 use crate::client::Question;
+use crate::world::Places;
 
 /// Between two looks: long enough for a game to type on.
 const PAUSE: Duration = Duration::from_millis(700);
@@ -21,8 +22,11 @@ const SAME: f32 = 0.02;
 pub struct Search {
     /// Whoever has asked for it. If nobody has, the search goes on until there is a sure result.
     questions: Vec<Question>,
+    /// Whether a box is known, and the question is only whether there is a better one. Then the search is over
+    /// as soon as there is none.
+    is_check: bool,
     last: Option<Areas>,
-    best: Option<(Areas, f32)>,
+    best: Option<Places>,
     looks: u32,
     next: Option<Moment>,
     /// The number of the last picture.
@@ -32,8 +36,8 @@ pub struct Search {
 /// What a search has come to.
 #[derive(Debug)]
 pub struct Found {
-    /// The areas and how sure they are, if there are any.
-    pub areas: Option<(Areas, f32)>,
+    /// The areas, if there are any.
+    pub places: Option<Places>,
     /// Who wants to know.
     pub questions: Vec<Question>,
 }
@@ -41,7 +45,25 @@ pub struct Found {
 impl Search {
     /// Begins now.
     pub const fn new(now: Moment) -> Self {
-        Self { questions: Vec::new(), last: None, best: None, looks: 0, next: Some(now), seen: None }
+        Self {
+            questions: Vec::new(),
+            is_check: false,
+            last: None,
+            best: None,
+            looks: 0,
+            next: Some(now),
+            seen: None,
+        }
+    }
+
+    /// Looks whether there is a better box than the one that is known.
+    pub fn check(at: Moment) -> Self {
+        Self { is_check: true, ..Self::new(at) }
+    }
+
+    /// Whether it is only about a better box.
+    pub const fn is_check(&self) -> bool {
+        self.is_check
     }
 
     /// Begins a little later.
@@ -55,6 +77,16 @@ impl Search {
             *self = Self::new(now);
         }
         self.questions.push(question);
+    }
+
+    /// Whether somebody waits for the result.
+    pub const fn is_asked_for(&self) -> bool {
+        !self.questions.is_empty()
+    }
+
+    /// Whether no picture has been looked at yet.
+    pub const fn is_waiting(&self) -> bool {
+        self.looks == 0 && self.next.is_some()
     }
 
     /// When to take the next picture.
@@ -79,13 +111,20 @@ impl Search {
     }
 
     /// Takes note of a result. Returns something if the search is over.
-    pub fn note(&mut self, result: Option<(Areas, f32)>, now: Moment) -> Option<Found> {
+    /// `known` is where the text is read now: if only a name plate has been found beside it, there is nothing to
+    /// confirm, and a short line may be gone before the second look.
+    pub fn note(&mut self, result: Option<Places>, known: Areas, now: Moment) -> Option<Found> {
         self.looks += 1;
-        let areas = result.map(|(areas, _)| areas);
-        let confirmed =
-            areas.is_some_and(|areas| self.last.is_some_and(|last| is_same(last.text, areas.text)));
+        let areas = result.map(|places| places.areas);
+        let is_asked = self.is_asked_for();
+        if self.is_check && !is_asked && result.is_none() {
+            return Some(Found { places: None, questions: Vec::new() });
+        }
+        let is_plate = self.is_check && areas.is_some_and(|areas| areas.text == known.text);
+        let confirmed = is_plate
+            || areas.is_some_and(|areas| self.last.is_some_and(|last| is_same(last.text, areas.text)));
         self.last = areas;
-        if let Some(better) = result.filter(|(_, sure)| self.best.is_none_or(|(_, best)| *sure >= best)) {
+        if let Some(better) = result.filter(|places| self.best.is_none_or(|best| places.sure >= best.sure)) {
             self.best = Some(better);
         }
         if !confirmed && self.looks < LOOKS {
@@ -93,12 +132,15 @@ impl Search {
             return None;
         }
         let found = if confirmed { result } else { self.best };
-        if self.questions.is_empty() && found.is_none_or(|(_, sure)| !confirmed || sure < SURE) {
+        if !is_asked && found.is_none_or(|places| !confirmed || places.sure < SURE) {
+            if self.is_check {
+                return Some(Found { places: None, questions: Vec::new() });
+            }
             *self = Self { seen: self.seen, ..Self::later(now) };
             return None;
         }
         self.next = None;
-        Some(Found { areas: found, questions: std::mem::take(&mut self.questions) })
+        Some(Found { places: found, questions: std::mem::take(&mut self.questions) })
     }
 
     /// It cannot be done, for this reason.
@@ -132,8 +174,8 @@ mod tests {
         results.iter().enumerate().find_map(|(number, result)| {
             let now = search.due().unwrap();
             search.begin();
-            let result = result.map(|(width, sure)| (areas(width), sure));
-            search.note(result, now).map(|found| (number, found))
+            let result = result.map(|(width, sure)| Places { areas: areas(width), sure, is_page: false });
+            search.note(result, areas(0.5), now).map(|found| (number, found))
         })
     }
 
@@ -144,7 +186,7 @@ mod tests {
             results(&mut search, &[Some((0.3, 0.7)), Some((0.6, 0.8)), Some((0.8, 0.9)), Some((0.81, 0.9))])
                 .unwrap();
         assert_eq!(number, 3);
-        assert_eq!(found.areas.unwrap().0, areas(0.81));
+        assert_eq!(found.places.unwrap().areas, areas(0.81));
     }
 
     #[test]
@@ -154,7 +196,7 @@ mod tests {
         search.ask(Question::new(client, 1), Moment::default());
         let looks = [None, Some((0.3, 0.4)), Some((0.6, 0.5)), None, Some((0.4, 0.2)), None, None];
         let (_, found) = results(&mut search, &looks).unwrap();
-        assert_eq!(found.areas, Some((areas(0.6), 0.5)));
+        assert_eq!(found.places.map(|places| (places.areas, places.sure)), Some((areas(0.6), 0.5)));
         assert_eq!(found.questions.len(), 1);
     }
 
@@ -164,5 +206,22 @@ mod tests {
         assert!(results(&mut search, &[Some((0.3, 0.4)); 12]).is_none());
         assert!(search.is_worth_a_look(5));
         assert!(!search.is_worth_a_look(5) || search.looks > 0, "a menu that stays is looked at once");
+    }
+
+    #[test]
+    fn if_there_is_no_better_box_one_look_is_enough() {
+        let mut search = Search::check(Moment::default());
+        let (number, found) = results(&mut search, &[None, None]).unwrap();
+        assert_eq!((number, found.places), (0, None));
+        let mut search = Search::check(Moment::default());
+        let (number, found) = results(&mut search, &[Some((0.8, 0.9)), Some((0.8, 0.9))]).unwrap();
+        assert_eq!((number, found.places.unwrap().areas), (1, areas(0.8)));
+    }
+
+    #[test]
+    fn a_name_plate_beside_the_known_box_needs_no_second_look() {
+        let mut search = Search::check(Moment::default());
+        let (number, found) = results(&mut search, &[Some((0.5, 0.9)), None]).unwrap();
+        assert_eq!((number, found.places.unwrap().areas), (0, areas(0.5)));
     }
 }

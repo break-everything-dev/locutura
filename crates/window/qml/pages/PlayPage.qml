@@ -25,13 +25,15 @@ Page {
             pageWanted("voices");
         else if (key === "box")
             markingWanted();
+        else if (key === "research")
+            pageWanted("cast");
         else
             play.tryAgain();
     }
 
     Repeater {
         model: Rows {
-            rows: play.view.obstacles
+            rows: play.view.obstacles.concat(play.view.advice)
         }
 
         Message {

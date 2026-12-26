@@ -15,7 +15,8 @@ use locutura_speech::{Engine, EngineInfo, SpeechError, catalogue};
 use crate::downloads::{self, Packages, library_name, packages, shipped_folder};
 use crate::rehearsal::NobodyListens;
 use crate::world::{
-    AreaFinder, BoxReader, EngineCard, Failure, Key, Keys, SceneReader, Sight, Sound, Speech, Windows, World,
+    AreaFinder, BoxReader, EngineCard, Failure, Key, Keys, Places, SceneReader, Sight, Sound, Speech,
+    Windows, World,
 };
 
 /// The world as it is. Files are fetched into `models`. If it is `silent`, nothing is played, but everything
@@ -164,8 +165,12 @@ impl BoxReader for locutura_sight::BoxReader {
 }
 
 impl AreaFinder for locutura_sight::AreaFinder {
-    fn find(&mut self, picture: &Picture) -> Result<Option<(Areas, f32)>, Failure> {
-        Ok(self.find(picture)?.map(|proposal| (proposal.areas, proposal.confidence)))
+    fn find(&mut self, picture: &Picture, known: Option<&Areas>) -> Result<Option<Places>, Failure> {
+        let proposal = match known {
+            Some(known) => self.find_better(picture, known)?,
+            None => self.find(picture)?,
+        };
+        Ok(proposal.map(|it| Places { areas: it.areas, sure: it.confidence, is_page: it.is_page }))
     }
 }
 

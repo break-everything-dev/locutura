@@ -7,12 +7,18 @@ explains one.
 locutura fetch                 # once: what is needed for reading
 locutura fetch phonon          # once: the good voices
 locutura play                  # reads the window in front that looks most like a game
+locutura areas find --use      # while a line is on the screen: "yes, this is the text box"
+locutura research "TITLE"      # who is in it, so that everybody gets a voice that suits them
 locutura status --follow       # prints every line as it is said
 locutura quit
 ```
 
-The reader runs in the background. Commands that need it start it and say so; `status` and `quit` do not. It goes
-on when the terminal is closed.
+`play` finds the text box by itself within a line or two, and keeps it after three lines that it could read well.
+If you hear anything but the dialogue, or nothing at all, show it the box with `areas find --use`. `play` and
+`status` tell you which of these steps are still open.
+
+The reader runs in the background. Commands that need it start it and say so; `status`, `quit`, `stop`, `pause`,
+`resume`, `skip`, `repeat` and `describe` do not. It goes on when the terminal is closed.
 
 | | |
 |---|---|
@@ -29,6 +35,8 @@ on when the terminal is closed.
 **Areas** are four numbers from 0 to 1: left, top, width and height in parts of the picture, so that they fit
 every resolution. `areas picture game.png` saves a picture to measure them on, and `areas try` says what would be
 read there.
+
+**Numbers**: the pace goes from 0.5 to 3, and 1 is usual. The volume goes from 0 to 1; `80` and `80%` mean 0.8.
 
 **Settings** have the names that `settings` prints, such as `reading.press_next`. Switches take `true` and `false`.
 `reading.on_next` takes `stop`, `finish_sentence` and `finish_all`; `scene.describe` takes `on_request` and `on_change`;
