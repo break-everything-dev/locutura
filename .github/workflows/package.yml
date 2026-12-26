@@ -67,10 +67,13 @@ jobs:
           pattern: package-*
           merge-multiple: true
           path: dist
-      # What the changelog says about this version is what the release says.
+      # What the changelog says about this version is what the release says. If somebody has published the
+      # release on the website, which makes the tag, it only gets its words and its files.
       - run: |
           version=${GITHUB_REF_NAME#v}
           awk -v version="$version" '/^## / { here = ($2 == version); next } here' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" --title "Locutura $version" --notes-file notes.md dist/*
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "Locutura $version" --notes ""
+          gh release edit "$GITHUB_REF_NAME" --title "Locutura $version" --notes-file notes.md
+          gh release upload "$GITHUB_REF_NAME" --clobber dist/*
         env:
           GH_TOKEN: ${{ github.token }}
