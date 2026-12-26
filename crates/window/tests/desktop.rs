@@ -122,7 +122,7 @@ fn every_window_can_be_seen_and_the_panel_leaves_the_keyboard_to_the_game() {
 
     // Windows gives the keyboard to what people have started themselves, and to what they click on. At the
     // bottom left there is nothing to press.
-    click(place.left + 20, place.top + place.height as i32 - 20).unwrap();
+    click(place.left + 20, place.top + place.height.cast_signed() - 20).unwrap();
     within_time("the window has the keyboard", || window.has_keyboard().then_some(()));
     press("Alt+F4".parse().unwrap()).unwrap();
     window.hides("Locutura");
@@ -156,7 +156,7 @@ fn every_window_can_be_seen_and_the_panel_leaves_the_keyboard_to_the_game() {
     press("Shift+F1".parse().unwrap()).unwrap();
     let OnScreen { left, top, width, height } = window.shows(PANEL).place;
     // The last button of the panel, at the bottom right, is the one for the text box.
-    click(left + width as i32 * 3 / 4, top + height as i32 - 37).unwrap();
+    click(left + width.cast_signed() * 3 / 4, top + height.cast_signed() - 37).unwrap();
     within_time("the marking lies exactly on the game", || {
         (window.shows(MARKING).place == screen).then_some(())
     });
