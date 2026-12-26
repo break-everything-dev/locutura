@@ -13,7 +13,7 @@ const AWAY: Duration = Duration::from_millis(500);
 /// Whatever takes longer to appear is typed, as long as nobody knows how fast the game types.
 const TYPED: Duration = Duration::from_millis(100);
 /// After so many typed texts the game is known to type.
-const USUAL: u32 = 3;
+const USUAL: u32 = 2;
 /// So many texts may be a menu and its pages.
 const MENU: usize = 3;
 /// One letter of so many may have been read in another way.
@@ -115,6 +115,8 @@ impl Echoes {
 
     fn remember(&mut self, text: Current, heard: bool, now: Moment) {
         let is_echo = text.held.is_some();
+        // Behind a menu the letters may have to be learnt again, and the line begins once more.
+        self.disturbed |= is_echo;
         let may_be_menu = !self.is_typed(&text) && self.typed >= USUAL && !is_echo;
         if may_be_menu {
             self.behind.extend(self.last.take().map(|(letters, _)| letters));
@@ -283,6 +285,9 @@ mod tests {
             play.said[3..],
             ["The harbour was quiet.", "Nobody had lit the lamps.", "Empty slot.", "Empty slot."]
         );
+        // It was read badly at first, and begins again at once.
+        play.show(&LINE, false);
+        assert_eq!(play.said.len(), 7);
         // The menu itself may have been a line that was clicked to its end.
         play.show(&["Nobody else."], true);
         play.now += 4000;
