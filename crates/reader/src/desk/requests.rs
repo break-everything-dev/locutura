@@ -30,9 +30,12 @@ impl Desk {
                 question.done();
             }
 
-            Request::Targets => self.ask_world(question, |world| {
-                world.windows.targets().map(|targets| Answer::Targets { targets })
-            }),
+            Request::Targets => {
+                let ways = self.ways.clone();
+                self.ways.errands.run(move || {
+                    question.settle(ways.targets().map(|targets| Answer::Targets { targets }));
+                });
+            }
             Request::Watch { target, profile } => self.watch(question, target, profile),
             Request::Leave => {
                 self.leave();

@@ -113,7 +113,7 @@ impl Desk {
         self.later(
             &self.ways.errands,
             move |ways| {
-                let targets = ways.world.windows.targets().map_err(|error| error.to_string())?;
+                let targets = ways.targets().map_err(|error| error.to_string())?;
                 let target = targets
                     .into_iter()
                     .find(|target| target.id == id)
