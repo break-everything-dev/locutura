@@ -17,9 +17,13 @@ use serde::Deserialize;
 
 use crate::client::{Client, Outgoing, Question};
 use crate::desk::Message;
+use crate::runner::in_thread;
 
 /// The longest letter, in bytes. The largest profile has two million.
 const LONGEST: u64 = 8 * 1024 * 1024;
+/// So many clients at the same time. One window and a few commands are usual; whoever opens more than this has
+/// lost count, and each of them costs two threads.
+const MOST: usize = 32;
 /// How long clients get to hear the last words.
 const FAREWELL: Duration = Duration::from_secs(1);
 
@@ -67,7 +71,7 @@ impl Guests {
     /// Lets clients in until the program ends.
     pub fn receive(&self, door: Listener, desk: Sender<Message>) {
         let guests = self.clone();
-        thread::spawn(move || {
+        in_thread("doorman", move || {
             for stream in door.incoming() {
                 match stream {
                     Ok(stream) => guests.let_in(stream, desk.clone()),
@@ -88,18 +92,28 @@ impl Guests {
         {
             let mut guests = self.0.lock().unwrap_or_else(PoisonError::into_inner);
             guests.retain(|guest| !guest.client.is_lost());
+            if guests.len() >= MOST {
+                tracing::warn!("there are too many clients, so one more was turned away");
+                return;
+            }
             guests.push(Guest { client: client.clone(), gone });
         }
         let (mouth, writing) = (stream.clone(), client.clone());
-        thread::spawn(move || {
+        let writes = in_thread("to a client", move || {
             write(&mouth, &writing, &outbox);
             let _ = gone_in.send(());
         });
-        thread::spawn(move || {
-            read(&stream, &client, &desk);
+        let reading = client.clone();
+        let reads = writes
+            && in_thread("from a client", move || {
+                read(&stream, &reading, &desk);
+                reading.give_up();
+                reading.end();
+            });
+        if !reads {
             client.give_up();
             client.end();
-        });
+        }
     }
 
     /// Waits until everybody has heard everything, but not for long.
