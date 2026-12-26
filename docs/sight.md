@@ -41,6 +41,17 @@ of their outline if they have one, how wide a blank is, whether the script has b
 is in the box: a menu, a name. All of it is checked on complete pages, and learnt anew if it no longer fits.
 A second colour (a marked word) is missing the first time and seen from then on.
 
+**What is known is doubted as long as nothing legible comes of it.** The first letters that the reader sees
+may be those of the title of the game, and many games change their letters in the middle. So a page has to make
+sense: the recogniser is sure of it, no word is thirty letters long, and there are gaps in the ink where blanks
+were read. A page that does not is not said, because nonsense is worse than silence. Then the styles of earlier
+pages are tried, which costs next to nothing, and after that the detector is asked again: soon at first, later
+with pauses of up to ten seconds, but without end, and never twice for a picture that stays the same.
+
+**Something may lie on the box**: a list of old lines, a menu for saving. If a game types its texts, whatever is
+there all at once and in another place than the first line of a page is none. The look is empty then, and the line
+is there again when the menu has gone.
+
 A short first line may be a name. It is believed to be one if it stands apart from the rest, or if there was
 one in the same place on the page before. Reading a name aloud once does less harm than leaving out a line.
 
@@ -52,13 +63,29 @@ A `Look` comes only when something is new, and always holds the whole page as fa
 
 - A word that is still being typed never appears by halves. The last word of the page has `whole: false`,
   because nothing shows that it will not go on.
-- `still` means that the ink has not grown for the time of three letters, 120 ms at least. A sign for "next"
-  that blinks does not change that.
+- `still` means that the ink has not grown for the time of three letters, 120 ms at least. If a text that is typed
+  ends without a full stop or another mark, it gets 400 ms, because games stutter in the middle of words; and up to
+  a second if this one has been seen to stand still for longer. A sign for "next" that blinks changes nothing.
 - `fresh_page` comes from the ink, so the same words twice are two pages. A box that only blinks is none.
 - `SeenWord::since` is the moment at which the last letter of the word appeared on the screen.
 
 The reader wants every picture that differs, and one more look at the moment that `BoxReader::due` names.
 If text runs over the edges of the box, `BoxReader::wider` proposes a larger one.
+
+## The rest of the picture
+
+`SceneWords` looks for sounds, titles, places and options, and leaves out what belongs to the program:
+
+- **Rows of buttons**: three short labels beside each other, one of which is a word like "Save" or "Auto". Their
+  place is remembered, so one of them alone, or misread, is not told either.
+- **Menus and lists**: five labels at equal distances, four buttons in a list, nine texts or a page full of text.
+  Then nothing at all is told, and what was there before counts as still there.
+- **What stood there at the first look**, except for options.
+- **Small words in the middle of the scene**, numbers, and single words that are read differently when a little
+  more of the picture around them is shown: the spiral of a notebook looks like "story".
+
+`AreaFinder` looks for the text box, or for a page full of text (`Proposal::is_page`). While a menu is shown it
+proposes nothing. `find_better` keeps the areas that are used now as long as they hold the text and the name.
 
 ## How well it works
 
@@ -140,6 +167,8 @@ At the level `debug`, the reader says in the log what it learns and why it takes
 - **Fonts with odd gaps.** Where a blank is hardly wider than the gaps between letters, or a gap after `f`
   or `l` is as wide as a blank, two words run together or one falls apart. This is the most common mistake
   that is left.
+- **Menus on top of the box in games that show their texts all at once.** Nothing tells them from a page there.
+- **The first two lines of a page full of text** are taken for a box at the top of the screen.
 - **The first page.** Until it is complete, sizes and colours are guesses. Handwriting and pixel fonts may
   be misread on it.
 - **Dots.** `...` is sometimes read as `..`. A page of nothing but dots is not seen at all.

@@ -1,7 +1,7 @@
 use locutura_core::Kind;
 
 use super::Sighting;
-use crate::layout::{Row, stacks};
+use crate::layout::{Row, Stack, stacks};
 
 /// Text that is higher than this, as a part of the height of the picture, is there to be seen at once.
 pub(super) const LARGE: f32 = 0.045;
@@ -28,6 +28,8 @@ pub(super) enum Guess {
 pub(super) fn guesses(sightings: &[Sighting], width: f32, height: f32, waits: bool) -> Vec<Guess> {
     /// As a part of the height of the picture.
     const SMALL: f32 = 0.022;
+    /// Options that are not centred are shorter than this, as a part of the width.
+    const LONGEST_OPTION: f32 = 0.33;
     /// So sure the recogniser has to be of a word or two, from 0 to 1.
     const SURE: f32 = 0.85;
 
@@ -45,7 +47,11 @@ pub(super) fn guesses(sightings: &[Sighting], width: f32, height: f32, waits: bo
     let is_option = |row: &Row| {
         let spread = spread_out(&[*row]);
         let list = lists.iter().find(|list| list.rows.contains(&spread[0]));
-        list.is_some_and(|list| list.rows.len() > 1 && list.rows.iter().all(in_the_middle))
+        // The lines of a page begin at the same place and are long.
+        let is_page = |list: &Stack| {
+            !list.is_centred() && list.rows.iter().any(|row| row.width() > LONGEST_OPTION * width)
+        };
+        list.is_some_and(|list| list.rows.len() > 1 && list.rows.iter().all(in_the_middle) && !is_page(list))
     };
     let guess = |(row, sighting): (&Row, &Sighting)| {
         let is_level = sighting.region.is_level();
