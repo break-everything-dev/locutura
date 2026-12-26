@@ -260,6 +260,8 @@ pub fn downloads(here: bool) -> Vec<Download> {
         licence: licence.into(),
         here,
         essential,
+        // As in the download for players: what reads the letters comes with the program.
+        shipped: here && essential,
     };
     vec![
         download(

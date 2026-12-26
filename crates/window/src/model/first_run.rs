@@ -138,9 +138,19 @@ fn origins(known: &Known) -> String {
     if hosts.is_empty() { "the internet".into() } else { list(&hosts) }
 }
 
+/// The steps that there are to take. Players get everything together with the program, and are not sent to
+/// fetch what they have. Whoever has fetched something keeps the step, ticked off.
+fn steps(known: &Known) -> Vec<Step> {
+    let nothing_said_yet = known.engines.is_empty() && known.downloads.is_empty();
+    let all_shipped = Step::Voices.done(known) && known.downloads.iter().all(|one| one.shipped || !one.here);
+    let without_voices = nothing_said_yet || all_shipped;
+    STEPS.into_iter().filter(|step| *step != Step::Voices || !without_voices).collect()
+}
+
 /// What the page shows while somebody is at a step, counted from 0.
 pub fn view(known: &Known, at: usize) -> View {
-    let step = STEPS[at.min(STEPS.len() - 1)];
+    let steps = steps(known);
+    let step = steps[at.min(steps.len() - 1)];
     let entry =
         |one: &Step| Entry { key: one.key(), title: one.title(), done: one.done(known), open: *one == step };
     let downloads = if step == Step::Voices { needed_first(known) } else { Vec::new() };
@@ -151,7 +161,7 @@ pub fn view(known: &Known, at: usize) -> View {
         .map(|download| download.bytes)
         .sum();
     View {
-        steps: STEPS.iter().map(entry).collect(),
+        steps: steps.iter().map(entry).collect(),
         step: step.key(),
         title: step.title(),
         words: step.words(known),
@@ -172,8 +182,8 @@ pub fn view(known: &Known, at: usize) -> View {
 }
 
 /// How many steps there are.
-pub const fn length() -> usize {
-    STEPS.len()
+pub fn length(known: &Known) -> usize {
+    steps(known).len()
 }
 
 #[cfg(test)]
@@ -201,6 +211,7 @@ mod tests {
                 licence: "MIT".into(),
                 here: false,
                 essential: false,
+                shipped: false,
             }],
             ..Known::default()
         }
@@ -212,6 +223,18 @@ mod tests {
         assert!(view.words.contains("example.org"), "{}", view.words);
         assert_eq!(view.fetch, "Fetch 86 MB");
         assert!(!view.done);
+    }
+
+    #[test]
+    fn whoever_gets_everything_with_the_program_begins_with_the_game() {
+        let mut known = known();
+        known.engines[0].ready = true;
+        (known.downloads[0].here, known.downloads[0].shipped) = (true, true);
+        let keys = |known: &Known| view(known, 0).steps.iter().map(|one| one.key).collect::<Vec<_>>();
+        assert_eq!(keys(&known), ["game", "box", "listen"]);
+        assert_eq!((view(&known, 0).step, length(&known)), ("game", 3));
+        known.downloads[0].shipped = false;
+        assert_eq!(keys(&known).len(), 4, "a step that somebody has taken does not vanish under their feet");
     }
 
     #[test]

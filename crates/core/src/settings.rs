@@ -43,6 +43,9 @@ pub struct Reading {
     pub names: bool,
     /// Read the options when there is something to choose.
     pub choices: bool,
+    /// Read with a smaller network, for weak computers: a fifth of the load, and more mistakes. It knows no
+    /// Japanese.
+    pub light: bool,
 }
 
 /// What happens to a line that is still being spoken when the next one appears.
@@ -180,6 +183,7 @@ impl Default for Reading {
             narration: true,
             names: false,
             choices: true,
+            light: false,
         }
     }
 }

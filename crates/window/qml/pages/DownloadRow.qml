@@ -53,7 +53,7 @@ Item {
             }
 
             Words {
-                text: "On this computer"
+                text: entry.row.whence
                 font: Theme.smallStrong
                 color: Theme.good
             }
@@ -88,7 +88,7 @@ Item {
     Button {
         id: action
 
-        visible: entry.buttons
+        visible: entry.buttons && (!entry.row.here || entry.row.can_go)
         x: entry.narrow ? 0 : parent.width - width
         y: entry.narrow ? words.height + Theme.gap2 : 0
         symbol: entry.row.here ? "trash-2" : entry.row.coming ? "x" : "download"

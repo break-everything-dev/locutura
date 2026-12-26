@@ -1,17 +1,18 @@
 //! The real world: the windows of this computer, its loudspeakers, the internet, and the engines.
 
-use std::env;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use crossbeam_channel::Sender;
 use locutura_audio::{AudioError, Loudspeaker, Output, Sounding};
 use locutura_casting::Web;
+use locutura_core::{Area, Areas, Kind, Look, Moment, Picture};
 use locutura_onnx::Runtime;
 use locutura_platform::{Camera, OnScreen, PlatformError, Shortcut, Target};
+use locutura_sight::{ModelPaths, SceneWords};
 use locutura_speech::{Engine, SpeechError, catalogue};
 
-use crate::downloads::{self, Packages, library_name, packages};
+use crate::downloads::{self, Packages, library_name, packages, shipped_folder};
 use crate::rehearsal::NobodyListens;
 use crate::world::{
     AreaFinder, BoxReader, EngineCard, Failure, Key, Keys, SceneReader, Sight, Sound, Speech, Windows, World,
@@ -20,11 +21,9 @@ use crate::world::{
 /// The world as it is. Files are fetched into `models`. If it is `silent`, nothing is played, but everything
 /// takes as long as if it were.
 pub fn world(models: PathBuf, silent: bool) -> World {
-    let beside = env::current_exe().ok().map(|program| program.with_file_name(library_name()));
-    let library = beside.filter(|library| library.is_file());
-    let shop = Packages::new(models, packages(library.is_some()), Box::new(downloads::Web::new()));
-    let shop = Arc::new(shop);
-    let files = Arc::new(Files { library, shop: shop.clone() });
+    let web = Box::new(downloads::Web::new());
+    let shop = Arc::new(Packages::new(models, shipped_folder(), packages(), web));
+    let files = Arc::new(Files(shop.clone()));
     World {
         windows: Arc::new(Desktop),
         sight: files.clone(),
@@ -74,29 +73,20 @@ impl Sound for Loudspeakers {
 }
 
 /// Everything that needs files: the library, the networks for reading and the voices.
-struct Files {
-    /// ONNX Runtime, if it lies beside the program, as it does after an installation.
-    library: Option<PathBuf>,
-    shop: Arc<Packages>,
-}
+struct Files(Arc<Packages>);
 
 impl Files {
     /// ONNX Runtime, wherever it is.
     fn library(&self) -> Option<PathBuf> {
-        let fetched = || Some(self.shop.complete(downloads::LIBRARY)?.join(library_name()));
-        self.library.clone().or_else(fetched)
+        Some(self.0.complete(downloads::LIBRARY)?.join(library_name()))
     }
 
     /// The folder of an engine, or what has to be fetched before it can speak.
     fn folder(&self, engine: &str, needs_files: bool) -> Result<PathBuf, &'static str> {
-        if self.library().is_none() {
-            return Err(downloads::LIBRARY);
-        }
-        if !needs_files {
-            return Ok(PathBuf::new());
-        }
         let known = catalogue().iter().find(|info| info.id == engine).map_or("", |info| info.id);
-        self.shop.complete(known).ok_or(known)
+        // Its own files first. The library is essential, so clients offer it in any case.
+        let folder = if needs_files { self.0.complete(known).ok_or(known)? } else { PathBuf::new() };
+        self.library().map(|_| folder).ok_or(downloads::LIBRARY)
     }
 }
 
@@ -121,16 +111,67 @@ impl Speech for Files {
     }
 }
 
+impl Files {
+    /// The library and the networks for reading, if they are here.
+    fn sight(&self, light: bool) -> Result<Option<(Runtime, ModelPaths)>, Failure> {
+        let (Some(library), Some(folder)) = (self.library(), self.0.complete(downloads::READING)) else {
+            return Ok(None);
+        };
+        // The network that finds text needs 150 MB for a moment, once in a while. They must not be kept.
+        Ok(Some((Runtime::open(&library)?.frugal(), downloads::reading_paths(&folder, light))))
+    }
+}
+
 impl Sight for Files {
-    fn box_reader(&self) -> Result<Option<Box<dyn BoxReader>>, Failure> {
-        Ok(None)
+    fn box_reader(&self, light: bool) -> Result<Option<Box<dyn BoxReader>>, Failure> {
+        let Some((runtime, paths)) = self.sight(light)? else { return Ok(None) };
+        Ok(Some(Box::new(locutura_sight::BoxReader::open(&runtime, &paths)?)))
     }
 
     fn area_finder(&self) -> Result<Option<Box<dyn AreaFinder>>, Failure> {
-        Ok(None)
+        let Some((runtime, paths)) = self.sight(true)? else { return Ok(None) };
+        Ok(Some(Box::new(locutura_sight::AreaFinder::open(&runtime, &paths.detector)?)))
     }
 
     fn scene_reader(&self) -> Result<Option<Box<dyn SceneReader>>, Failure> {
-        Ok(None)
+        // What is written on a picture is large and short. The small network does for that.
+        let Some((runtime, paths)) = self.sight(true)? else { return Ok(None) };
+        Ok(Some(Box::new(SceneWords::open(&runtime, &paths)?)))
+    }
+}
+
+impl BoxReader for locutura_sight::BoxReader {
+    fn look(&mut self, text: &Picture, name: Option<&Picture>, at: Moment) -> Result<Option<Look>, Failure> {
+        Ok(self.look(text, name, at)?)
+    }
+
+    fn due(&self) -> Option<Moment> {
+        self.due()
+    }
+
+    fn trouble(&self) -> Option<String> {
+        self.trouble().map(|trouble| trouble.to_string())
+    }
+
+    fn wider(&self, now: Area) -> Option<Area> {
+        self.wider(now)
+    }
+}
+
+impl AreaFinder for locutura_sight::AreaFinder {
+    fn find(&mut self, picture: &Picture) -> Result<Option<(Areas, f32)>, Failure> {
+        Ok(self.find(picture)?.map(|proposal| (proposal.areas, proposal.confidence)))
+    }
+}
+
+impl SceneReader for SceneWords {
+    fn look(
+        &mut self,
+        picture: &Picture,
+        areas: &Areas,
+        waits: bool,
+    ) -> Result<Vec<(Kind, String)>, Failure> {
+        let words = self.look(picture, areas, waits)?;
+        Ok(words.into_iter().map(|word| (word.kind, word.text)).collect())
     }
 }

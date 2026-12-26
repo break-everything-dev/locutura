@@ -53,6 +53,10 @@ pub struct Row {
     pub button: String,
     /// Whether it is on this computer.
     pub here: bool,
+    /// "On this computer", or that it came with Locutura. Empty if it is not here.
+    pub whence: &'static str,
+    /// Whether it can be deleted. What came with Locutura goes with Locutura.
+    pub can_go: bool,
     /// Whether Locutura cannot do without it.
     pub essential: bool,
     /// Whether it is on its way.
@@ -132,6 +136,12 @@ pub fn row(known: &Known, download: &Download) -> Row {
         licence: download.licence.clone(),
         button: if trouble.is_empty() { format!("Fetch {}", size(download.bytes)) } else { "Go on".into() },
         here: download.here,
+        whence: match (download.here, download.shipped) {
+            (false, _) => "",
+            (true, true) => "Came with Locutura",
+            (true, false) => "On this computer",
+        },
+        can_go: download.here && !download.shipped,
         essential: download.essential,
         coming,
         share: *done as f64 / total as f64,
@@ -174,6 +184,7 @@ mod tests {
             licence: "MIT".into(),
             here,
             essential,
+            shipped: false,
         };
         Known {
             engines: vec![engine("fine", false), engine("small", false)],
@@ -191,6 +202,17 @@ mod tests {
         let row = &view(&known()).downloads[1];
         assert_eq!((row.origin.as_str(), row.button.as_str()), ("86 MB from example.org", "Fetch 86 MB"));
         assert_eq!(view(&known()).engines[1].lacks, "Needs “fine-voices”, 86 MB.");
+    }
+
+    #[test]
+    fn what_came_with_locutura_cannot_be_deleted_and_says_so() {
+        let mut known = known();
+        known.downloads[0].shipped = true;
+        let row = &view(&known).downloads[0];
+        assert_eq!((row.whence, row.can_go), ("Came with Locutura", false));
+        known.downloads[0].shipped = false;
+        let row = &view(&known).downloads[0];
+        assert_eq!((row.whence, row.can_go), ("On this computer", true));
     }
 
     #[test]

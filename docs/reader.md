@@ -54,7 +54,8 @@ not those on the first page, while the letters of the game are still being learn
 ## The second pass
 
 Only while the text box is at rest is the whole picture looked at: at once, once more after 0.3 s to be sure,
-then every second and later every four, and only if it has changed. What is found is said by the narrator behind
+then every second and later every four, and only if something outside the text box has changed: a mark that
+blinks in the box is no reason. If the player wants every new scene described, this is when it is noticed. What is found is said by the narrator behind
 the line that is on the screen, or before the next one if the box is empty, and it is cut together with that line.
 
 If "next" is to be pressed, that waits until the picture has been looked at twice. Otherwise Enter
@@ -82,12 +83,15 @@ clients can offer to do it.
 
 | Where | What |
 |---|---|
-| beside the program | ONNX Runtime (`onnxruntime.dll`, `libonnxruntime.so`), if the installer has brought it |
-| `models/onnxruntime` in the data folder | the same, if it was fetched. That is for those who build Locutura themselves |
-| `models/…` | networks and voices |
+| `files/…` beside the program | what came with it, a folder for each package: `onnxruntime`, `reading`, `phonon`. Nothing is written there |
+| `models/…` in the data folder | the same packages, if they were fetched, laid out in the same way |
 | `profiles`, `settings.toml` | [profiles.md](profiles.md) |
 | `reader.lock` | keeps a second reader away from the same files |
 | `locutura.log`, `locutura.old.log` | warnings, at most 1 MB together. `LOCUTURA_LOG=off`, `info` or `debug` changes how much |
+
+A download of Locutura brings all packages along, so it works without the internet. Those who build it themselves
+fetch them with `locutura fetch onnxruntime reading phonon`. To pack them, set `LOCUTURA_HOME` to an empty folder,
+fetch, `locutura quit`, and copy the folders in `models` to `files`.
 
 Nothing is fetched unless a client asks for it. Every file is pinned by revision and SHA-256
 (`downloads/list.rs`) and has its name only after it has been checked. What has come before the connection broke is
@@ -101,6 +105,29 @@ The log never contains the text of a game, the title of a window or a path, unle
 One JSON object in each line, as `crates/protocol` describes. The first letter has to be `Hello` with the right
 version. Only the current user can connect: on Windows the pipe has rights for nobody else, elsewhere the
 socket has the mode 0600. A client that lets 256 lines lie about is given up.
+
+## What it costs
+
+`locutura bench` plays the made-up game to the whole reader at true speed, with the real networks and voices,
+and measures. Nothing but the window and the loudspeaker is made up, and drawing the game is not counted. On a two-core
+test machine without a graphics card, with somebody who listens to every line before going on:
+
+| | Phonon, large network | Chotu, small network (`--engine chotu --light`) | Budget |
+|---|---|---|---|
+| From the last letter of a clause to its first sound | 204 to 228 ms in three runs, nine of ten below 292 | 166 ms, nine of ten below 207 | 250 |
+| Missed, wrong or extra words, of 290 | 0 | 0 | |
+| While it plays | 19 % of one core | 6 % | 35 %, 12 % |
+| While nothing happens | 0.2 % | 0.2 % | 0.5 % |
+| Memory | 230 to 253 MB | 122 MB | 450 MB, 150 MB |
+
+In auto-play over a picture that moves, where the voice never stops, it is 31 % of one core.
+
+Of these about 60 are Phonon's, whose first tenth of a second is silence that has to be computed and is
+thrown away, and 25 those of resampling, mixing and the sound card's rhythm. The rest is certainty: the next letter has
+to come behind the blank, and the ink has to stand still for 50 ms.
+
+`scripts/check-whole.sh` measures the same, then has the installed program read the game from its real window. CI does
+that on Windows and on Linux.
 
 ## Rehearsals
 

@@ -70,7 +70,7 @@ impl qobject::Welcome {
     }
 
     fn next(mut self: Pin<&mut Self>) {
-        if self.step + 1 == length() {
+        if self.step + 1 >= length(&hub().known()) {
             return self.finish();
         }
         self.as_mut().rust_mut().step += 1;
@@ -78,7 +78,8 @@ impl qobject::Welcome {
     }
 
     fn go_to(mut self: Pin<&mut Self>, step: i32) {
-        self.as_mut().rust_mut().step = usize::try_from(step).unwrap_or_default().min(length() - 1);
+        self.as_mut().rust_mut().step =
+            usize::try_from(step).unwrap_or_default().min(length(&hub().known()) - 1);
         self.renew();
     }
 

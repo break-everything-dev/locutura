@@ -185,6 +185,13 @@ Item {
             compare(nameless.map(item => String(item)), []);
         }
 
+        function test_symbols_come_out_of_the_compiler_as_they_went_in() {
+            begin("playing", true);
+            const symbols = all(main.window.contentItem).filter(item => item instanceof Icon);
+            verify(symbols.length > 5);
+            compare(symbols.filter(item => item.text.length !== 1).map(item => item.name), []);
+        }
+
         function test_nothing_is_cut_off_with_large_letters_data() {
             const rows = [];
             for (const page of ["play", "cast", "voices", "settings"]) {

@@ -24,7 +24,7 @@ impl Knowing {
 }
 
 impl Sight for Knowing {
-    fn box_reader(&self) -> Result<Option<Box<dyn BoxReader>>, Failure> {
+    fn box_reader(&self, _: bool) -> Result<Option<Box<dyn BoxReader>>, Failure> {
         Ok(Some(Box::new(KnowsBox::nothing(self.game.clone()))))
     }
 
@@ -98,6 +98,10 @@ impl BoxReader for KnowsBox {
     }
 
     fn trouble(&self) -> Option<String> {
+        None
+    }
+
+    fn wider(&self, _: Area) -> Option<Area> {
         None
     }
 }

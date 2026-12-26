@@ -1528,6 +1528,7 @@ dependencies = [
  "locutura-core",
  "locutura-protocol",
  "locutura-reader",
+ "locutura-testkit",
  "serde",
  "serde_json",
  "tempfile",
@@ -1586,6 +1587,7 @@ name = "locutura-platform"
 version = "0.1.0"
 dependencies = [
  "crossbeam-channel",
+ "libc",
  "locutura-core",
  "memmap2",
  "rustix 1.1.7",
@@ -1620,6 +1622,7 @@ dependencies = [
  "locutura-onnx",
  "locutura-platform",
  "locutura-protocol",
+ "locutura-sight",
  "locutura-speech",
  "locutura-testkit",
  "png",

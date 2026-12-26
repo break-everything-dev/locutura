@@ -24,7 +24,7 @@ on when the terminal is closed.
 | Voices | `cast`, `voice NAME --hear`, `--next`, `--woman`, `--man`, `--younger`, `--older`, `--set VOICE`, `engines`, `voices`, `say TEXT` |
 | Files | `downloads`, `fetch [NAME…]`, `discard NAME` |
 | Settings | `settings`, `settings KEY`, `settings KEY VALUE`, `key set`, `devices`, `hosts` |
-| The reader | `service [--silent]`, `quit`, `uninstall [--keep-profiles]` |
+| The reader | `service [--silent]`, `bench`, `quit`, `uninstall [--keep-profiles]` |
 
 **Areas** are four numbers from 0 to 1: left, top, width and height in parts of the picture, so that they fit
 every resolution. `areas picture game.png` saves a picture to measure them on, and `areas try` says what would be
@@ -33,6 +33,13 @@ read there.
 **Settings** have the names that `settings` prints, such as `reading.press_next`. Switches take `true` and `false`.
 `reading.on_next` takes `stop`, `finish_sentence` and `finish_all`; `scene.describe` takes `on_request` and `on_change`;
 `assistant.kind` takes `none`, `ollama` and `compatible`; `window.theme` takes `system`, `light` and `dark`.
+
+**`fetch`** asks no questions and works without a terminal. Without names it takes what nothing works without.
+What came with the program is there already and cannot be discarded.
+
+**`bench`** plays a made-up game to the reader for two to four minutes and says how long you wait for the voice, how
+many words are lost and what it costs. `--auto 1500` lets the game go on by itself, `--moving` moves the picture
+behind the text, `--light` reads with the small network.
 
 ## For other programs
 

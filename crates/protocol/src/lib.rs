@@ -504,6 +504,9 @@ pub struct Download {
     pub licence: String,
     /// Whether it is on this computer.
     pub here: bool,
+    /// Whether it came with the program, so that it cannot be deleted by itself.
+    #[serde(default)]
+    pub shipped: bool,
     /// Whether Locutura cannot do without it.
     pub essential: bool,
 }

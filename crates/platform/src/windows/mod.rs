@@ -18,7 +18,7 @@ pub use pipes::{hang_up, only_this_user};
 #[cfg(test)]
 pub use shortcuts::press;
 pub use shortcuts::{Listening, listen};
-pub use threads::{processor_time, set_up_process, step_back};
+pub use threads::{memory_in_use, processor_time, set_up_process, step_back};
 
 /// Turns what Windows says into one of our errors.
 fn failed(what: &'static str) -> impl Fn(windows::core::Error) -> PlatformError {
