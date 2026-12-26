@@ -507,7 +507,9 @@ fn what_was_learnt_from_the_title_of_the_game_does_not_stay() {
     let mut play = Play::new();
     let mut sheet = play.around.clone();
     sheet.write(LEFT, 60, "Calder Point", title());
+    sheet.write(LEFT, 140, "Special edition", play.pen);
     play.show_sheet(&sheet, 3000);
+    assert!(play.looks.iter().all(Look::is_empty), "a title is not the story: {}", play.said());
     // The title goes, and the picture behind it changes for a while.
     for shade in 0..60 {
         play.show_sheet(&Sheet::new(900, 200, [70, 30, 30 + shade]), 50);
@@ -537,6 +539,22 @@ fn a_row_of_buttons_that_is_there_first_is_not_taken_for_the_text() {
         play.show("", 400);
         assert_eq!(play.said(), "");
     }
+}
+
+#[test]
+fn a_page_of_dots_teaches_nothing() {
+    let mut play = Play::known();
+    for text in ["One line of the story,", "and one more of it,", "and the third one."] {
+        play.type_text(text);
+        play.show(text, 1000);
+    }
+    let mut sheet = play.around.clone();
+    // The detector sees something small, and so the reader thinks that it knows new letters.
+    sheet.write(LEFT, 40, "nnnnnnn", Pen { size: 12, ..play.pen });
+    play.show_sheet(&sheet, 2500);
+    play.type_text("Does anyone use a front door?");
+    play.show("Does anyone use a front door?", 1500);
+    assert_eq!(play.said(), "Does anyone use a front door?~");
 }
 
 #[test]
@@ -612,6 +630,15 @@ fn a_menu_that_lies_on_the_box_is_not_read() {
     assert!(play.looks.iter().all(Look::is_empty));
     play.show("Then she opened the menu.", 1000);
     assert_eq!(play.said(), "Then she opened the menu.~");
+}
+
+#[test]
+fn a_sentence_of_long_words_is_said_all_the_same() {
+    let mut play = Play::known();
+    let text = "Extraordinary circumstances necessitate\nunconventional countermeasures.";
+    play.type_text(text);
+    play.show(text, 2000);
+    assert_eq!(play.said(), text.replace('\n', " / ") + "~");
 }
 
 #[test]

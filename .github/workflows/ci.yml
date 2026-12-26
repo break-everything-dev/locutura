@@ -134,8 +134,16 @@ jobs:
           archives: qtbase qtdeclarative ${{ runner.os == 'Linux' && 'icu' || '' }}
           cache: true
       - if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libgl1-mesa-dev libegl1 libfontconfig1 libxkbcommon0
+        run: >-
+          sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libgl1-mesa-dev libegl1 libfontconfig1
+          libxkbcommon0 xvfb openbox imagemagick libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1
+          libxcb-xinerama0 libxcursor1 libxi6
+      - if: runner.os == 'Windows'
+        name: Make the screen as large as people have it
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - run: scripts/check.sh window
+      - run: scripts/check-desktop.sh pictures/desktop
       # The pages as they look on this system, to be looked at by people.
       - run: cargo run --locked -p locutura-window --example photograph -- pictures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

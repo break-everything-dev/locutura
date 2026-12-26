@@ -9,7 +9,7 @@ use tracing::debug;
 
 use crate::SightError;
 use crate::ink::{Finder, Ink, Style, Typing, USUAL_BLANK};
-use crate::layout::{InBox, Kind, Row, without_buttons};
+use crate::layout::{InBox, Kind, Row, is_title, without_buttons};
 use crate::networks::{Networks, Region};
 use crate::page::is_blankless;
 use crate::style::{Blanks, learn_ink, learn_size};
@@ -42,6 +42,15 @@ pub(super) enum Checked {
     Strange,
 }
 
+/// What the first look at a box has shown.
+#[derive(Debug)]
+pub(super) struct Begun {
+    pub(super) style: Style,
+    pub(super) layout: InBox,
+    /// Whether it seems to be the title of the game and not the story.
+    pub(super) is_title: bool,
+}
+
 /// What a second look at letters has shown that make no sense.
 #[derive(Debug)]
 pub(super) enum Doubted {
@@ -60,12 +69,12 @@ impl Lessons {
         picture: &Picture,
         finder: &mut Finder,
         networks: &mut impl Networks,
-    ) -> Result<Option<(Style, InBox)>, SightError> {
+    ) -> Result<Option<Begun>, SightError> {
         let (regions, buttons) = without_buttons(networks.find(picture, LONGEST)?, picture.height() as f32);
         let Some(style) = learn(picture, &regions, finder) else { return Ok(None) };
         *self = Self::default();
         debug!(?style, "learnt how the letters look");
-        Ok(Some((style, InBox::of(&regions, buttons))))
+        Ok(Some(Begun { style, layout: InBox::of(&regions, buttons), is_title: is_title(&regions) }))
     }
 
     /// Looks again at letters of which no page has come. A style is only given up for one that fits this
@@ -79,6 +88,8 @@ impl Lessons {
     ) -> Result<Doubted, SightError> {
         /// So much better, from 0 to 1, another style has to fit than one that has proven itself.
         const BETTER: f32 = 0.1;
+        /// So many blanks tell something.
+        const TELLING: usize = 4;
         /// This part of the text at least is seen with the right style.
         const SEEN: f32 = 0.6;
 
@@ -86,18 +97,23 @@ impl Lessons {
         let Some(now) = learn(picture, &regions, finder) else { return Ok(Doubted::Nothing) };
         let layout = InBox::of(&regions, buttons);
         let rows: Vec<Row> = regions.iter().filter(|region| region.is_level()).map(Row::from).collect();
+        if !says_something(&rows, picture, networks)? {
+            // Three dots, or something in the picture behind the box.
+            return Ok(Doubted::Nothing);
+        }
         let read = read_blanks(&rows, picture, style, networks)?;
-        let fits = if read.is_empty() {
+        let is_alike = looks_like(&now, style);
+        let fits = if read.iter().map(|(_, blanks)| blanks).sum::<usize>() < TELLING {
             // Too short to count blanks. Whoever sees the ink sees the letters.
             finder.find(picture, style, Typing::Rests);
             let width = rows.iter().map(Row::width).sum::<f32>();
-            is_proven && ink_in(&rows, finder) as f32 > SEEN * width
+            is_alike || (is_proven && ink_in(&rows, finder) as f32 > SEEN * width)
         } else {
             let (known, now) = (misfit(&read, picture, style, finder), misfit(&read, picture, &now, finder));
             debug!(known, now, "how well the styles fit");
-            if is_proven { known < now + BETTER } else { known < now }
+            known < now + if is_proven || is_alike { BETTER } else { 0.0 }
         };
-        if fits || (!is_proven && looks_like(&now, style) && read.is_empty()) {
+        if fits {
             return Ok(Doubted::Confirmed(layout));
         }
         debug!(?now, "the letters look different than was thought");
@@ -277,6 +293,29 @@ fn learn(picture: &Picture, regions: &[Region], finder: &mut Finder) -> Option<S
 /// Whether letters of one style can be found with the other one.
 fn looks_like(one: &Style, other: &Style) -> bool {
     !one.inks[0].is_other_than(other.inks[0]) && (0.9..1.1).contains(&(one.em / other.em))
+}
+
+/// Whether there are letters on any of these lines that can be read.
+fn says_something(
+    lines: &[Row],
+    picture: &Picture,
+    networks: &mut impl Networks,
+) -> Result<bool, SightError> {
+    const LETTERS: usize = 3;
+    /// From 0 to 1.
+    const LEGIBLE: f32 = 0.7;
+
+    let mut longest: Vec<&Row> = lines.iter().collect();
+    longest.sort_by(|one, other| other.width().total_cmp(&one.width()));
+    for line in longest.into_iter().take(3) {
+        let Some(area) = line.area(picture) else { continue };
+        let reading = networks.read(picture, area)?;
+        let letters = reading.letters.iter().filter(|letter| letter.glyph.is_alphanumeric()).count();
+        if letters >= LETTERS && reading.confidence() >= LEGIBLE {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// How many blanks the recogniser sees in a few lines that are long enough to tell.
