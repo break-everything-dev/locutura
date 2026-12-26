@@ -2,9 +2,6 @@
 
 ## Unreleased
 
-- A page on which there is nothing but "...", "!?" or a dash no longer stops hands-free play: nobody says it, the panel
-  shows it, and "next" is pressed after the usual pause. "!" and "?" alone are no longer read as "1" and "7".
-
 ## 0.1.0
 
 The first version. Unpack it, start `locutura-window`, choose your game.

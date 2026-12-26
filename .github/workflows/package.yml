@@ -70,7 +70,7 @@ jobs:
       # What the changelog says about this version is what the release says.
       - run: |
           version=${GITHUB_REF_NAME#v}
-          sed -n "/^## $version/,/^## /p" CHANGELOG.md | sed '1d;$d' > notes.md
+          awk -v version="$version" '/^## / { here = ($2 == version); next } here' CHANGELOG.md > notes.md
           gh release create "$GITHUB_REF_NAME" --title "Locutura $version" --notes-file notes.md dist/*
         env:
           GH_TOKEN: ${{ github.token }}
