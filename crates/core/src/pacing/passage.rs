@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use crate::{Kind, PassageId, Utterance};
+use crate::{Kind, Moment, PassageId, Utterance};
 
 /// Pieces of one sentence are said in one go up to this number of letters.
 const LONGEST: usize = 220;
@@ -31,6 +31,8 @@ pub(super) struct Passage {
     /// Whether the player has to do something that no voice has told them about: choose, or read.
     pub(super) needs_player: bool,
     pub(super) pressed: bool,
+    /// Since when it could be left, if somebody has asked.
+    pub(super) over_since: Option<Moment>,
 }
 
 impl Passage {
@@ -46,6 +48,7 @@ impl Passage {
             again: false,
             needs_player: false,
             pressed: false,
+            over_since: None,
         }
     }
 
@@ -56,8 +59,13 @@ impl Passage {
                 self.next = self.lines.len();
             }
             self.pages.push(self.lines.len());
-            (self.needs_player, self.pressed) = (false, false);
+            (self.needs_player, self.pressed, self.over_since) = (false, false, None);
         }
+    }
+
+    /// Whether there is nothing to say on the page that is there.
+    pub(super) fn is_mute(&self) -> bool {
+        self.pages.last() == Some(&self.lines.len())
     }
 
     /// `wanted` is whether the player wants to hear this kind of text.
