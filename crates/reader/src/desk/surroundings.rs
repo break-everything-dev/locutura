@@ -9,6 +9,7 @@ use locutura_sight::Glance;
 
 use super::Desk;
 use super::games::key_if_any;
+use super::reading::EMPTY;
 use super::search::{Search, is_same};
 use super::troubles::Place;
 use super::watching::{Elsewhere, GoodLines};
@@ -88,7 +89,9 @@ impl Desk {
         if !looks_for_words {
             return game.scenery.done(now, game.box_rests);
         }
-        let (session, areas, waits) = (game.number, game.areas(), game.on_screen.is_some());
+        // Either a line is complete, or there is none and the player has to choose without a question.
+        let is_empty = game.empty_since.is_some_and(|since| now.since(since) >= EMPTY);
+        let (session, areas, waits) = (game.number, game.areas(), game.on_screen.is_some() || is_empty);
         self.order_scene(SceneOrder::Look { session, photo, areas, waits });
     }
 

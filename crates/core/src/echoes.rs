@@ -11,6 +11,10 @@ use crate::{Happening, Moment, PassageId, Utterance};
 
 /// So long the box has to have been empty. Between two lines games clear it for a moment at most.
 const AWAY: Duration = Duration::from_millis(500);
+/// Whatever takes longer to appear is typed.
+const TYPED: Duration = Duration::from_millis(100);
+/// After so many typed texts, one that is there at once is no line of the story but a menu on top of it.
+const USUAL: u32 = 3;
 /// One letter of so many may have been read in another way.
 const LETTERS_FOR_A_MISTAKE: usize = 12;
 
@@ -25,11 +29,15 @@ pub struct Echoes {
     current: Option<Current>,
     /// The box has moved, or the window has another size.
     disturbed: bool,
+    /// Texts that were typed.
+    typed: u32,
 }
 
 #[derive(Debug)]
 struct Current {
     passage: PassageId,
+    began: Moment,
+    is_typed: bool,
     words: Vec<String>,
     /// What is held back, while this may be an echo.
     held: Option<Vec<Utterance>>,
@@ -57,15 +65,17 @@ impl Echoes {
                 let may_be_echo = gone.is_some_and(|gone| disturbed || now.since(gone) >= AWAY);
                 let (held, say) =
                     if may_be_echo { (Some(utterances), Vec::new()) } else { (None, utterances) };
-                self.current = Some(Current { passage: *passage, words: Vec::new(), held });
+                let (began, is_typed) = (now, false);
+                self.current = Some(Current { passage: *passage, began, is_typed, words: Vec::new(), held });
                 say
             }
-            Happening::Clause { passage, text, .. } => {
+            Happening::Clause { passage, text, since, .. } => {
                 let Some(current) = self.current.as_mut().filter(|current| current.passage == *passage)
                 else {
                     return utterances;
                 };
                 current.words.extend(words(text));
+                current.is_typed |= since.since(current.began) >= TYPED;
                 let Some(mut held) = current.held.take() else { return utterances };
                 held.extend(utterances);
                 let before = self.before.as_ref().map_or(&[][..], |(words, _)| words);
@@ -88,7 +98,12 @@ impl Echoes {
             Happening::Gone { passage } => {
                 if let Some(current) = self.current.take_if(|current| current.passage == *passage) {
                     let is_echo = current.held.is_some();
-                    if (heard || is_echo) && !current.words.is_empty() {
+                    let is_menu = self.typed >= USUAL && !current.is_typed && !is_echo;
+                    self.typed += u32::from(current.is_typed);
+                    if is_menu && self.before.is_some() {
+                        // The line may still be there behind it.
+                        self.disturbed = true;
+                    } else if (heard || is_echo) && !current.words.is_empty() {
                         self.before = Some((current.words, now));
                     } else {
                         self.before = None;
@@ -127,6 +142,8 @@ mod tests {
     /// A voice that says what it is allowed to.
     #[derive(Default)]
     struct Play {
+        /// How long the game types.
+        types: u64,
         echoes: Echoes,
         now: u64,
         texts: u64,
@@ -153,6 +170,7 @@ mod tests {
             self.texts += 1;
             let passage = PassageId(self.texts);
             self.tell(&Happening::Began { passage, name: None }, None, false);
+            self.now += self.types;
             for clause in clauses {
                 let since = Moment::from_millis(self.now);
                 let (text, own_line) = ((*clause).to_owned(), false);
@@ -216,5 +234,26 @@ mod tests {
         play.echoes.disturb();
         play.show(&LINE, false);
         assert_eq!(play.said, LINE);
+    }
+
+    #[test]
+    fn a_menu_that_was_read_by_mistake_is_not_a_line_between_two() {
+        let mut play = Play { types: 800, ..Play::default() };
+        for line in ["Nobody came.", "Nobody left.", "It rained."] {
+            play.show(&[line], true);
+        }
+        play.show(&LINE, true);
+        play.types = 0;
+        play.show(&["Empty slot.", "Empty slot."], false);
+        play.show(&LINE, false);
+        assert_eq!(
+            play.said[3..],
+            ["The harbour was quiet.", "Nobody had lit the lamps.", "Empty slot.", "Empty slot."]
+        );
+        // Whoever goes back in the story wants to hear it again.
+        play.types = 800;
+        play.show(&["It stopped raining."], true);
+        play.show(&LINE, true);
+        assert_eq!(play.said.len(), 10);
     }
 }
