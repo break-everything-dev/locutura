@@ -20,7 +20,7 @@ use x11rb::{
 use crate::{Camera, OnScreen, PlatformError, Target, ranking::Candidate};
 
 pub use keys::press_next;
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub use shortcuts::press;
 pub use shortcuts::{Listening, listen};
 pub use threads::{memory_in_use, processor_time, set_up_process, step_back};
@@ -78,6 +78,12 @@ pub fn candidates() -> Result<Vec<Candidate>, PlatformError> {
 /// The window that has the keyboard.
 pub fn foreground() -> Result<Option<Candidate>, PlatformError> {
     window::Desktop::connect()?.foreground().map_err(failed("Looking for the window in front"))
+}
+
+/// All windows that are on the screen, from front to back.
+#[cfg(any(test, feature = "testing"))]
+pub fn on_show() -> Result<Vec<crate::Seen>, PlatformError> {
+    window::Desktop::connect()?.on_show().map_err(failed("Looking for windows"))
 }
 
 /// Opens a camera on a window.

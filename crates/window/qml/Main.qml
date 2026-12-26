@@ -1,9 +1,13 @@
 pragma ComponentBehavior: Bound
+import QtQml.Models
 import QtQuick
 import Locutura
 
 // The program: a connection to the reader, an icon next to the clock, and three windows, each of which
 // exists only while it can be seen. That keeps the program small while somebody plays.
+//
+// The windows are made by instantiators and not by loaders. A loader is an item, and Qt shows a window inside an
+// item only when that item is shown in a window itself. This one never is.
 Item {
     id: main
 
@@ -12,9 +16,9 @@ Item {
     property bool hidden: Application.arguments.includes("--hidden")
 
     readonly property alias shell: shell
-    readonly property MainWindow window: windows.item as MainWindow
-    readonly property Panel panel: panels.item as Panel
-    readonly property MarkingWindow marker: markers.item as MarkingWindow
+    readonly property MainWindow window: windows.object as MainWindow
+    readonly property Panel panel: panels.object as Panel
+    readonly property MarkingWindow marker: markers.object as MarkingWindow
 
     function openWindow(page: string) {
         windows.active = true;
@@ -57,11 +61,11 @@ Item {
         onTriggered: Qt.quit()
     }
 
-    Loader {
+    Instantiator {
         id: windows
 
         active: !main.hidden
-        sourceComponent: MainWindow {
+        delegate: MainWindow {
             shell: shell
             onMarkingWanted: main.mark()
             // Without an icon there would be no way back, so the window only becomes small.
@@ -70,11 +74,11 @@ Item {
         }
     }
 
-    Loader {
+    Instantiator {
         id: panels
 
         active: false
-        sourceComponent: Panel {
+        delegate: Panel {
             shell: shell
             onClosed: Qt.callLater(() => panels.active = false)
             onWindowWanted: page => main.openWindow(page)
@@ -82,11 +86,11 @@ Item {
         }
     }
 
-    Loader {
+    Instantiator {
         id: markers
 
         active: false
-        sourceComponent: MarkingWindow {
+        delegate: MarkingWindow {
             onFinished: Qt.callLater(() => markers.active = false)
         }
     }

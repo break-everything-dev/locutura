@@ -19,7 +19,7 @@ Window {
 
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | (unmanaged ? Qt.X11BypassWindowManagerHint : 0)
     color: "transparent"
-    title: "Locutura, panel"
+    title: "Panel" // The system adds our name.
     width: card.width
     height: Math.min(card.implicitHeight, Screen.height - 2 * Theme.gap5)
     visible: true

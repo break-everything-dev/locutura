@@ -8,6 +8,10 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[features]
+# Looking at the whole screen and pressing shortcuts, for tests on a real desktop.
+testing = []
+
 [dependencies]
 crossbeam-channel.workspace = true
 locutura-core.workspace = true

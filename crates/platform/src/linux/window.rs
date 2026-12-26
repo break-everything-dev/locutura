@@ -109,6 +109,38 @@ impl Desktop {
         }))
     }
 
+    /// All windows that are on the screen, from front to back.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn on_show(&self) -> Result<Vec<crate::Seen>, ReplyError> {
+        let front = self.in_front()?;
+        let mut seen = Vec::new();
+        for frame in self.link().query_tree(self.desk.root)?.reply()?.children.into_iter().rev() {
+            match self.seen(frame, front) {
+                Ok(window) => seen.extend(window),
+                Err(error) if super::is_gone(&error) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(seen)
+    }
+
+    /// What somebody in front of the screen sees of a window, or of the one that the window manager has put
+    /// into this frame.
+    #[cfg(any(test, feature = "testing"))]
+    fn seen(&self, frame: Window, front: Option<Window>) -> Result<Option<crate::Seen>, ReplyError> {
+        let mut inside = self.link().query_tree(frame)?.reply()?.children;
+        inside.push(frame);
+        for window in inside.into_iter().rev() {
+            let process = self.numbers(window, self.notes._NET_WM_PID, AtomEnum::CARDINAL)?;
+            if let ([process], Some(place)) = (&process[..], self.place(window)?) {
+                let title = self.text(window, self.notes._NET_WM_NAME, self.notes.UTF8_STRING)?;
+                let has_keyboard = front == Some(window);
+                return Ok(Some(crate::Seen { process: *process, title, place, has_keyboard }));
+            }
+        }
+        Ok(None)
+    }
+
     fn link(&self) -> &RustConnection {
         &self.desk.link
     }
