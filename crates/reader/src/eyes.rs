@@ -356,7 +356,8 @@ impl Watching {
         if look.is_some() || reader.due().is_some_and(|due| due < now + RESTING) {
             self.lively_until = now + LIVELY;
         }
-        self.wider = reader.wider(text).filter(|_| !self.areas.approved).or(self.wider);
+        let wider = reader.wider(text).filter(|_| !self.areas.approved);
+        self.wider = wider.and_then(|wider| beside(self.areas.name, text, wider)).or(self.wider);
         Ok(look.map_or(Seen::Nothing, Seen::News))
     }
 
@@ -368,6 +369,42 @@ impl Watching {
     }
 }
 
+/// The larger box without the name plate, which would be read as a part of the text. Nothing if no more is left
+/// of it than there was.
+fn beside(name: Option<Area>, text: Area, wider: Area) -> Option<Area> {
+    let bottom = |area: Area| area.top() + area.height();
+    let area = match name.filter(|name| wider.holds(*name) && !text.holds(*name)) {
+        None => wider,
+        // It grows on the other sides only.
+        Some(name) => {
+            let is_above = name.top() < text.top();
+            let top = if is_above { text.top() } else { wider.top() };
+            let end = if is_above { bottom(wider) } else { bottom(text) };
+            Area::new(wider.left(), top, wider.width(), end - top).ok()?
+        }
+    };
+    (area != text).then_some(area)
+}
+
 fn is_closed(failure: &Failure) -> bool {
     matches!(failure.downcast_ref(), Some(PlatformError::Closed))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[test]
+    fn a_box_that_grows_leaves_the_name_plate_alone() {
+        let area = |top: f32, height: f32| Area::new(0.1, top, 0.8, height).unwrap();
+        let (text, name) = (area(0.75, 0.125), Area::new(0.1, 0.6875, 0.2, 0.0625).ok());
+        let wider = area(0.625, 0.3125);
+        assert_eq!(beside(None, text, wider), Some(wider));
+        assert_eq!(beside(name, text, wider), Some(area(0.75, 0.1875)), "down, but not up");
+        assert_eq!(beside(name, text, area(0.625, 0.25)), None, "there is nothing but the name");
+        let below = Area::new(0.1, 0.9, 0.2, 0.05).ok();
+        assert_eq!(beside(below, text, area(0.625, 0.375)), Some(area(0.625, 0.25)));
+    }
 }

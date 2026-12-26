@@ -190,7 +190,8 @@ impl Desk {
             || is_same(known.text, found.text);
         let text = if stays { known.text } else { found.text };
         let name = if stays { known.name.or(found.name) } else { found.name.or(known.name) };
-        let found = Areas { text, name: name.filter(|name| !is_inside(*name, text)), ..known };
+        let found =
+            Areas { text, name: name.filter(|name| !text.is_some_and(|text| text.holds(*name))), ..known };
         if (found.text, found.name) != (known.text, known.name) {
             game.found = Some(found);
             if known.text.is_none() || game.on_screen.is_none() {
@@ -298,13 +299,4 @@ fn is_nearly(one: Option<Area>, other: Option<Area>) -> bool {
         * common([one.top(), other.top()], [one.height(), other.height()]);
     let all = one.width() * one.height() + other.width() * other.height() - both;
     both > all / 2.0
-}
-
-/// Whether the name plate would be a part of the text box, because that is larger than it was thought to be.
-fn is_inside(name: Area, text: Option<Area>) -> bool {
-    text.is_some_and(|text| {
-        let middle = (name.left() + name.width() / 2.0, name.top() + name.height() / 2.0);
-        (text.left()..text.left() + text.width()).contains(&middle.0)
-            && (text.top()..text.top() + text.height()).contains(&middle.1)
-    })
 }
