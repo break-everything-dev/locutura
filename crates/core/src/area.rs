@@ -69,6 +69,12 @@ impl Area {
         self.height
     }
 
+    /// Whether most of a smaller area lies in this one: its middle does.
+    pub fn holds(self, small: Self) -> bool {
+        let (x, y) = (small.left + small.width / 2.0, small.top + small.height / 2.0);
+        (self.left..self.left + self.width).contains(&x) && (self.top..self.top + self.height).contains(&y)
+    }
+
     /// The pixels of this area in a picture of that size; at least one pixel, always inside.
     pub fn in_pixels(self, width: u32, height: u32) -> PixelArea {
         let along = |start: f32, length: f32, whole: u32| {
