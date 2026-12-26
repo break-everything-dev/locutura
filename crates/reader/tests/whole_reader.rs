@@ -20,6 +20,10 @@ use locutura_testkit::{Playthrough, Stage, Story, Style};
 const STORY: &str =
     "Cast: Ada\nThe harbour was quiet.\nAda: Good morning, everybody. Did you sleep?\nNobody had.";
 
+fn knock() -> Option<Stream> {
+    Stream::connect(address().to_fs_name::<GenericFilePath>().unwrap()).ok()
+}
+
 /// A client as simple as can be.
 struct Caller {
     line: BufReader<Stream>,
@@ -28,23 +32,21 @@ struct Caller {
 }
 
 impl Caller {
+    /// Comes in, if need be after waiting for a while.
     fn call() -> Self {
         let begun = Instant::now();
-        let stream = loop {
-            match Stream::connect(address().to_fs_name::<GenericFilePath>().unwrap()) {
-                Ok(stream) => break stream,
-                Err(_) if begun.elapsed() < Duration::from_secs(10) => {
-                    thread::sleep(Duration::from_millis(20));
-                }
-                Err(error) => panic!("nobody opens: {error}"),
+        loop {
+            if let Some(caller) = Self::try_call() {
+                return caller;
             }
-        };
-        Self::greet(stream).unwrap()
+            assert!(begun.elapsed() < Duration::from_secs(10), "nobody opens");
+            thread::sleep(Duration::from_millis(20));
+        }
     }
 
-    /// Comes in, unless the reader turns us away.
+    /// Comes in, unless nobody is there or the reader turns us away.
     fn try_call() -> Option<Self> {
-        Stream::connect(address().to_fs_name::<GenericFilePath>().unwrap()).ok().and_then(Self::greet)
+        knock().and_then(Self::greet)
     }
 
     fn greet(stream: Stream) -> Option<Self> {
@@ -170,7 +172,7 @@ fn a_game_is_read_aloud_and_a_client_follows() {
     let texts: Vec<&str> = said.iter().map(|(_, text)| text.as_str()).collect();
     assert_eq!(texts, ["The harbour was quiet.", "Good morning, everybody. Did you sleep?", "Nobody had."]);
 
-    assert!(matches!(run_in(world, &folders), Err(StartError::Running)), "one reader is enough");
+    assert!(matches!(run_in(world.clone(), &folders), Err(StartError::Running)), "one reader is enough");
     let mut second = Caller::call();
     assert!(matches!(second.ask(Request::Status), Ok(Answer::Status { .. })));
 
@@ -186,16 +188,29 @@ fn a_game_is_read_aloud_and_a_client_follows() {
     assert!((8..100).contains(&crowd.len()), "{}", crowd.len());
     assert!(matches!(caller.ask(Request::Status), Ok(Answer::Status { .. })));
     crowd.clear();
-    let gone = Instant::now();
-    while Caller::try_call().is_none() {
-        assert!(gone.elapsed() < Duration::from_secs(10), "nobody comes in any more");
-        thread::sleep(Duration::from_millis(20));
+
+    // One after the other they come and go, many of them without a word or in the middle of one.
+    for manners in 0..90 {
+        match manners % 3 {
+            0 => drop(knock()),
+            1 => drop(knock().map(|mut stream| stream.write_all(b"{\"id\": 1, \"ask"))),
+            _ => drop(Caller::call()),
+        }
     }
+    thread::sleep(Duration::from_secs(3));
+    assert!(matches!(Caller::call().ask(Request::Status), Ok(Answer::Status { .. })));
 
     caller.ask(Request::Quit).unwrap();
+    // Whoever starts another one at once does not have to wait until the first has gone.
+    let another = thread::spawn(move || run_in(world, &folders));
     let last = std::iter::from_fn(|| caller.hear()).last();
     assert_eq!(last, Some(Reply::News { news: Box::new(News::Bye) }));
     reader.join().unwrap().unwrap();
+    let mut caller = Caller::call();
+    assert!(matches!(caller.ask(Request::Status), Ok(Answer::Status { .. })));
+    caller.ask(Request::Quit).unwrap();
+    while caller.hear().is_some() {}
+    another.join().unwrap().unwrap();
     let settings = std::fs::read_to_string(home.path().join("settings.toml")).unwrap();
     assert!(settings.contains("press_next = true"), "{settings}");
 }
